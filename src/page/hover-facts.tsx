@@ -14,7 +14,7 @@ export function RowAge({ t, time, now }: { t: ThreadNode; time: Time; now: numbe
         <span
           role="img"
           aria-label={`${age}, ${tip}`}
-          className="font-mono text-[11px] text-muted-foreground tabular-nums"
+          className="font-mono text-[11px] text-muted-foreground tabular-nums max-tight:hidden"
         >
           {age}
         </span>

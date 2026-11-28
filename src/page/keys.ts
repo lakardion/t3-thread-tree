@@ -62,3 +62,45 @@ export function pageKey(
   if (e.key === "n") return "next";
   return e.key === "t" ? "triage" : null;
 }
+
+export type GraphKeyContext = {
+  /** Focus is in an input, a textarea or a contenteditable element. */
+  field: boolean;
+  /** The scope picker or the sort menu is open. */
+  menu: boolean;
+  /** A PR card has focus. */
+  card: boolean;
+};
+
+export type GraphAction =
+  | "next"
+  | "prev"
+  | "base"
+  | "child"
+  | "open"
+  | "pr"
+  | "nextAnomaly"
+  | "prevAnomaly"
+  | "scope"
+  | "refresh";
+
+/** The action of a key press in the PR graph modal, or null when the modal does nothing. */
+export function graphKey(e: KeyEvent, ctx: GraphKeyContext): GraphAction | null {
+  /** Shift with `a`, so Caps Lock alone does not move back. */
+  const prevAnomaly = e.shiftKey && e.key.toLowerCase() === "a";
+  if (!prevAnomaly && e.shiftKey) return null;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return null;
+  if (ctx.field || ctx.menu) return null;
+  /** Moves repeat; the arrows move only from a card, else the canvas scrolls. */
+  if (e.key === "j" || (ctx.card && e.key === "ArrowDown")) return "next";
+  if (e.key === "k" || (ctx.card && e.key === "ArrowUp")) return "prev";
+  if (ctx.card && (e.key === "h" || e.key === "ArrowLeft")) return "base";
+  if (ctx.card && (e.key === "l" || e.key === "ArrowRight")) return "child";
+  if (e.repeat) return null;
+  if (prevAnomaly) return "prevAnomaly";
+  if (e.key === "a") return "nextAnomaly";
+  if (ctx.card && e.key === "Enter") return "open";
+  if (ctx.card && e.key === "p") return "pr";
+  if (e.key === "s") return "scope";
+  return e.key === "r" ? "refresh" : null;
+}

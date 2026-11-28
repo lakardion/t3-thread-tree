@@ -3,6 +3,15 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Width tiers for every surface. Use `max-<name>:` and `min-<name>:`, never a raw width. */
+@theme {
+  --breakpoint-compact: 52.5rem;
+  --breakpoint-narrow: 45rem;
+  --breakpoint-slim: 40rem;
+  --breakpoint-tight: 35rem;
+  --breakpoint-phone: 30rem;
+}
+
 :root {
   --background: oklch(0.985 0.004 250);
   --foreground: oklch(0.22 0.02 262);
@@ -70,15 +79,6 @@
   --pr-merged: oklch(0.76 0.13 300);
   --review: oklch(0.8 0.12 195);
   --wash: 14%;
-}
-
-/** The only place that holds a window width. `max-<name>:` means "below that width". */
-@theme {
-  --breakpoint-compact: 52.5rem;
-  --breakpoint-narrow: 45rem;
-  --breakpoint-slim: 40rem;
-  --breakpoint-tight: 35rem;
-  --breakpoint-phone: 30rem;
 }
 
 @theme inline {
@@ -326,13 +326,14 @@
   background: var(--popover);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
-[data-key-hints] .key-hint:not([data-hint="row"]),
+[data-key-hints] .key-hint:not([data-hint="row"], [data-hint="card"]),
+[data-key-hints] [data-pr]:focus .key-hint[data-hint="card"],
 [data-key-hints] .thread-row:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
 [data-key-hints] .map-head:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
 [data-key-hints] [data-row]:focus-visible > .key-hint[data-hint="row"] {
   display: inline-flex;
 }
-@media (max-width: 720px) {
+@variant max-narrow {
   .key-hint[data-hint="header"] {
     display: none !important;
   }

@@ -336,7 +336,7 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 - One centered column: `max-width: 1200px`, 16 px side padding.
 - Header, one line that wraps: the title "Thread tree" (15 px, semibold), the header counts, the "All / Needs you" filter, then at the right the "Reset order" button, the "show settled" switch and the theme choice. "Reset order" is a ghost `sm` button. It shows only when the user has a stored order. A click clears the stored order.
 - The banner is below the header, as now.
-- **Narrow screens, header.** The header fits one row from 468 px up. The widths are the `compact` (840 px) and `narrow` (720 px) breakpoints of the `@theme` block in `src/page/index.css`.
+- **Narrow screens, header.** The header fits one row from 468 px up. The widths are the `compact` (840 px) and `narrow` (720 px) breakpoints (see "Narrow screens").
   - **840 px and up:** the title, the "All / Needs you" filter, Triage and look-done with labels, the toolbar (fold all, sort, Tree / Flat, group), PR graph and Settings.
   - **Below 840 px (`max-compact:`):** the toolbar becomes the "Sort and layout" menu (sort, layout, group by, collapse all). Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
   - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg`, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
@@ -388,7 +388,7 @@ Key groups of one project that share a PR stack sit together (tree rule 8). The 
 - **Body.** One row for each top-level thread of the groups, with no group headers and the issue key as the row chip. The rows sit 12 px in, on a vertical line. The first row of each group has a filled node with the stack position; other rows have a hollow node. Thread rows in the block have no stack chip.
 - **Color.** Stops, nodes and line segments take the color of their PR: `--status-failed-fg` when checks fail, the PR conflicts or a review asks for changes; `--status-done-fg` when approved; `--muted-foreground` for a draft; `--status-working-fg` otherwise. These tokens keep 4.5:1 contrast with the `--background` number text in both themes.
 - **Fold.** The open or closed state is saved with the other folds.
-- **Other threads.** In a status section of the flat view, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high under 720 px). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
+- **Other threads.** In a status section of the flat view, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high on a touch screen). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
 
 ### Thread row
 
@@ -434,7 +434,15 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 
-**Narrow screens.** Below 720 px, the title goes on its own line below the status, and the right group wraps to a line below the title. The title wraps to as many lines as it needs. The page never scrolls sideways. On a touch screen, buttons have a 44 px target.
+**Narrow screens.** The width tiers are named breakpoints in one `@theme` block in `src/page/index.css`: `compact` 840 px (header only), `narrow` 720 px, `slim` 640 px, `tight` 560 px and `phone` 480 px. Classes use `max-<name>:` ("below that width") and `min-<name>:`; plain CSS uses `@variant max-narrow { … }`. Every surface uses these names. A new width goes in that block, never as a raw `max-[…px]:` or `@media (max-width: …)`. The page never scrolls sideways.
+
+- **720 px and up:** the row is one line, and the title wraps to as many lines as it needs.
+- **Below 720 px:** the row stays on one line. The title truncates to one line, and its full text is in the `title` tooltip. The Catch-up line stays under the title in the same column and truncates. The t3 project chip and the flat view's Project column show the icon only.
+- **Below 640 px:** the status phrase hides. The wait time shows under the status icon in a `w-[30px]` cell, as with the status text setting off. The row shows one PR chip, and a `+N` button for the rest opens the details.
+- **Below 560 px:** the age stamp hides.
+- **Below 480 px (phone):** the row wraps. The title goes to its own full-width line under line 1 (`order-last basis-full pl-5`) and shows in full. Status, key chip, chips and actions stay on line 1. A Catch-up line follows the title, also with `pl-5`.
+- **Map and stack head rows:** no change. They fit one line at 480 px.
+- **Touch:** 44 px targets come from `pointer-coarse:` only, at any width, so a narrow desktop window keeps compact rows.
 
 ### Sort
 
@@ -501,7 +509,7 @@ The block is a two-column list of label and value, 12 px. It shows a line only w
 
 ### Catch-up row line
 
-A thread row with a Catch-up has a line under the title. The title keeps its place, and the line sits in the same column. The line has `text-xs`, `leading-[18px]` and `--muted-foreground`, and it truncates to one line. Under 720 px, the line takes the full width with `pl-5`, like the title.
+A thread row with a Catch-up has a line under the title. The title keeps its place, and the line sits in the same column. The line has `text-xs`, `leading-[18px]` and `--muted-foreground`, and it truncates to one line. Below 480 px, the line follows the title on its own line with `pl-5` (see "Narrow screens").
 
 - **Ask:** the `did` text, "Asks:" in semibold in the status color, the ask in `--foreground`, then each option as an outline chip (`Badge size="chip"`, `h-[18px]`).
 - **Loading:** a skeleton bar, `h-3 w-56`. It does not pulse with reduced motion.
@@ -546,9 +554,10 @@ The modal of SPEC.md › "PR graph". Variant A of the prototype of map `map-pr-g
 - **Edges.** An SVG layer under the nodes, never a `<canvas>`. gh stack: `--primary`, solid. Plain base: `--status-needs-input`, dashed. Base root: `--muted-foreground`, solid. Closed or merged child: `--border`.
 - **Node card.** 210 × 92 px, `bg-card`, `shadow-md`, radius 8 px, four lines with `justify-between`, 11 px text, the branch in mono. A draft or an outside stack mate has a dashed border. A closed or merged node has 55% opacity. A foreign base is a small dashed pill with the branch in mono.
 - **State tones.** Open: `--status-done-fg`. Draft: `--muted-foreground`. Merged: `--pr-merged`. Closed, "conflicts" and "no thread": `--destructive`.
-- **`!` badge.** A 16 px round badge, `--destructive` on white text, at the end of line 1. It is a button, so focus shows its tooltip.
+- **`!` badge.** A 16 px round badge, `--destructive` on white text, at the end of line 1. Its tooltip shows on hover and while its card has focus.
+- **Focused card.** A 2 px `--ring` ring. With the key hints on, a hint chip floats over its top right corner, as on a thread row.
 - **"review" mark.** A chip on line 1: lucide `Eye` 12 px and "review", 10 px sans text, `--status-plan` on `--status-plan` at 15%, radius 4 px.
-- **Pile.** Up to 4 cards offset by 5 px, the lower ones at 75% brightness with a `--pr-merged` border at 40%. A "N merged" caption sits on the bottom right corner, in `--pr-merged`. On hover the cards fan out in stack order, with a 2 px `--pr-merged` ring at 60%, a soft dark halo and a backdrop blur. With reduced motion, nothing animates.
+- **Pile.** Up to 4 cards offset by 5 px, the lower ones at 75% brightness with a `--pr-merged` border at 40%. A "N merged" caption sits on the bottom right corner, in `--pr-merged`. On hover, or with a card of the pile in focus, the cards fan out in stack order, with a 2 px `--pr-merged` ring at 60%, a soft dark halo and a backdrop blur. With reduced motion, nothing animates.
 - **Focus dim.** The cards and edges of other lanes go to 25% opacity.
 - **Lists.** A fold under the graph, closed at first, with the counts in its button. Open, two columns, each with its own scroll, together at most 30% of the dialog height. One column on a phone. 12 px text, `#N` as a link button. At All, the line "N threads with no PR. Pick a project to list them." is 12 px `--muted-foreground`.
 - **Themes.** Only theme tokens, so light and dark both work.

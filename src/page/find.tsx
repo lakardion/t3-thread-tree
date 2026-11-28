@@ -182,7 +182,7 @@ function FindBody({ list, canShow, now, open, show, workflows, start, openGraph 
       className="min-h-0 rounded-[inherit] [&_[data-slot=command-input-wrapper]]:h-12 [&_[data-slot=command-input-wrapper]]:pr-11"
     >
       <CommandInput value={q} onValueChange={setQ} placeholder="Find a thread" className="h-12" />
-      <CommandList className="max-h-[min(60vh,480px)] max-[720px]:max-h-none max-[720px]:flex-1">
+      <CommandList className="max-h-[min(60vh,480px)] max-narrow:max-h-none max-narrow:flex-1">
         {startMode && <StartGroup workflows={workflows} text={query.slice(1).trim()} start={start} />}
         {!startMode &&
           active.length === 0 &&
@@ -282,7 +282,7 @@ export function FindDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         data-find=""
-        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 max-[720px]:top-0 max-[720px]:left-0 max-[720px]:h-dvh max-[720px]:max-w-none! max-[720px]:translate-x-0 max-[720px]:rounded-none max-[720px]:border-0 sm:max-w-xl"
+        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 max-narrow:top-0 max-narrow:left-0 max-narrow:h-dvh max-narrow:max-w-none! max-narrow:translate-x-0 max-narrow:rounded-none max-narrow:border-0 sm:max-w-xl"
         onCloseAutoFocus={(e) => {
           if (revealing.current) e.preventDefault();
           revealing.current = false;
