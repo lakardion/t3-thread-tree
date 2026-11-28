@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { flat, type Group, type Status, type ThreadNode } from "../shared/tree.ts";
 import { lineageScope } from "./graph-scope.ts";
 import { OpenGraph } from "./pr-graph.tsx";
+import { graphItem, RowMenu } from "./row-menu.prototype.tsx";
 import { folds } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
@@ -104,6 +105,8 @@ export function MapGroup({
   const iconLabel = isMap ? "Map" : "Lineage group";
   const link = info.root ? "Open root thread in T3" : "Open map thread in T3";
   const count = t.children.flatMap(flat).length;
+  const openGraph = useContext(OpenGraph);
+  const graphScope = lineageScope(t);
   const entries = t.children.reduce<ThreadNode[][]>((out, c) => {
     const last = out.at(-1);
     if (c.rail && last?.[0].rail?.id === c.rail.id) last.push(c);
@@ -186,7 +189,7 @@ export function MapGroup({
               </span>
             )}
             {countText}
-            <GraphButton t={t} />
+            <RowMenu items={graphScope ? [graphItem("Group", () => openGraph(graphScope))] : []} title={info.name} />
             {pin}
             {info.href && (
               <a
@@ -213,7 +216,6 @@ export function MapGroup({
               end={
                 <>
                   {countText}
-                  <GraphButton t={t} />
                   <Button
                     variant="ghost"
                     size="icon"

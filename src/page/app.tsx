@@ -138,6 +138,7 @@ import { SetupDialog } from "./local-setup-dialog.tsx";
 import { looksDone, parseSkip, pruneSkip, SKIP_KEY, type Skip } from "./looks-done.ts";
 import { LooksDoneButton, LooksDoneDialog, UndoToast } from "./looks-done.tsx";
 import { MapGroup } from "./map-group.tsx";
+import { foldAllItem, graphItem, linearItem, PrototypeSwitcher, RowMenu, sendItem, settleItem, workflowItem, type MenuItem } from "./row-menu.prototype.tsx";
 import {
   countHeader,
   emptyKind,
@@ -1905,6 +1906,15 @@ function ThreadRow({
   const projectPath = project?.path ?? rowProject;
   const chipHref = chip ? linearHref(chip, linear) : null;
   const pulse = useChanges(t.status);
+  const openGraph = useContext(OpenGraph);
+  const graphScope = block && lineageScope(block);
+  const name = t.title || t.id;
+  const menu: MenuItem[] = [
+    settleItem(t.settled, name),
+    ...(sendTo ? [sendItem(() => sendTo.open(t.id))] : []),
+    workflowItem("Thread", name),
+    ...(graphScope ? [graphItem(block?.map ? "Group" : "Thread", () => openGraph(graphScope))] : []),
+  ];
   const noPrLabel = t.stack ? `PR stack · ${t.stack.total} PRs · no PR from this thread` : undefined;
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={!end && open.has(t.id)} onOpenChange={() => toggle(t.id)}>
@@ -2035,7 +2045,7 @@ function ThreadRow({
               </Tooltip>
             )}
             {pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />)}
-            <RowActions t={t} projectPath={projectPath} />
+            <RowMenu items={menu} title={name} />
             {end ?? (
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="icon" className={cn(ROW_BUTTON, "group")} aria-label="Details">
@@ -2198,6 +2208,15 @@ function ClosedSummary({ b }: { b: Group }) {
   return counts.length > 0 ? <Counts groups={counts} /> : <Icons b={b} />;
 }
 
+/** PROTOTYPE: the Collapse all item of a group or project row. */
+function foldAllItems(b: Group, closed: Set<string>, fold: Fold["fold"], scope: MenuItem["scope"]): MenuItem[] {
+  const inner = foldIds(b);
+  if (inner.length === 0) return [];
+  const all = [b.id, ...inner];
+  const shut = all.every((id) => !closed.has(id));
+  return [foldAllItem(scope, shut, () => fold(shut ? inner : all, shut))];
+}
+
 type Fold = { closed: Set<string>; toggle: (id: string) => void; fold: (ids: string[], shut: boolean) => void };
 
 /** Opens `self` and all `inner` ids when one of them is closed, else closes all `inner` ids. Hidden with no `inner` ids. */
@@ -2320,7 +2339,12 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
           )}
           {!open && <ClosedSummary b={b} />}
           {b.kind !== "milestone" && <RowPin id={b.id} stop={b.id} name={b.label} />}
-          <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
+          <span className="relative z-10 ml-auto">
+            <RowMenu
+              items={[...foldAllItems(b, closed, fold, "Group"), ...(groupHref ? [linearItem("Group", groupHref)] : [])]}
+              title={b.label}
+            />
+          </span>
         </div>
         <CollapsibleContent asChild>
           <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5")}>
@@ -2617,11 +2641,9 @@ function StackRail({
               </span>
             )}
           </span>
-          <StartMenu
-            point={stackPoint(stops.flatMap((s) => s.p ?? []))}
-            project={projectPath}
-            className="relative z-10 size-6 text-muted-foreground"
-          />
+          <span className="relative z-10">
+            <RowMenu items={[workflowItem("Stack", run[0].label)]} title={`PR stack of ${run[0].label}`} />
+          </span>
           {(pinId || hidden.length > 0 || number) && (
             <span className="relative z-10 ml-auto flex items-center gap-2">
               {pinId && <RowPin id={pinId} stop={`rail:${id}`} name={`PR stack of ${run[0].label}`} />}
@@ -2848,7 +2870,15 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
             )}
             {!open && <ClosedSummary b={b} />}
             <RowPin id={b.id} stop={b.id} name={b.label} />
-            <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
+            <span className="relative z-10 ml-auto">
+              <RowMenu
+                items={[
+                  ...foldAllItems(b, closed, fold, "Project"),
+                  ...(b.linear?.url ? [linearItem("Project", b.linear.url)] : []),
+                ]}
+                title={b.label}
+              />
+            </span>
           </div>
           <div className="min-w-0 px-1 pb-1">
             <CollapsibleContent asChild>
@@ -3948,6 +3978,7 @@ function App() {
         message=""
         onOpenChange={(open) => setSendTo((s) => ({ ...s, open }))}
       />
+      <PrototypeSwitcher />
     </TooltipProvider>
   );
 }

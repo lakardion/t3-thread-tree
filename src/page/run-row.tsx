@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 import type { RunInfo, RunStep, ThreadNode } from "../shared/tree.ts";
 import { agoAt, phraseWith } from "./format.ts";
+import { RowMenu } from "./row-menu.prototype.tsx";
 
 const LOOK: Record<RunInfo["state"], { icon: LucideIcon; color: string }> = {
   running: { icon: LoaderCircle, color: "text-status-working" },
@@ -96,6 +97,7 @@ export function RunRow({
           {at > -Infinity && agoAt(at, now)}
         </span>
         {pin}
+        <RowMenu items={[]} title={t.title} />
         <Button asChild variant="ghost" size="icon" className="size-6 flex-none text-muted-foreground">
           <a href={t.href} target="_blank" rel="noreferrer" aria-label="Open run in T3">
             <ExternalLink className="size-3.5" />
