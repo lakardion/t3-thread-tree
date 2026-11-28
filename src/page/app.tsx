@@ -134,6 +134,7 @@ import { lineageScope } from "./graph-scope.ts";
 import { GroupingSection } from "./grouping.tsx";
 import { IconState } from "./icon-state.tsx";
 import { Hint, useKeyHints } from "./key-hints.tsx";
+import { KeyListProto, KeysFoldProto } from "./key-list.prototype.tsx";
 import { pageKey } from "./keys.ts";
 import { liveStream, type LiveState } from "./live.ts";
 import { SetupDialog } from "./local-setup-dialog.tsx";
@@ -1243,7 +1244,7 @@ function SettingsPanel(p: PanelProps) {
             <Legend />
           </Fold>
           <Fold label="Keys" value={<span className="sr-only">Shortcuts</span>} tone="info">
-            <Keys />
+            <KeysFoldProto fallback={<Keys />} />
           </Fold>
         </SettingsGroup>
         <WorkflowSettings
@@ -3900,6 +3901,7 @@ function App() {
         onOpenChange={(open) => setSendTo((s) => ({ ...s, open }))}
       />
       {!triage && !findOpen && !settingsOpen && <HoldLegend />}
+      <KeyListProto />
     </TooltipProvider>
   );
 }
