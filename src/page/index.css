@@ -314,7 +314,8 @@
 }
 [data-key-hints] .key-hint:not([data-hint="row"]),
 [data-key-hints] .thread-row:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
-[data-key-hints] .map-head:has([data-stop]:focus-visible) .key-hint[data-hint="row"] {
+[data-key-hints] .map-head:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
+[data-key-hints] [data-row]:focus-visible > .key-hint[data-hint="row"] {
   display: inline-flex;
 }
 @media (max-width: 720px) {

@@ -149,6 +149,8 @@ export type DesktopBridge = {
   setUpNext(list: UpNext): void;
   /** Returns a function that removes this listener only. */
   onOpenThread(cb: (id: string) => void): () => void;
+  /** The app menu "Settings…" item. Returns a function that removes this listener only. */
+  onOpenSettings(cb: () => void): () => void;
 };
 
 export type UpNextBridge = {
@@ -159,6 +161,9 @@ export type UpNextBridge = {
   openNext(): void;
   openThread(id: string): void;
   openLinear(url: string): void;
+  hide(): void;
+  /** ⌥⌘U gave the window focus. A request sent before the first listener waits for it. Returns a function that removes the listener. */
+  onFocus(cb: () => void): () => void;
 };
 
 declare global {

@@ -182,3 +182,7 @@ export function updateMenuLabel(state: UpdateState): string {
   if (install?.stage === "failed") return "Update Failed: Open Release Page…";
   return release ? `Update available: v${release.version}…` : "Check for Updates…";
 }
+
+/** What ⌥⌘U does to the Up next window: show and focus it when hidden, focus it when shown, hide it when focused. */
+export const upNextCycle = (visible: boolean, focused: boolean): "show" | "focus" | "hide" =>
+  !visible ? "show" : focused ? "hide" : "focus";
