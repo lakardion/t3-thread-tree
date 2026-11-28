@@ -1183,6 +1183,7 @@ An app started from the Dock or Spotlight does not get the shell PATH, so the Ca
 - One main window, and the Up next window (see "Up next window"). The main window loads `http://127.0.0.1:<port>`. No custom scheme. When the port is not 4773, that run has its own `localStorage`, so the theme and fold state are the defaults. This is a known cost.
 - `show: false`, then show on `ready-to-show`. `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `backgroundThrottling: false`. The standard macOS title bar.
 - The app saves the window size and place in `window.json` in the app data folder, and restores them at start. A saved place that is off all screens is dropped.
+- **Minimum width:** 480 px (`minWidth`). The user cannot drag the window narrower. A saved width below 480 px opens at 480 px.
 - **Close:** the close button hides the window. The page keeps running and drives the badge, the menu-bar entry and the notifications. A Dock click or "Open tree" shows the window again.
 - **Quit:** Cmd-Q, or "Quit" in the menu-bar menu. Launch at login is not offered.
 - **App menu:** the role menus (app, edit, view, window). The Window menu keeps Minimize, Zoom and Bring All to Front, and adds the "Up next" check item. The app menu also holds "Mute Notifications" and, when one exists, "Update available: vX.Y.Z…".
