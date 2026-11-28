@@ -830,6 +830,7 @@ function ViewMenu({
   inner,
   closed,
   fold,
+  graph,
 }: {
   sortBy: SortBy;
   setSortBy: (s: SortBy) => void;
@@ -839,6 +840,8 @@ function ViewMenu({
   setGroup: (g: string) => void;
   linearKey: LinearKeyState | undefined;
   inner: string[];
+  /** PROTOTYPE header-narrow: adds a "PR graph" item. */
+  graph?: () => void;
 } & Omit<Fold, "toggle">) {
   const { tip, onCloseAutoFocus } = useQuietTip();
   const flat = layout === "flat";
@@ -883,9 +886,64 @@ function ViewMenu({
             <DropdownMenuItem onSelect={() => fold(inner, shut)}>{shut ? "Collapse" : "Expand"} all</DropdownMenuItem>
           </>
         )}
+        {graph && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={graph}>
+              <GitBranch />
+              PR graph
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+const HDR = ["now", "A", "B", "C"];
+const HDR_NAME: Record<string, string> = {
+  now: "main today",
+  A: "Trim: title stays, PR graph in the menu",
+  B: "No title below 720",
+  C: "Badges: counts move right as icon badges",
+};
+
+/** PROTOTYPE header-narrow: the floating variant switcher. Arrow keys cycle. */
+function PrototypeSwitcher({ current }: { current: string }) {
+  const go = (d: number) => {
+    const u = new URL(location.href);
+    u.searchParams.set("hdr", HDR[(HDR.indexOf(current) + d + HDR.length) % HDR.length]!);
+    location.replace(u);
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+      if (e.key === "[") go(-1);
+      if (e.key === "]") go(1);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  });
+  return (
+    <div className="fixed bottom-3 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black px-3 py-1 text-xs text-white shadow-lg">
+      <button onClick={() => go(-1)}>◀</button>
+      <span>
+        {current} ({HDR_NAME[current]}) · {window.innerWidth}px
+      </span>
+      <button onClick={() => go(1)}>▶</button>
+    </div>
+  );
+}
+
+/** PROTOTYPE header-narrow: the window width. */
+function useWidth() {
+  const [w, setW] = useState(window.innerWidth);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return w;
 }
 
 /** Follows the update state of the main process. Undefined in the browser. */
@@ -3151,6 +3209,7 @@ function App() {
   const [labels, setLabelsState] = useState(() => parseLabels(load(LABELS_KEY) ?? ""));
   const labelsParam = labels.join(",");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const vw = useWidth();
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const [tokenOpen, setTokenOpen] = useState(false);
@@ -3341,7 +3400,14 @@ function App() {
   const keptSkip = tree ? pruneSkip(skip, live, tree.conn) : skip;
   if (keptSkip !== skip) setSkip(keptSkip);
   const lookDone = looksDone(tree?.projects ?? [], { skip, now });
-  const lookDoneButton = <LooksDoneButton count={lookDone.length} onOpen={() => setDoneOpen(true)} />;
+  /** PROTOTYPE header-narrow: `?hdr=A|B|C` picks a header variant; `now` is the header on main. */
+  const hdr = new URLSearchParams(location.search).get("hdr") ?? "now";
+  const narrow = hdr !== "now" && vw < 840;
+  const tight = hdr !== "now" && vw < 600;
+  const btnLook = !narrow ? "now" : hdr === "C" ? "badge" : "icon";
+  const lookDoneButton = (
+    <LooksDoneButton count={lookDone.length} onOpen={() => setDoneOpen(true)} look={btnLook} />
+  );
   /** Opens the folds on the way to the row of thread `id`, stores them, then scrolls to the row and flashes it. */
   const reveal = (id: string): Promise<boolean> => {
     flushSync(() => {
@@ -3595,8 +3661,13 @@ function App() {
     <TooltipProvider disableHoverableContent>
       <title>{tabTitle(tabCount)}</title>
       <link rel="icon" type="image/svg+xml" href={favicon(appIcon, tabCount)} />
-      <header className="mb-3.5 flex flex-none flex-wrap items-center gap-x-4 gap-y-3 text-muted-foreground">
-        <h1 className="m-0 text-[15px] font-semibold text-foreground">Thread tree</h1>
+      <header
+        className={cn(
+          "mb-3.5 flex flex-none flex-wrap items-center gap-x-4 gap-y-3 text-muted-foreground",
+          narrow && "gap-x-2"
+        )}
+      >
+        <h1 className={cn("m-0 text-[15px] font-semibold text-foreground", hdr === "B" && vw < 720 && "hidden")}>Thread tree</h1>
         <ToggleGroup
           type="single"
           size="sm"
@@ -3605,7 +3676,7 @@ function App() {
           value={needsOnly ? "needs" : "all"}
           onValueChange={(v) => v && setNeedsOnly(v === "needs")}
         >
-          <ToggleGroupItem value="all" className={FILTER_ITEM}>
+          <ToggleGroupItem value="all" className={cn(FILTER_ITEM, hdr === "A" && tight && "px-2")}>
             All
           </ToggleGroupItem>
           <ToggleGroupItem
@@ -3615,7 +3686,7 @@ function App() {
           >
             {/** One baseline for the label and the numbers: centered, the smaller numbers look raised. */}
             <span className="flex items-baseline gap-1.5">
-              Needs you
+              {hdr === "A" && tight ? "Needs" : "Needs you"}
               {needsTip && (
                 /** The tooltip sits inside the item so that the item keeps `data-state`. */
                 <Tooltip>
@@ -3634,11 +3705,16 @@ function App() {
             </span>
           </ToggleGroupItem>
         </ToggleGroup>
-        <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
+        {hdr === "C" && narrow ? null : (
+          <>
+        <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} look={btnLook} />
         {lookDoneButton}
+          </>
+        )}
         <div className="ml-auto flex items-center gap-1">
-          <div className="min-[720px]:hidden">
+          <div className={hdr === "now" ? "min-[720px]:hidden" : narrow ? "" : "hidden"}>
             <ViewMenu
+              graph={hdr === "A" && narrow ? () => setGraphScope("all") : undefined}
               sortBy={sortBy}
               setSortBy={pickSort}
               layout={layout}
@@ -3651,7 +3727,7 @@ function App() {
               fold={fold}
             />
           </div>
-          <div className="flex items-center gap-1 max-[720px]:hidden">
+          <div className={cn("flex items-center gap-1", hdr === "now" ? "max-[720px]:hidden" : narrow && "hidden")}>
             {projects && layout === "tree" && <FoldAll inner={inner} closed={closed} fold={fold} />}
             <SortMenu sortBy={sortBy} setSortBy={pickSort} />
             <LayoutToggle layout={layout} setLayout={pickLayout} />
@@ -3660,7 +3736,7 @@ function App() {
             )}
           </div>
           <Tooltip>
-            <TooltipTrigger asChild>
+            <TooltipTrigger asChild className={hdr === "A" && narrow ? "hidden" : undefined}>
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -3676,6 +3752,12 @@ function App() {
             </TooltipTrigger>
             <TooltipContent>PR graph (G)</TooltipContent>
           </Tooltip>
+          {hdr === "C" && narrow && (
+            <>
+              <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} look="badge" />
+              {lookDoneButton}
+            </>
+          )}
           <SettingsButton
             buttonRef={settingsButtonRef}
             update={update}
@@ -3688,6 +3770,7 @@ function App() {
           />
         </div>
       </header>
+      <PrototypeSwitcher current={hdr} />
       <div ref={listRef} className={cn("min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}>
         <Reveal value={reveal}>
           {lost && (

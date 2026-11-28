@@ -43,7 +43,27 @@ import {
 import { SECTIONS } from "./view.ts";
 
 /** The header button: the queue count, the key `t`. It opens even with an empty queue, where the card says so. */
-export function TriageButton({ count, open, toggle }: { count: number; open: boolean; toggle: () => void }) {
+export function TriageButton({
+  count,
+  open,
+  toggle,
+  look = "now",
+}: {
+  count: number;
+  open: boolean;
+  toggle: () => void;
+  /** PROTOTYPE header-narrow: "icon" drops the label, "badge" is an icon button with a corner count. */
+  look?: "now" | "icon" | "badge";
+}) {
+  if (look === "badge")
+    return (
+      <Toggle size="sm" className="relative size-7 min-w-7 p-0" aria-label={`Triage, ${count} waiting`} pressed={open} onPressedChange={toggle}>
+        <Inbox />
+        {count > 0 && (
+          <span className="absolute -top-1 -right-1 rounded-[4px] bg-status-needs-input px-0.5 text-[10px] leading-3.5 text-white tabular-nums">{count}</span>
+        )}
+      </Toggle>
+    );
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -57,7 +77,7 @@ export function TriageButton({ count, open, toggle }: { count: number; open: boo
           onPressedChange={toggle}
         >
           <Inbox />
-          <span className="max-[720px]:hidden">Triage</span>
+          <span className={look === "icon" ? "hidden" : "max-[720px]:hidden"}>Triage</span>
           <Hint surface="header" className="-top-2 -right-2">
             t
           </Hint>

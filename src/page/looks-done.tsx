@@ -23,8 +23,31 @@ import { StatusIcon } from "./status-icon.tsx";
 import { StartMenu } from "./workflow-start.tsx";
 
 /** The header button that opens the dialog. Nothing shows at 0. */
-export function LooksDoneButton({ count, onOpen }: { count: number; onOpen: () => void }) {
+export function LooksDoneButton({
+  count,
+  onOpen,
+  look = "now",
+}: {
+  count: number;
+  onOpen: () => void;
+  /** PROTOTYPE header-narrow: "icon" drops the label, "badge" is an icon button with a corner count. */
+  look?: "now" | "icon" | "badge";
+}) {
   if (count === 0) return null;
+  if (look === "badge")
+    return (
+      <Button variant="ghost" size="icon-sm" className="relative" aria-label={`${count} look done`} onClick={onOpen}>
+        <CircleCheckBig />
+        <span className="absolute -top-1 -right-1 rounded-[4px] bg-muted-foreground px-0.5 text-[10px] leading-3.5 text-background tabular-nums">{count}</span>
+      </Button>
+    );
+  if (look === "icon")
+    return (
+      <Button variant="outline" size="sm" className="gap-1.5" aria-label={`${count} look done`} onClick={onOpen}>
+        <CircleCheckBig />
+        <span className="tabular-nums">{count}</span>
+      </Button>
+    );
   return (
     <Tooltip>
       <TooltipTrigger asChild>
