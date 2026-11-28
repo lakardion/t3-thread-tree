@@ -142,8 +142,8 @@ export function MapGroup({
   return (
     <Collapsible asChild open={open}>
       <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle}>
-        <div className="relative pl-7">
-          <span className={cn(MAP_DOT, isMap ? "border-amber-500/60" : "border-border")}>
+        <div className="relative pl-7 max-narrow:pl-6">
+          <span className={cn(MAP_DOT, "max-narrow:left-0", isMap ? "border-amber-500/60" : "border-border")}>
             <Icon className={cn("size-3", tone)} aria-hidden />
           </span>
           {info.header ? (
@@ -232,9 +232,9 @@ export function MapGroup({
         </div>
         {items.length > 0 && (
           <CollapsibleContent asChild>
-            <ul className="m-0 ml-[13px] list-none p-0">
+            <ul className="m-0 ml-[13px] list-none p-0 max-narrow:ml-[9px]">
               {items.map((el, i) => (
-                <li key={el.key} className="relative list-none pl-3">
+                <li key={el.key} className="relative list-none pl-3 max-narrow:pl-2">
                   {i < items.length - 1 ? (
                     <span
                       aria-hidden
