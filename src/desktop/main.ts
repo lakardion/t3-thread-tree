@@ -201,13 +201,17 @@ function keepLinksOutside(win: BrowserWindow, base: string) {
 }
 
 function openWindow(base: string) {
+  const minWidth = 480;
+  const bounds = parseBounds(
+    readJson(dataFile("window.json")),
+    screen.getAllDisplays().map((d) => d.workArea),
+  );
   const win = (window = new BrowserWindow({
-    width: 1200,
     height: 900,
-    ...parseBounds(
-      readJson(dataFile("window.json")),
-      screen.getAllDisplays().map((d) => d.workArea),
-    ),
+    ...bounds,
+    /** A saved width below the minimum opens at the minimum. */
+    width: Math.max(bounds.width ?? 1200, minWidth),
+    minWidth,
     show: false,
     webPreferences: {
       /** Bun bakes the source folder into `__dirname`, so the path starts at the app root. */
