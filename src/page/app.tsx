@@ -10,7 +10,7 @@ import {
 } from "@dnd-kit/dom";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
-import { ChevronsDownUp, ChevronsUpDown, Ellipsis, X as XGlyph } from "lucide";
+import { ChevronsDownUp, ChevronsUpDown } from "lucide";
 import {
   ArrowDownUp,
   Check,
@@ -18,7 +18,6 @@ import {
   ChevronDown,
   ChevronRight,
   CircleArrowUp,
-  CircleCheckBig,
   Contrast,
   ExternalLink,
   Eye,
@@ -31,16 +30,13 @@ import {
   ListTree,
   LoaderCircle,
   Moon,
-  Send,
   Settings,
   Sun,
   Tag,
   TriangleAlert,
-  Undo2,
   X,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
-import { Popover } from "radix-ui";
 import {
   createContext,
   Fragment,
@@ -199,9 +195,10 @@ import { Presence, useMotion } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
+import { openMenu } from "./row-menu.ts";
+import { SendTo, ThreadMenu } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
-import { postSettle } from "./send.ts";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
 import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
 import { nextStop, refocusIndex, stopsIn } from "./stops.ts";
@@ -235,7 +232,7 @@ import {
   type SortBy,
 } from "./view.ts";
 import { WorkflowSettings } from "./workflow-settings.tsx";
-import { prChoices, stackPoint } from "./workflow-start.ts";
+import { stackPoint } from "./workflow-start.ts";
 import { WorkflowStarter, StartDialog, StartedToast, StartMenu, type StartRequest } from "./workflow-start.tsx";
 
 /** The tab icon; its href follows the needs-you count. */
@@ -1291,8 +1288,6 @@ const Details = createContext<{ open: Set<string>; toggle: (id: string) => void;
   toggle: () => {},
   show: () => {},
 });
-/** Opens the send dialog for a thread. Null where rows cannot send. */
-const SendTo = createContext<{ t3cli: CliStatus | null; open: (id: string) => void } | null>(null);
 /** The workspace root of the project block that holds the row. */
 const RowProject = createContext<string | undefined>(undefined);
 const NeedsOnly = createContext(false);
@@ -1341,7 +1336,6 @@ function LabelPill({ t }: { t: ThreadNode }) {
 
 const ROW_BUTTON =
   "size-5 rounded-[6px] motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
-const BAR_BUTTON = cn(ROW_BUTTON, "rounded-xs");
 const FILTER_ITEM =
   "pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -1629,161 +1623,6 @@ function PhraseCell({ t, now }: { t: ThreadNode; now: number }) {
   );
 }
 
-function SettleButton({ t }: { t: ThreadNode }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string>();
-  const label = t.settled ? "Unsettle thread" : "Settle thread";
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/** A disabled button gets no hover, so the wrapper keeps the tooltip. */}
-        <span className="inline-flex" data-err={err ? "" : undefined} data-busy={busy ? "" : undefined}>
-          <Button
-            variant="quiet"
-            size="icon"
-            className={cn(BAR_BUTTON, err && "text-destructive")}
-            aria-label={label}
-            disabled={busy}
-            onClick={async (e) => {
-              e.stopPropagation();
-              setBusy(true);
-              setErr(undefined);
-              const r = await postSettle(t.id, !t.settled);
-              setBusy(false);
-              if (!r.ok) setErr(r.err.error);
-            }}
-          >
-            {t.settled ? <Undo2 className="size-3.5" /> : <CircleCheckBig className="size-3.5" />}
-          </Button>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{err ?? label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** The one open row toolbar's close; opening another toolbar shuts it first. */
-let openBar: (() => void) | null = null;
-
-/** Grace for the pointer to cross the gap between the `⋯` button and its toolbar. */
-const BAR_GRACE_MS = 180;
-
-/**
- * The row's actions in a toolbar that the `⋯` button opens, so hover never changes the row layout.
- * A mouse hover or a click opens it, a tap opens it on touch. The toolbar renders in a portal, outside the row's stacking context.
- */
-function RowActions({ t, projectPath }: { t: ThreadNode; projectPath?: string }) {
-  const sendTo = useContext(SendTo);
-  const [open, setOpen] = useState(false);
-  const byKey = useRef(false);
-  const timer = useRef<number>(undefined);
-  const bar = useRef<HTMLDivElement>(null);
-  const [close] = useState(() => {
-    const fn = () => {
-      clearTimeout(timer.current);
-      setOpen(false);
-      if (openBar === fn) openBar = null;
-    };
-    return fn;
-  });
-  useEffect(() => () => close(), [close]);
-  const show = () => {
-    clearTimeout(timer.current);
-    if (openBar && openBar !== close) openBar();
-    openBar = close;
-    setOpen(true);
-  };
-  const openOnHover = (e: { pointerType: string }) => {
-    if (e.pointerType !== "mouse") return;
-    byKey.current = false;
-    show();
-  };
-  /** A nested menu, a settle in flight or a settle error keeps the toolbar open. */
-  const closeSoon = (e: { pointerType: string }) => {
-    if (e.pointerType !== "mouse") return;
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      if (!bar.current?.querySelector("[data-state=open], [data-busy], [data-err]")) close();
-    }, BAR_GRACE_MS);
-  };
-  return (
-    <Popover.Root open={open} onOpenChange={(o) => (o ? show() : close())}>
-      <Popover.Trigger asChild>
-        <Button
-          variant="quiet"
-          size="icon"
-          className={ROW_BUTTON}
-          aria-label="Row actions"
-          onPointerEnter={openOnHover}
-          onPointerLeave={closeSoon}
-          onClick={(e) => {
-            byKey.current = e.detail === 0;
-          }}
-        >
-          <MorphIcon icon={open ? XGlyph : Ellipsis} size={14} reducedMotion="user" />
-        </Button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          ref={bar}
-          side="left"
-          align="center"
-          sideOffset={2}
-          collisionPadding={8}
-          onOpenAutoFocus={(e) => {
-            if (!byKey.current) e.preventDefault();
-          }}
-          onCloseAutoFocus={(e) => {
-            if (!byKey.current) e.preventDefault();
-          }}
-          onPointerEnter={openOnHover}
-          onPointerLeave={closeSoon}
-          /** The toolbar sits in a portal, so Tab out of either end closes it and returns focus to `⋯`. */
-          onKeyDown={(e) => {
-            if (e.key !== "Tab") return;
-            const items = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")];
-            if (e.target !== items[e.shiftKey ? 0 : items.length - 1]) return;
-            e.preventDefault();
-            byKey.current = true;
-            close();
-          }}
-          className="z-50 flex items-center gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
-        >
-          <SettleButton key={String(t.settled)} t={t} />
-          {sendTo && (
-            <CliGate t3cli={sendTo.t3cli}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="quiet"
-                    size="icon"
-                    className={BAR_BUTTON}
-                    aria-label="Send message"
-                    disabled={sendTo.t3cli?.available === false}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      sendTo.open(t.id);
-                    }}
-                  >
-                    <Send className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Send message</TooltipContent>
-              </Tooltip>
-            </CliGate>
-          )}
-          <StartMenu
-            point={{ kind: "row", threadId: t.id, prs: prChoices(t.prs) }}
-            project={projectPath}
-            forTitle={t.title || t.id}
-            className={BAR_BUTTON}
-          />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
 /**
  * `inStack`: the row sits on a stack rail, which holds no drag handles and shows the stack itself.
  * `project` adds the Project column and project edge of the flat list, `corners` holds the classes of the row edge, `review` the eye.
@@ -1872,6 +1711,9 @@ function ThreadRow({
                 <Kbd>g</Kbd> Graph
               </span>
             )}
+            <span className="flex items-center gap-1">
+              <Kbd>m</Kbd> Menu
+            </span>
           </span>
           {pulse > 0 && <span key={pulse} aria-hidden className={cn("row-pulse", STATUS[t.status].shape)} />}
           {project && <ProjectColumn b={project} />}
@@ -1964,7 +1806,7 @@ function ThreadRow({
             )}
             {time.by && <RowAge t={t} time={time} now={now} />}
             {rowPin}
-            <RowActions t={t} projectPath={projectPath} />
+            <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} />
             {end ?? (
               <CollapsibleTrigger asChild>
                 <Button variant="quiet" size="icon" className={cn(ROW_BUTTON, "group")} aria-label="Details">
@@ -2817,6 +2659,7 @@ const KEYS: [keys: string, action: string][] = [
   ["s", "Send"],
   ["p", "Pin"],
   ["g", "Group PR graph"],
+  ["m", "Row menu"],
   ["G", "PR graph"],
   ["n", "Open next"],
   ["t", "Triage"],
@@ -3422,9 +3265,11 @@ function App() {
       } else if (action === "pin") {
         const stop = active instanceof HTMLElement ? active.dataset.stop : undefined;
         if (stop) listRef.current?.querySelector<HTMLElement>(`[data-pin-for="${CSS.escape(stop)}"]`)?.click();
-      } else if (action === "graph") {
+      } else if (action === "graph" || action === "menu") {
         const stop = active instanceof HTMLElement ? active.dataset.stop?.replace(/^fold:/, "") : undefined;
-        if (stop) listRef.current?.querySelector<HTMLElement>(`[data-graph-for="${CSS.escape(stop)}"]`)?.click();
+        if (!stop) return;
+        if (action === "menu") openMenu(stop);
+        else listRef.current?.querySelector<HTMLElement>(`[data-graph-for="${CSS.escape(stop)}"]`)?.click();
       } else if (action === "graphAll") {
         setGraphScope("all");
       } else if (action === "send") {

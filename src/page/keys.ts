@@ -33,6 +33,7 @@ export function pageKey(
   | "send"
   | "pin"
   | "graph"
+  | "menu"
   | "graphAll"
   | null {
   if (
@@ -59,6 +60,7 @@ export function pageKey(
   if (ctx.stop === "thread" && e.key === "s") return "send";
   if (ctx.stop && e.key === "p") return "pin";
   if (ctx.stop && e.key === "g") return "graph";
+  if (ctx.stop && e.key === "m") return "menu";
   if (e.key === "n") return "next";
   return e.key === "t" ? "triage" : null;
 }

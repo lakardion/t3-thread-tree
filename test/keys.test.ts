@@ -215,3 +215,16 @@ describe("PR graph keys", () => {
     expect(graphKey(ev("j", { defaultPrevented: true }), gctx())).toBeNull();
   });
 });
+
+describe("menu key", () => {
+  test("m opens the menu of a thread or header stop, and does nothing elsewhere", () => {
+    expect(pageKey(ev("m"), ctx({ stop: "thread" }))).toBe("menu");
+    expect(pageKey(ev("m"), ctx({ stop: "header" }))).toBe("menu");
+    expect(pageKey(ev("m"), ctx())).toBeNull();
+    expect(pageKey(ev("m"), ctx({ stop: "thread", field: true }))).toBeNull();
+    expect(pageKey(ev("m"), ctx({ stop: "thread", overlay: "menu" }))).toBeNull();
+    expect(pageKey(ev("m"), ctx({ stop: "thread", overlay: "dialog" }))).toBeNull();
+    expect(pageKey(ev("m", { metaKey: true }), ctx({ stop: "thread" }))).toBeNull();
+    expect(pageKey(ev("m", { repeat: true }), ctx({ stop: "thread" }))).toBeNull();
+  });
+});
