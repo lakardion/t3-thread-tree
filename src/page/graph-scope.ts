@@ -1,6 +1,6 @@
 import { isGraphMember } from "../shared/pr-graph-data.ts";
 import type { GraphPr } from "../shared/pr-graph-data.ts";
-import { stackKey, walk } from "../shared/pr-graph.ts";
+import { type PrGraph, stackKey, walk } from "../shared/pr-graph.ts";
 import { allThreads, bySince, isThread, NO_PROJECT, type Group, type PrNode, type ThreadNode } from "../shared/tree.ts";
 import { applyOrder, PROJECTS, pinnedList, type Orders } from "./order.ts";
 
@@ -180,3 +180,52 @@ export const graphActionMatches = (query: string): boolean =>
     .split(/\s+/)
     .filter(Boolean)
     .every((w) => "pr graph".includes(w));
+
+/** The PR cards of the shown graphs in reading order, with the moves between them. */
+export type GraphNav = {
+  /** PR ids: band by band, then by row, then by column, a pile in stack order. */
+  order: string[];
+  anomalies: Set<string>;
+  /** The card of each PR's base edge, when the base is a PR of the graph. */
+  base: Map<string, string>;
+  /** The top-most child card of each PR. */
+  child: Map<string, string>;
+};
+
+export function graphNav(graphs: PrGraph[]): GraphNav {
+  const nav: GraphNav = { order: [], anomalies: new Set(), base: new Map(), child: new Map() };
+  for (const g of graphs) {
+    const at = new Map(g.nodes.map((n) => [n.id, n]));
+    nav.order.push(
+      ...g.nodes
+        .toSorted((a, b) => a.row - b.row || a.col - b.col || (a.stack?.pos ?? 0) - (b.stack?.pos ?? 0))
+        .map((n) => n.id),
+    );
+    for (const a of g.anomalies) for (const id of a.prs) nav.anomalies.add(id);
+    for (const e of g.edges) {
+      const from = typeof e.from === "string" ? at.get(e.from) : undefined;
+      const to = typeof e.to === "string" ? at.get(e.to) : undefined;
+      if (!from || !to) continue;
+      nav.base.set(to.id, from.id);
+      const top = at.get(nav.child.get(from.id) ?? "");
+      if (!top || to.row < top.row || (to.row === top.row && to.col < top.col)) nav.child.set(from.id, to.id);
+    }
+  }
+  return nav;
+}
+
+/** The card a move goes to from `at` (null: no card in focus), or null when there is none. No move wraps. */
+export function graphTarget(
+  nav: GraphNav,
+  at: string | null,
+  move: "next" | "prev" | "base" | "child" | "nextAnomaly" | "prevAnomaly",
+): string | null {
+  const { order } = nav;
+  if (move === "base" || move === "child") return (at && nav[move].get(at)) ?? null;
+  const back = move === "prev" || move === "prevAnomaly";
+  const i = at === null ? -1 : order.indexOf(at);
+  const from = i < 0 ? (back ? order.length : -1) : i;
+  const fits = (id: string) => move === "next" || move === "prev" || nav.anomalies.has(id);
+  const rest = back ? order.slice(0, from).toReversed() : order.slice(from + 1);
+  return rest.find(fits) ?? null;
+}

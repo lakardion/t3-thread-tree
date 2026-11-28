@@ -17,7 +17,9 @@ import {
   useMemo,
   useRef,
   useState,
+  useContext,
   type CSSProperties,
+  type KeyboardEvent,
   type PointerEvent,
   type RefObject,
   type SyntheticEvent,
@@ -34,6 +36,7 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -60,7 +63,9 @@ import {
   bandMates,
   bandsOf,
   GRAPH_SORTS,
+  graphNav,
   type GraphSort,
+  graphTarget,
   type LineageEntry,
   lineagesOf,
   type MapEntry,
@@ -70,13 +75,18 @@ import {
   sortBands,
   treeOrder,
 } from "./graph-scope.ts";
+import { Hint } from "./key-hints.tsx";
+import { graphKey } from "./keys.ts";
 import type { Orders } from "./order.ts";
 import { oneOf, usePref } from "./prefs.ts";
 import { ProjectIcon } from "./project-icon.tsx";
 import { STATUS } from "./status-icon.tsx";
 
-/** Opens the PR graph of a scope: `all`, `project:<id>`, `map:<key>` or `lineage:<id>`. */
-export const OpenGraph = createContext<(scope: string) => void>(() => {});
+/** Opens the PR graph of a scope: `all`, `project:<id>`, `map:<key>` or `lineage:<id>`. `from` is the thread whose card takes focus. */
+export const OpenGraph = createContext<(scope: string, from?: string) => void>(() => {});
+
+/** The roving Tab stop of the cards, and the card that has focus. */
+const CardFocus = createContext<{ tab: string | null; focused: string | null }>({ tab: null, focused: null });
 
 const NW = 210;
 const GX = 44;
@@ -193,18 +203,26 @@ function Legend({ lanes }: { lanes: boolean }) {
           {text}
         </span>
       ))}
-      <span>! anomaly (hover)</span>
+      <span>! anomaly (hover or focus)</span>
       {lanes && <span>L lane</span>}
     </div>
   );
 }
 
-function Badge({ texts }: { texts: string[] }) {
+/** The anomaly mark. Its tooltip opens on hover and while its card has focus. */
+function Badge({ texts, focused }: { texts: string[]; focused: boolean }) {
+  const [open, setOpen] = useState(focused);
+  const [was, setWas] = useState(focused);
+  if (was !== focused) {
+    setWas(focused);
+    setOpen(focused);
+  }
   return (
-    <Tooltip>
+    <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
         <button
           type="button"
+          tabIndex={-1}
           aria-label={texts.join(". ")}
           className="flex size-4 flex-none items-center justify-center rounded-full bg-destructive font-sans text-[10px] font-bold text-white"
         >
@@ -235,24 +253,44 @@ function NodeCard({
   lane?: string | null;
 }) {
   const { x, y } = place(n.col, n.row);
+  const { tab, focused } = useContext(CardFocus);
   return (
     <div
       data-pr={n.id}
       data-lane={lane ?? undefined}
-      tabIndex={-1}
+      /* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the cards are one roving Tab stop; the modal keys act on the focused card */
+      tabIndex={tab === n.id ? 0 : -1}
+      role="group"
+      aria-label={`${n.key}, PR #${n.n}, ${stateOf(n)}`}
       title={n.title ?? undefined}
       style={{ left: x, top: y, width: NW, height: NH, ...style }}
       className={cn(
-        "absolute flex flex-col justify-between rounded-lg border bg-card px-2.5 py-2 font-mono text-[11px] shadow-md shadow-black/10 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:shadow-black/40",
+        "absolute flex scroll-mt-10 flex-col justify-between rounded-lg border bg-card px-2.5 py-2 font-mono text-[11px] shadow-md shadow-black/10 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:shadow-black/40",
         (n.draft || n.outside) && "border-dashed",
         (n.state === "closed" || n.state === "merged") && "opacity-55",
         className,
       )}
     >
       <div className="flex items-center justify-between gap-1">
+        <span
+          aria-hidden
+          data-hint="card"
+          className="key-hint -top-8 right-0 items-center gap-2 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
+        >
+          {n.thread && (
+            <span className="flex items-center gap-1">
+              <Kbd>↵</Kbd> Thread
+            </span>
+          )}
+          <span className="flex items-center gap-1">
+            <Kbd>p</Kbd> PR
+          </span>
+        </span>
         {n.thread ? (
           <a
             href={n.thread.href}
+            tabIndex={-1}
+            data-open="thread"
             title={`Open thread in T3: ${n.thread.title}`}
             className="flex min-w-0 items-center gap-1.5 font-sans text-xs font-semibold hover:underline"
           >
@@ -269,11 +307,19 @@ function NodeCard({
           ) : (
             n.lane !== null && `L${n.lane}`
           )}
-          {texts.length > 0 && <Badge texts={texts} />}
+          {texts.length > 0 && <Badge texts={texts} focused={focused === n.id} />}
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <a href={n.url} target="_blank" rel="noreferrer" title="Open PR on GitHub" className="hover:underline">
+        <a
+          href={n.url}
+          target="_blank"
+          rel="noreferrer"
+          tabIndex={-1}
+          data-open="pr"
+          title="Open PR on GitHub"
+          className="hover:underline"
+        >
           #{n.n}
         </a>
         <span className={tone(n)}>{stateOf(n)}</span>
@@ -288,7 +334,7 @@ function NodeCard({
   );
 }
 
-/** Merged stack members on one spot: a deck that fans out on hover, in stack order, centered on the deck. */
+/** Merged stack members on one spot: a deck that fans out on hover or focus, in stack order, centered on the deck. */
 function MergedPile({
   pile,
   texts,
@@ -315,7 +361,7 @@ function MergedPile({
       }
       data-lane={lane ?? undefined}
       className={cn(
-        "group/pile absolute h-[92px] transition-[height,translate,opacity] before:pointer-events-none before:absolute before:-inset-2.5 before:rounded-xl before:bg-background/40 before:opacity-0 before:shadow-[0_0_48px_12px_rgb(0_0_0/0.55)] before:ring-2 before:ring-pr-merged/60 before:backdrop-blur-sm before:transition-opacity hover:z-10 hover:h-(--open) hover:[translate:var(--shift)] hover:before:opacity-100 motion-reduce:transition-none",
+        "group/pile absolute h-[92px] transition-[height,translate,opacity] before:pointer-events-none before:absolute before:-inset-2.5 before:rounded-xl before:bg-background/40 before:opacity-0 before:shadow-[0_0_48px_12px_rgb(0_0_0/0.55)] before:ring-2 before:ring-pr-merged/60 before:backdrop-blur-sm before:transition-opacity focus-within:z-10 focus-within:h-(--open) focus-within:[translate:var(--shift)] focus-within:before:opacity-100 hover:z-10 hover:h-(--open) hover:[translate:var(--shift)] hover:before:opacity-100 motion-reduce:transition-none",
         className,
       )}
     >
@@ -327,11 +373,11 @@ function MergedPile({
             n={n}
             texts={texts(n)}
             style={{ left: 0, top: 0, "--c": `${d}px ${-d}px`, "--e": `0 ${i * step}px` } as CSSProperties}
-            className="[translate:var(--c)] border-pr-merged/40 opacity-100 brightness-75 transition-[translate,filter] group-hover/pile:[translate:var(--e)] group-hover/pile:border-border group-hover/pile:brightness-100 motion-reduce:transition-none"
+            className="[translate:var(--c)] border-pr-merged/40 opacity-100 brightness-75 transition-[translate,filter] group-focus-within/pile:[translate:var(--e)] group-focus-within/pile:border-border group-focus-within/pile:brightness-100 group-hover/pile:[translate:var(--e)] group-hover/pile:border-border group-hover/pile:brightness-100 motion-reduce:transition-none"
           />
         );
       })}
-      <span className="absolute -right-2 -bottom-2 z-10 rounded-full border border-pr-merged/50 bg-card px-1.5 font-sans text-[10px] font-semibold text-pr-merged shadow-md transition-opacity group-hover/pile:opacity-0">
+      <span className="absolute -right-2 -bottom-2 z-10 rounded-full border border-pr-merged/50 bg-card px-1.5 font-sans text-[10px] font-semibold text-pr-merged shadow-md transition-opacity group-focus-within/pile:opacity-0 group-hover/pile:opacity-0">
         {pile.length} merged
       </span>
     </div>
@@ -532,7 +578,10 @@ function ScopePicker({
 }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
+  /** A pick gives focus to the first card, so the trigger does not take it back. */
+  const picked = useRef(false);
   const pick = (s: string) => {
+    picked.current = true;
     setScope(s);
     setOpen(false);
   };
@@ -551,6 +600,8 @@ function ScopePicker({
           aria-expanded={open}
           aria-controls={listId}
           aria-label="Scope"
+          aria-keyshortcuts="S"
+          data-scope
           className="w-56 justify-between"
         >
           <span className="flex min-w-0 items-center gap-1.5">
@@ -560,9 +611,20 @@ function ScopePicker({
             <span className="truncate">{p?.label ?? m?.name ?? l?.name ?? "All projects"}</span>
           </span>
           <ChevronsUpDown className="opacity-50" aria-hidden />
+          <Hint surface="header" className="-top-2 -right-2">
+            s
+          </Hint>
         </Button>
       </PopoverTrigger>
-      <PopoverContent id={listId} align="start" className="w-80 p-0">
+      <PopoverContent
+        id={listId}
+        align="start"
+        className="w-80 p-0"
+        onCloseAutoFocus={(e) => {
+          if (picked.current) e.preventDefault();
+          picked.current = false;
+        }}
+      >
         <Command>
           <CommandInput
             placeholder={maps.length + lineages.length > 0 ? "Find a project or group" : "Find a project"}
@@ -649,6 +711,7 @@ export function PrGraphDialog({
   orders,
   pins,
   scope: wanted,
+  from = null,
   setScope,
   onOpenChange,
 }: {
@@ -656,6 +719,8 @@ export function PrGraphDialog({
   orders: Orders;
   pins: ReadonlySet<string>;
   scope: string;
+  /** The thread whose card takes focus on open. */
+  from?: string | null;
   setScope: (scope: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -769,6 +834,66 @@ export function PrGraphDialog({
           .toSorted((a, b) => bySince(created.get(a.id) ?? null, created.get(b.id) ?? null))
       : ((mapGraph ?? shown[0]?.graph)?.noPr ?? []);
   const box = useRef<HTMLDivElement>(null);
+  const nav = graphNav(graphs);
+  /** The card that is the Tab stop, and the card that has focus. */
+  const [tab, setTab] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const tabId = tab && nav.order.includes(tab) ? tab : (nav.order[0] ?? null);
+  /** The last focused card, kept while focus is on a card, for the focus return after a rebuild. */
+  const last = useRef<{ id: string; index: number } | null>(null);
+  /** The card to focus when the cards show: from the open or a scope change. */
+  const pending = useRef<"open" | "first" | null>("open");
+  const cardEl = (id: string) => box.current?.querySelector<HTMLElement>(`[data-pr="${CSS.escape(id)}"]`) ?? null;
+  const focusCard = (id: string | null | undefined) => {
+    const el = id ? cardEl(id) : null;
+    if (!el) return false;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  };
+  const startCard = (kind: "open" | "first") =>
+    (kind === "open" && from && graphs.flatMap((g) => g.nodes).find((n) => n.thread?.id === from)?.id) || nav.order[0];
+  useEffect(() => {
+    const want = pending.current;
+    if (want) {
+      if (focusCard(startCard(want))) pending.current = null;
+      return;
+    }
+    const l = last.current;
+    const active = document.activeElement;
+    if (!l || active?.closest("[data-pr]")) return;
+    /** A card that leaves the DOM moves focus to the dialog, or to the body. */
+    if (active !== document.body && !active?.matches("[data-slot=dialog-content]")) return;
+    focusCard(nav.order.includes(l.id) ? l.id : nav.order[Math.min(l.index, nav.order.length - 1)]);
+  });
+  const pickScope = (s: string) => {
+    pending.current = "first";
+    setScope(s);
+  };
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    const card = t.closest<HTMLElement>("[data-pr]");
+    const action = graphKey(e, {
+      field: !!t.closest("input, textarea, [contenteditable]:not([contenteditable=false])"),
+      menu: !!document.querySelector("[data-slot=popover-content], [data-slot=select-content]"),
+      card: !!card,
+    });
+    if (action === null) return;
+    pending.current = null;
+    /** Enter on a focused link inside a card is the link's own. */
+    if (action === "open" && t !== card) return;
+    e.preventDefault();
+    if (action === "open" || action === "pr")
+      card
+        ?.querySelector<HTMLElement>(
+          action === "open" && card.querySelector("[data-open=thread]") ? "[data-open=thread]" : "[data-open=pr]",
+        )
+        ?.click();
+    else if (action === "scope") document.querySelector<HTMLElement>("[data-scope]")?.click();
+    else if (action === "refresh") {
+      if (!busy) refresh();
+    } else focusCard(graphTarget(nav, card?.dataset.pr ?? null, action));
+  };
   const retry = (
     <button type="button" onClick={() => refresh()} className="underline">
       Retry
@@ -776,7 +901,35 @@ export function PrGraphDialog({
   );
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="h-[min(860px,calc(100dvh-2rem))] max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 sm:max-w-[1200px]">
+      <DialogContent
+        onOpenAutoFocus={(e) => {
+          if (focusCard(startCard("open"))) {
+            e.preventDefault();
+            pending.current = null;
+          }
+        }}
+        onKeyDown={onKey}
+        onFocus={(e) => {
+          const t = e.target as HTMLElement;
+          const id = t.closest<HTMLElement>("[data-pr]")?.dataset.pr;
+          if (id) {
+            setTab(id);
+            setFocused(id);
+            last.current = { id, index: nav.order.indexOf(id) };
+          } else if (!t.matches("[data-slot=dialog-content]")) last.current = null;
+        }}
+        onBlur={(e) => {
+          if (e.relatedTarget instanceof Element && e.relatedTarget.closest("[data-pr]")) return;
+          setFocused(null);
+          /** A blur to another element is a move away; a card that leaves the DOM fires none. */
+          if (e.relatedTarget) last.current = null;
+        }}
+        onPointerDown={(e) => {
+          pending.current = null;
+          if (!(e.target as HTMLElement).closest("[data-pr]")) last.current = null;
+        }}
+        className="h-[min(860px,calc(100dvh-2rem))] max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 sm:max-w-[1200px]"
+      >
         <DialogHeader className="pr-8 text-left">
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle className="flex flex-none items-center gap-2">
@@ -785,7 +938,7 @@ export function PrGraphDialog({
             </DialogTitle>
             <ScopePicker
               scope={scope}
-              setScope={setScope}
+              setScope={pickScope}
               projects={sorted.map((b) => ({ id: b.id, label: b.label, prs: b.graph.nodes.length }))}
               maps={maps.filter((m) => m.hasPrs || m.key === map?.key)}
               lineages={lineages.filter((l) => l.hasPrs || l === lineage)}
@@ -803,13 +956,23 @@ export function PrGraphDialog({
               </Select>
             )}
             <span className="flex-1" />
-            <Button className="flex-none" variant="outline" size="sm" disabled={busy} onClick={() => refresh()}>
+            <Button
+              className="flex-none"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              aria-keyshortcuts="R"
+              onClick={() => refresh()}
+            >
               {busy ? (
                 <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />
               ) : (
                 <RefreshCw aria-hidden />
               )}
               Refresh
+              <Hint surface="header" className="-top-2 -right-2">
+                r
+              </Hint>
             </Button>
           </div>
           <DialogDescription>
@@ -831,27 +994,29 @@ export function PrGraphDialog({
           className="min-h-0 cursor-grab touch-none [scrollbar-width:none] overflow-auto rounded-md border bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklch,var(--primary)_10%,transparent),transparent_60%),linear-gradient(315deg,color-mix(in_oklch,var(--status-plan)_6%,var(--background)),var(--background)_50%)] select-none [&::-webkit-scrollbar]:hidden"
         >
           <div className="w-max min-w-full">
-            {mapGraph ? (
-              <Canvas graph={mapGraph} />
-            ) : (
-              shown.map((b, i) => (
-                <section key={b.id} className={cn(i < shown.length - 1 && "border-b border-dashed")}>
-                  <div className="sticky top-0 left-0 z-20 flex w-fit items-baseline gap-2 rounded-br-md bg-background/85 px-4 pt-3 pb-1 text-xs backdrop-blur">
-                    <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
-                      <ProjectIcon name={b.label} /> {b.label}
-                    </span>
-                    {b.graph.nodes[0] && (
-                      <span className="font-mono text-muted-foreground">{b.graph.nodes[0].repository}</span>
-                    )}
-                    <span className="text-muted-foreground">
-                      root <span className="font-mono">{b.graph.root}</span> · {b.graph.nodes.length} PRs · {b.open}{" "}
-                      open · {b.graph.anomalies.length} anomalies
-                    </span>
-                  </div>
-                  <Canvas graph={b.graph} />
-                </section>
-              ))
-            )}
+            <CardFocus value={{ tab: tabId, focused }}>
+              {mapGraph ? (
+                <Canvas graph={mapGraph} />
+              ) : (
+                shown.map((b, i) => (
+                  <section key={b.id} className={cn(i < shown.length - 1 && "border-b border-dashed")}>
+                    <div className="sticky top-0 left-0 z-20 flex w-fit items-baseline gap-2 rounded-br-md bg-background/85 px-4 pt-3 pb-1 text-xs backdrop-blur">
+                      <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
+                        <ProjectIcon name={b.label} /> {b.label}
+                      </span>
+                      {b.graph.nodes[0] && (
+                        <span className="font-mono text-muted-foreground">{b.graph.nodes[0].repository}</span>
+                      )}
+                      <span className="text-muted-foreground">
+                        root <span className="font-mono">{b.graph.root}</span> · {b.graph.nodes.length} PRs · {b.open}{" "}
+                        open · {b.graph.anomalies.length} anomalies
+                      </span>
+                    </div>
+                    <Canvas graph={b.graph} />
+                  </section>
+                ))
+              )}
+            </CardFocus>
           </div>
         </div>
         <Lists anomalies={anomalies} noPr={noPr} box={box} />

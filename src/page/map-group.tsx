@@ -47,7 +47,7 @@ function GraphButton({ t }: { t: ThreadNode }) {
           className="relative z-10 size-5 flex-none rounded-[6px] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           aria-label="PR graph"
           data-graph-for={t.id}
-          onClick={() => open(scope)}
+          onClick={() => open(scope, t.id)}
         >
           <GitBranch className="size-3.5" aria-hidden />
         </Button>
