@@ -130,7 +130,6 @@ type CardProps = {
   strip?: boolean;
   setStrip?: (v: boolean) => void;
   showNext?: boolean;
-  onReply?: () => void;
 };
 
 /** PROTOTYPE: an icon-only action with its label in a tooltip. */
@@ -160,9 +159,6 @@ function IconAct({
   );
 }
 
-const PEEK = "176px";
-const FULL = 0.85;
-
 /** One card. Keyed by thread, so each thread starts with an empty draft and no error. */
 function Card({
   t,
@@ -180,7 +176,6 @@ function Card({
   strip,
   setStrip,
   showNext = true,
-  onReply,
 }: CardProps) {
   const [draft, setDraft] = useState("");
   const [more, setMore] = useState(false);
@@ -242,7 +237,6 @@ function Card({
             ? undefined
             : () => {
                 setStrip?.(false);
-                onReply?.();
                 requestAnimationFrame(() => field.current?.focus());
               },
         };
@@ -359,7 +353,6 @@ function Card({
                     className="max-h-40 min-h-9 flex-1 resize-none text-sm"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    onFocus={onReply}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault();
@@ -534,17 +527,21 @@ export function TriageCard({
   /** PROTOTYPE: the variant look, only at 720 px and below. */
   const narrow = useNarrow();
   const v = narrow ? variant() : "A";
-  const [strip, setStrip] = useState(true);
-  const [snap, setSnap] = useState<number | string | null>(PEEK);
-  const look = { compact: v !== "A", showNext: v === "A" || v === "C", ...(v === "D" ? { strip, setStrip } : {}) };
+  const [strip, setStrip] = useState(v === "D");
+  const look = {
+    compact: v !== "A",
+    showNext: v === "A" || v === "C",
+    ...(v === "D" || v === "F" ? { strip, setStrip } : {}),
+  };
   const box = useRef<HTMLElement>(null);
+  const drawer = useRef<HTMLDivElement>(null);
   /** PROTOTYPE: scroll padding so a revealed row lands outside the card. A shows the current behavior. */
   useEffect(() => {
-    const el = box.current;
-    const scroller = el?.parentElement?.closest<HTMLElement>(".overflow-y-auto");
+    const scroller = box.current?.parentElement?.closest<HTMLElement>(".overflow-y-auto");
+    const el = v === "F" ? drawer.current : box.current;
     if (!el || !scroller) return;
     const set = () => {
-      const h = v === "F" ? `${parseInt(PEEK) + 12}px` : `${el.offsetHeight + 12}px`;
+      const h = `${el.offsetHeight + 12}px`;
       scroller.style.scrollPaddingTop = v === "B" || v === "D" ? h : "";
       scroller.style.scrollPaddingBottom = v === "C" || v === "F" ? h : "";
       scroller.style.paddingBottom = v === "C" || v === "F" ? h : "";
@@ -592,7 +589,6 @@ export function TriageCard({
           now={now}
           t3cli={t3cli}
           {...look}
-          onReply={() => setSnap(FULL)}
           upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
           onSkip={() => setRound((r) => skip(r, t.id))}
           onFinish={(o) => setRound((r) => finish(r, t.id, o))}
@@ -609,35 +605,30 @@ export function TriageCard({
       />
     );
 
-  /** PROTOTYPE: variant F, a bottom drawer that peeks and snaps open. Non-modal, so the tree stays usable. */
+  /**
+   * PROTOTYPE: variant F, a bottom drawer as tall as the card, at most 60% of the window. Non-modal, so the tree
+   * stays usable. A swipe down or a click on the handle folds it to the one-line strip.
+   */
   if (v === "F")
     return (
       <section ref={box} aria-label="Triage">
         <Switcher />
-        <DrawerPrimitive.Root
-          open
-          modal={false}
-          dismissible={false}
-          snapPoints={[PEEK, FULL]}
-          activeSnapPoint={snap}
-          setActiveSnapPoint={setSnap}
-        >
+        <DrawerPrimitive.Root open modal={false} onOpenChange={(o) => !o && setStrip(true)}>
           <DrawerPrimitive.Portal>
             <DrawerPrimitive.Content
               aria-describedby={undefined}
+              ref={drawer}
               data-triage-drawer=""
-              className="fixed inset-x-0 bottom-0 z-40 flex h-dvh flex-col rounded-t-xl border-t bg-card shadow-[0_-8px_24px_rgb(0_0_0/0.18)] outline-none"
+              className="fixed inset-x-2 bottom-2 z-40 flex max-h-[60dvh] flex-col rounded-xl border bg-card shadow-[0_-8px_24px_rgb(0_0_0/0.18)] outline-none"
             >
               <button
                 type="button"
-                aria-label={snap === FULL ? "Lower the card" : "Raise the card"}
+                aria-label={strip ? "Show the card" : "Fold the card"}
                 className="mx-auto my-2 h-1.5 w-12 shrink-0 rounded-full bg-muted-foreground/40"
-                onClick={() => setSnap(snap === FULL ? PEEK : FULL)}
+                onClick={() => setStrip(!strip)}
               />
               <DrawerPrimitive.Title className="sr-only">Triage</DrawerPrimitive.Title>
-              <div className={cn("min-h-0 flex-1 px-3 pb-3", snap === FULL ? "overflow-y-auto" : "overflow-hidden")}>
-                {body}
-              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{body}</div>
             </DrawerPrimitive.Content>
           </DrawerPrimitive.Portal>
         </DrawerPrimitive.Root>
