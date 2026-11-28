@@ -123,6 +123,7 @@ The repo holds general T3 Code workflows. To install them, you need a clone of t
 
 - **land-stack** lands a PR stack from the bottom, one PR at a time, with squash merges. It asks you only when a PR needs you. It needs the [`gh stack`](https://github.com/github/gh-stack) extension.
 - **morning-catch-up** runs at 09:00 on weekdays, T3 server time. A private wrapper changes the time (see [Workflows setup](docs/workflows.md)). Its agent steps need the repo checkout to be a T3 project.
+- **pr-comments** checks each open review comment of a PR with a critic agent, fixes the valid ones in a new worktree, and asks you before it pushes. It writes reply drafts and posts nothing.
 
 ### Updates
 
