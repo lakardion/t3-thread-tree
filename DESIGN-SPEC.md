@@ -472,6 +472,7 @@ The block is a two-column list of label and value, 12 px. It shows a line only w
 
 | Line         | Value                                                                                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status       | The status icon tooltip text: "Approval 12m · approval".                                                                                                      |
 | Request      | The raw request kind and its age: "command · 3m".                                                                                                             |
 | Error        | `lastErrorClass`, `lastErrorCode`, then `lastError` as plain text.                                                                                            |
 | Last message | The end of the newest complete assistant message, in a scroll box. It loads when the block opens.                                                             |
@@ -483,6 +484,7 @@ The block is a two-column list of label and value, 12 px. It shows a line only w
 | Launched by  | The title of the spawner, as a link to that thread in T3. Only when the thread has a spawner and does not nest under it.                                      |
 | Origin       | "Fork of `<title>`" from `forkedFrom` when the source thread is known, "Delegated from `<title>`" from `delegatedFrom`, or "via `<label>`" from `linkOrigin`. |
 | Started by   | `createdBy` and `creationSource`: "agent via mcp".                                                                                                            |
+| Age          | The row age tooltip text, with the full time: "Last run 29/11/2026, 10:00:00". Only when the row shows an age.                                                |
 | Updated      | Relative age of `updatedAt`.                                                                                                                                  |
 | Last run     | Relative age of the **Last run** of the thread.                                                                                                               |
 | Created      | Relative age of `createdAt`.                                                                                                                                  |

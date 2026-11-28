@@ -125,9 +125,14 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  :has(> [data-stop]:focus-visible) {
+  :has(> [data-stop]:focus-visible),
+  .thread-row:has(> .catch-up-title > [data-stop]:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
+  }
+  /** With a Catch-up line the stop sits in the title column; the ring goes on the whole row. */
+  .catch-up-title:has(> [data-stop]:focus-visible) {
+    outline: none;
   }
   [data-stop]:focus-visible {
     outline: none;

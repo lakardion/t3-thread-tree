@@ -82,7 +82,11 @@ export const LegendIcon = ({ status, phrase }: { status: Status; phrase: string 
   });
 };
 
-/** `now` adds the time in the status to the tooltip. */
+/** The status tooltip text. `now` adds the time in the status. */
+export const statusTip = (t: Pick<ThreadNode, "status" | "phrase" | "raw" | "since">, now?: number): string =>
+  `${now === undefined ? t.phrase : phraseWith(t, now)} · ${t.raw}`;
+
+/** The tooltip text is also the accessible name. */
 export const StatusIcon = ({
   t,
   now,
@@ -92,10 +96,11 @@ export const StatusIcon = ({
 }) => {
   const icon = iconOf(t.status, t.phrase);
   const { shape } = STATUS[t.status];
+  const tip = statusTip(t, now);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex flex-none" role="img" aria-label={t.phrase}>
+        <span className="inline-flex flex-none" role="img" aria-label={tip}>
           <Swap
             k={`${t.status}|${t.phrase}`}
             enter="swap-scale"
@@ -108,9 +113,7 @@ export const StatusIcon = ({
           </Swap>
         </span>
       </TooltipTrigger>
-      <TooltipContent>
-        {now === undefined ? t.phrase : phraseWith(t, now)} · {t.raw}
-      </TooltipContent>
+      <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
   );
 };
