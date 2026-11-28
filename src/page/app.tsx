@@ -1050,7 +1050,7 @@ function CatchUpFold(p: {
             {p.clis.map((c) => (
               <div key={c.id} className="flex items-center gap-2">
                 <RadioGroupItem id={`catch-up-${c.id}`} value={c.id} />
-                <Label htmlFor={`catch-up-${c.id}`} className="gap-2 text-[13px] font-normal">
+                <Label htmlFor={`catch-up-${c.id}`} variant="choice">
                   <ProviderIcon cli={c.id} className="size-3.5" />
                   {c.label}
                 </Label>
