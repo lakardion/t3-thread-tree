@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink, GitBranch, Map as MapIcon, Network } from "lucide-react";
+import { ChevronDown, ExternalLink, MessageSquare, GitBranch, Map as MapIcon, Network } from "lucide-react";
 import { useContext, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -147,11 +147,42 @@ export function MapGroup({
         ]
       : []),
   ];
-  const countText = (
-    <span className="flex-none text-[11px] text-muted-foreground tabular-nums" title="Members">
-      {count}
-    </span>
-  );
+  /** PROTOTYPE: member count variants, picked by `?variant=`. */
+  const variant = new URLSearchParams(location.search).get("variant") ?? "now";
+  const members = t.children.flatMap(flat);
+  const live = members.filter((m) => !m.settled).length;
+  const word = (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`;
+  const cls = "flex-none text-[11px] text-muted-foreground tabular-nums";
+  const countText =
+    variant === "none" ? null : variant === "icon" ? (
+      <span className={cn(cls, "inline-flex items-center gap-0.5")} title={`${word(count)} in this group`}>
+        <MessageSquare className="size-3" aria-hidden />
+        {count}
+      </span>
+    ) : variant === "word" ? (
+      <span className={cls}>{word(count)}</span>
+    ) : variant === "folded" ? (
+      open ? null : <span className={cls}>{word(count)}</span>
+    ) : variant === "badge" ? (
+      open ? null : (
+        <span role="img" aria-label={word(count)} title={word(count)} className="relative inline-flex size-5 flex-none items-center justify-center text-muted-foreground">
+          <MessageSquare className="size-3.5" aria-hidden />
+          <span className="absolute -top-1 -right-1 min-w-3.5 rounded-full bg-muted-foreground px-[3px] text-center text-[9px] leading-3.5 font-semibold text-background tabular-nums">
+            {count}
+          </span>
+        </span>
+      )
+    ) : variant === "folded-live" ? (
+      open || live === 0 ? null : (
+        <span className={cls} title={`${live} open, ${count - live} settled`}>
+          {live} open
+        </span>
+      )
+    ) : (
+      <span className={cls} title="Members">
+        {count}
+      </span>
+    );
 
   return (
     <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle}>
