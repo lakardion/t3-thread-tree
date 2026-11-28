@@ -1,16 +1,20 @@
 import { CirclePause, SkipForward, Workflow } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import { catchUpLines, type UpNext, type UpNextRow } from "../shared/desktop.ts";
 import { ago, stripKey } from "./format.ts";
+import { Hint, useKeyHints } from "./key-hints.tsx";
+import { flag, KEY_HINTS_KEY, load } from "./prefs.ts";
 import { ProjectIcon } from "./project-icon.tsx";
 import { STATUS, StatusIcon } from "./status-icon.tsx";
+import { entryRow, keptRow, stepRow, upNextKey } from "./up-next-keys.ts";
 
 const THEME_KEY = "thread-tree:theme";
 
@@ -34,6 +38,85 @@ function useTheme() {
       removeEventListener("storage", onStorage);
     };
   }, []);
+}
+
+const readKeyHints = () => flag(true).parse(load(KEY_HINTS_KEY));
+
+/** The "Show key hints" switch of the main window, kept in step through `storage` events. */
+function useKeyHintsPref() {
+  const [on, setOn] = useState(readKeyHints);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === KEY_HINTS_KEY && setOn(readKeyHints());
+    addEventListener("storage", onStorage);
+    return () => removeEventListener("storage", onStorage);
+  }, []);
+  return on;
+}
+
+const rowIds = (list: UpNext | undefined) => list?.rows.map((r) => r.id) ?? [];
+const rowEl = (id: string) => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
+const openNextEl = () => document.querySelector<HTMLElement>("[data-open-next]");
+/** Focuses row `id`, or Open next for null, with the focus ring. */
+const focusRow = (id: string | null) => (id === null ? openNextEl() : rowEl(id))?.focus({ focusVisible: true });
+
+/**
+ * The window keys: `j k ↑ ↓` move, `n` opens next, Esc hides (Enter and Space sit on `Row`). It moves focus to the
+ * entry row when ⌥⌘U gives the window focus, and keeps focus on a row when a new list drops the focused row.
+ */
+function useUpNextKeys(list: UpNext | undefined) {
+  const state = useRef({
+    list: undefined as UpNext | undefined,
+    prevIds: [] as string[],
+    row: null as string | null,
+    wantFocus: false,
+  });
+
+  useEffect(() => {
+    const s = state.current;
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      const row = el instanceof HTMLElement ? el.dataset.row : undefined;
+      const focus = el?.closest("a") ? "link" : row ? "row" : "other";
+      const action = upNextKey(e, focus, (s.list?.targetId ?? null) !== null);
+      if (!action || action === "open") return;
+      e.preventDefault();
+      if (action === "down" || action === "up")
+        focusRow(stepRow(rowIds(s.list), row ?? null, action === "down" ? 1 : -1));
+      else if (action === "next") window.upNextBridge?.openNext();
+      else window.upNextBridge?.hide();
+    };
+    /** The row in focus, or null once focus or a click goes elsewhere. A removed row leaves it set. */
+    const track = (e: Event) => {
+      s.row = (e.target as Element | null)?.closest<HTMLElement>("[data-row]")?.dataset.row ?? null;
+    };
+    const onFocus = () => {
+      s.wantFocus = !s.list;
+      if (s.list) focusRow(entryRow(rowIds(s.list), s.list.targetId));
+    };
+    addEventListener("keydown", onKey);
+    addEventListener("focusin", track);
+    addEventListener("pointerdown", track);
+    const off = window.upNextBridge?.onFocus(onFocus);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("focusin", track);
+      removeEventListener("pointerdown", track);
+      off?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const s = state.current;
+    const ids = rowIds(list);
+    s.list = list;
+    if (s.wantFocus && list) {
+      s.wantFocus = false;
+      focusRow(entryRow(ids, list.targetId));
+    } else if (s.row !== null && !ids.includes(s.row) && document.activeElement === document.body) {
+      focusRow(keptRow(s.prevIds, ids, s.row));
+    }
+    s.prevIds = ids;
+  }, [list]);
 }
 
 /** The list that main holds. A push that arrives before the first answer wins. */
@@ -80,9 +163,14 @@ function Row({ row, target, now }: { row: UpNextRow; target: boolean; now: numbe
       tabIndex={0}
       title={row.title}
       onClick={open}
-      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open()}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || upNextKey(e, "row", false) !== "open") return;
+        e.preventDefault();
+        open();
+      }}
+      data-row={row.id}
       className={cn(
-        "flex w-full flex-col justify-center rounded-md border-l-2 border-transparent px-2 text-left text-[13px] hover:bg-accent",
+        "flex w-full flex-col justify-center rounded-md border-l-2 border-transparent px-2 text-left text-[13px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring focus-visible:outline-solid",
         target && "border-status-needs-input bg-accent/50",
         row.catchUp && "pb-1",
       )}
@@ -135,13 +223,19 @@ function Row({ row, target, now }: { row: UpNextRow; target: boolean; now: numbe
         </span>
       </div>
       <SecondLine row={row} />
+      <Hint surface="row" className="top-1 right-1">
+        ↵
+      </Hint>
     </div>
   );
 }
 
 function UpNextWindow() {
   useTheme();
-  const list = useUpNext() ?? { rows: [], targetId: null };
+  useKeyHints(useKeyHintsPref());
+  const loaded = useUpNext();
+  useUpNextKeys(loaded);
+  const list = loaded ?? { rows: [], targetId: null };
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000);
@@ -161,8 +255,12 @@ function UpNextWindow() {
             disabled={list.targetId === null}
             onClick={() => window.upNextBridge?.openNext()}
             className="ml-auto"
+            data-open-next
           >
             <SkipForward /> Open next
+            <Hint surface="up-next" className="-top-2 -right-2">
+              n
+            </Hint>
           </Button>
         </div>
         {list.rows.length === 0 ? (
@@ -179,6 +277,24 @@ function UpNextWindow() {
             ))}
           </ul>
         )}
+        <div
+          aria-hidden
+          data-hint="up-next-bar"
+          className="key-hint right-2 bottom-2 left-2 h-8 items-center gap-3 rounded-md border bg-popover/95 px-3 text-[11px] text-muted-foreground shadow-md backdrop-blur"
+        >
+          <span className="flex items-center gap-1">
+            <Kbd>j k</Kbd> Move
+          </span>
+          <span className="flex items-center gap-1">
+            <Kbd>↵</Kbd> Open
+          </span>
+          <span className="flex items-center gap-1">
+            <Kbd>n</Kbd> Open next
+          </span>
+          <span className="ml-auto flex items-center gap-1">
+            <Kbd>esc</Kbd> Hide
+          </span>
+        </div>
       </div>
     </TooltipProvider>
   );

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 import { flat, type Group, type Status, type ThreadNode } from "../shared/tree.ts";
 import { lineageScope } from "./graph-scope.ts";
+import { HeadNote } from "./hover-facts.tsx";
 import { OpenGraph } from "./pr-graph.tsx";
 import { folds } from "./view.ts";
 
@@ -175,6 +176,7 @@ export function MapGroup({
               <FoldIcon open={open} />
               <Icon className={cn("size-3.5 flex-none", tone)} aria-label={iconLabel} />
               <span className="truncate font-semibold">{info.name}</span>
+              <HeadNote parts={[tip]} />
             </button>
             <span
               aria-hidden

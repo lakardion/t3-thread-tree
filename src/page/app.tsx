@@ -132,6 +132,7 @@ import {
 } from "./format.ts";
 import { lineageScope } from "./graph-scope.ts";
 import { GroupingSection } from "./grouping.tsx";
+import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
 import { Hint, useKeyHints } from "./key-hints.tsx";
 import { pageKey } from "./keys.ts";
@@ -183,6 +184,7 @@ import {
   flag,
   forget,
   idSet,
+  KEY_HINTS_KEY,
   load,
   oneOf,
   ruleList,
@@ -200,7 +202,7 @@ import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { postSettle } from "./send.ts";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
-import { LEGEND, LegendIcon, STATUS, StatusIcon } from "./status-icon.tsx";
+import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
 import { nextStop, refocusIndex, stopsIn } from "./stops.ts";
 import { Swap, useChanges } from "./swap.tsx";
 import { TriageButton, TriageCard } from "./triage.tsx";
@@ -250,7 +252,6 @@ const SECTIONS_KEY = "thread-tree:sections";
 const RULES_KEY = "thread-tree:rules";
 const PROJECT_NAMES_KEY = "thread-tree:project-names";
 const STATUS_TEXT_KEY = "thread-tree:status-text";
-const KEY_HINTS_KEY = "thread-tree:key-hints";
 const FILTER_KEY = "thread-tree:filter";
 const THEME_KEY = "thread-tree:theme";
 const CLI_KEY = "thread-tree:cli";
@@ -1505,7 +1506,8 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 
 const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono">{children}</span>;
 
-function DetailBlock({ t }: { t: ThreadNode }) {
+/** `age` is the full time of the row age. */
+function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
   const now = useContext(Now);
   const d = t.detail;
   const lastRun = lastRunOf(t);
@@ -1516,6 +1518,7 @@ function DetailBlock({ t }: { t: ThreadNode }) {
   const last = useLastMessage(t.id, t.updatedAt);
   return (
     <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 py-1 pl-[156px] text-xs max-[720px]:pl-7">
+      <Line label="Status">{statusTip(t, now)}</Line>
       {d.request && <Line label="Request">{d.request}</Line>}
       {d.error && (
         <Line label="Error">
@@ -1555,6 +1558,7 @@ function DetailBlock({ t }: { t: ThreadNode }) {
       )}
       {d.origin && <Line label="Origin">{d.origin}</Line>}
       {d.startedBy && <Line label="Started by">{d.startedBy}</Line>}
+      {age && <Line label="Age">{age}</Line>}
       <Line label="Updated">{ago(t.updatedAt, now)}</Line>
       {lastRun > -Infinity && <Line label="Last run">{agoAt(lastRun, now)}</Line>}
       {d.createdAt && <Line label="Created">{ago(d.createdAt, now)}</Line>}
@@ -1952,16 +1956,7 @@ function ThreadRow({
                 +{t.prs.length - 2}
               </Button>
             )}
-            {time.by && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {agoAt(time.at, now)}
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{ageTip(t, time)}</TooltipContent>
-              </Tooltip>
-            )}
+            {time.by && <RowAge t={t} time={time} now={now} />}
             {rowPin}
             <RowActions t={t} projectPath={projectPath} />
             {end ?? (
@@ -1974,7 +1969,7 @@ function ThreadRow({
           </span>
         </div>
         <CollapsibleContent>
-          <DetailBlock t={t} />
+          <DetailBlock t={t} age={time.by ? ageTip(t, time) : undefined} />
         </CollapsibleContent>
         {t.children.length > 0 && (
           <ul className="m-0 list-none pl-2.5">
@@ -2056,7 +2051,7 @@ const ProjectTip = ({ name }: { name: string }) =>
   ) : (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="flex flex-none">
+        <span className="flex flex-none" role="img" aria-label={name}>
           <ProjectIcon name={name} />
         </span>
       </TooltipTrigger>
@@ -2233,6 +2228,7 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
                 {allThreads(b).length}
               </span>
             )}
+            <HeadNote parts={[!open && closedText(allThreads(b)), tip]} />
           </CollapsibleTrigger>
           {groupHref && (
             <a
@@ -2484,7 +2480,7 @@ function StackRail({
             <CollapsibleTrigger
               data-stop={`rail:${id}`}
               className="flex items-center gap-1 text-muted-foreground select-none after:absolute after:inset-0 max-[720px]:min-h-11"
-              aria-label={`PR stack · ${prCount} PRs`}
+              aria-label={[`PR stack · ${prCount} PRs`, tip].filter(Boolean).join(", ")}
               title={`PR stack · ${prCount} PRs`}
             >
               <Chevron open={open} />
@@ -2761,6 +2757,7 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
                   {allThreads(b).length}
                 </span>
               )}
+              <HeadNote parts={[b.repo !== b.label && b.repo, !open && closedText(allThreads(b)), reviewsTip]} />
             </CollapsibleTrigger>
             {b.linear?.url && (
               <a
@@ -2810,18 +2807,38 @@ const KEYS: [keys: string, action: string][] = [
   [FIND_KEY, "Find"],
 ];
 
-/** The page keys. */
-const Keys = () => (
+const UP_NEXT_KEYS: [keys: string, action: string][] = [
+  ["⌥⌘U", "Show or focus"],
+  ["j k", "Move"],
+  ["↵", "Open"],
+  ["n", "Open next"],
+  ["esc", "Hide"],
+];
+
+const KeyList = ({ keys }: { keys: [keys: string, action: string][] }) => (
   <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-xs">
-    {KEYS.map(([keys, action]) => (
+    {keys.map(([k, action]) => (
       <Fragment key={action}>
         <dt>
-          <Kbd>{keys}</Kbd>
+          <Kbd>{k}</Kbd>
         </dt>
         <dd className="m-0 text-muted-foreground">{action}</dd>
       </Fragment>
     ))}
   </dl>
+);
+
+/** The page keys, and in the desktop app the Up next window keys. */
+const Keys = () => (
+  <>
+    <KeyList keys={KEYS} />
+    {window.desktopBridge && (
+      <>
+        <p className="mt-3 mb-1.5 text-xs font-medium">Up next window</p>
+        <KeyList keys={UP_NEXT_KEYS} />
+      </>
+    )}
+  </>
 );
 
 /** The page keys as one bar over the page while the user holds Alt/Option. */
@@ -3104,6 +3121,11 @@ function App() {
   const flatMode: GroupBy = groupBy === "linear" && tree?.linearKey === "no-key" ? "none" : groupBy;
   const linearOn = layout === "tree" ? treeMode === "linear" : flatMode === "linear";
   const update = useUpdate();
+  const openSettings = useCallback(() => {
+    setTokenOpen(false);
+    setLinearOpen(false);
+    setSettingsOpen(true);
+  }, []);
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
     setLinearOpen(false);
@@ -3145,7 +3167,7 @@ function App() {
     triageRef.current = triage;
   });
 
-  useDesktopSync({ tree, queue, target, linear, catchUpOn, openNext, openThread });
+  useDesktopSync({ tree, queue, target, linear, catchUpOn, openNext, openThread, openSettings });
 
   useEffect(() => {
     const n = tree ? needsYouThreads(tree.projects, tree.runs ?? []).length : 0;
