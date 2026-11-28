@@ -381,7 +381,7 @@ Key groups of one project that share a PR stack sit together (tree rule 8). The 
 - **Body.** One row for each top-level thread of the groups, with no group headers and the issue key as the row chip. The rows sit 12 px in, on a vertical line. The first row of each group has a filled node with the stack position; other rows have a hollow node. Thread rows in the block have no stack chip.
 - **Color.** Stops, nodes and line segments take the color of their PR: `--status-failed-fg` when checks fail, the PR conflicts or a review asks for changes; `--status-done-fg` when approved; `--muted-foreground` for a draft; `--status-working-fg` otherwise. These tokens keep 4.5:1 contrast with the `--background` number text in both themes.
 - **Fold.** The open or closed state is saved with the other folds.
-- **Other threads.** In a status section of the flat view, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high under 720 px). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
+- **Other threads.** In a status section of the flat view, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high on a touch screen). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
 
 ### Thread row
 
@@ -427,7 +427,15 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 
-**Narrow screens.** Below 720 px, the title goes on its own line below the status, and the right group wraps to a line below the title. The title wraps to as many lines as it needs. The page never scrolls sideways. On a touch screen, buttons have a 44 px target.
+**Narrow screens.** The width tiers are named breakpoints in one `@theme` block in `src/page/index.css`: `narrow` 720 px, `slim` 640 px, `tight` 560 px and `phone` 480 px. Classes use `max-<name>:` ("below that width") and `min-<name>:`; plain CSS uses `@variant max-narrow { … }`. Every surface uses these names. A new width goes in that block, never as a raw `max-[…px]:` or `@media (max-width: …)`. The page never scrolls sideways.
+
+- **720 px and up:** the row is one line, and the title wraps to as many lines as it needs.
+- **Below 720 px:** the row stays on one line. The title truncates to one line, and its full text is in the `title` tooltip. The Catch-up line stays under the title in the same column and truncates. The t3 project chip and the flat view's Project column show the icon only.
+- **Below 640 px:** the status phrase hides. The wait time shows under the status icon in a `w-[30px]` cell, as with the status text setting off. The row shows one PR chip, and a `+N` button for the rest opens the details.
+- **Below 560 px:** the age stamp hides.
+- **Below 480 px (phone):** the row wraps. The title goes to its own full-width line under line 1 (`order-last basis-full pl-5`) and shows in full. Status, key chip, chips and actions stay on line 1. A Catch-up line follows the title, also with `pl-5`.
+- **Map and stack head rows:** no change. They fit one line at 480 px.
+- **Touch:** 44 px targets come from `pointer-coarse:` only, at any width, so a narrow desktop window keeps compact rows.
 
 ### Sort
 
@@ -494,7 +502,7 @@ The block is a two-column list of label and value, 12 px. It shows a line only w
 
 ### Catch-up row line
 
-A thread row with a Catch-up has a line under the title. The title keeps its place, and the line sits in the same column. The line has `text-xs`, `leading-[18px]` and `--muted-foreground`, and it truncates to one line. Under 720 px, the line takes the full width with `pl-5`, like the title.
+A thread row with a Catch-up has a line under the title. The title keeps its place, and the line sits in the same column. The line has `text-xs`, `leading-[18px]` and `--muted-foreground`, and it truncates to one line. Below 480 px, the line follows the title on its own line with `pl-5` (see "Narrow screens").
 
 - **Ask:** the `did` text, "Asks:" in semibold in the status color, the ask in `--foreground`, then each option as an outline chip (`Badge size="chip"`, `h-[18px]`).
 - **Loading:** a skeleton bar, `h-3 w-56`. It does not pulse with reduced motion.

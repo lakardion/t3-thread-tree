@@ -30,8 +30,8 @@ export function LooksDoneButton({ count, onOpen }: { count: number; onOpen: () =
       <TooltipTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5" aria-label={`${count} look done`} onClick={onOpen}>
           <CircleCheckBig />
-          <span className="max-[720px]:hidden">{count} look done</span>
-          <span className="tabular-nums min-[721px]:hidden">{count}</span>
+          <span className="max-narrow:hidden">{count} look done</span>
+          <span className="tabular-nums min-narrow:hidden">{count}</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent>{count === 1 ? "1 thread looks done" : `${count} threads look done`}</TooltipContent>

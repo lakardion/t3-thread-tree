@@ -137,7 +137,7 @@ export function MapGroup({
           <li key="other" className="list-none">
             <button
               type="button"
-              className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground max-[720px]:min-h-11"
+              className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
               aria-expanded={showOther}
               onClick={() => setShowOther(!showOther)}
             >
@@ -171,7 +171,7 @@ export function MapGroup({
               data-stop={t.id}
               aria-expanded={open}
               onClick={toggle}
-              className="flex min-w-0 items-center gap-2 text-left select-none after:absolute after:inset-0 max-[720px]:min-h-11"
+              className="flex min-w-0 items-center gap-2 text-left select-none after:absolute after:inset-0 pointer-coarse:min-h-11"
             >
               <FoldIcon open={open} />
               <Icon className={cn("size-3.5 flex-none", tone)} aria-label={iconLabel} />
