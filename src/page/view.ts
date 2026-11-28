@@ -10,7 +10,7 @@ import {
   type Status,
   type ThreadNode,
 } from "../shared/tree.ts";
-import { stackRuns } from "./format.ts";
+import { mapFolds, stackRuns } from "./format.ts";
 import { isLinear, pinFirst, pinIdOf, pinnedList, runUnitId, unitPinId } from "./order.ts";
 
 export type SortBy = "manual" | "updated";
@@ -365,6 +365,14 @@ export const sectionOf = (items: FlatItem[], i: FlatItem): Status[] | null => {
 /** The ids that a flat item puts in the row-order signature. */
 export const itemIds = (i: FlatItem): string[] =>
   i.kind === "stack" ? [i.id, ...i.run.flatMap(allThreads).map((t) => t.id)] : [i.id];
+
+/** The fold-all ids of the flat view: with Linear grouping the `sec:<key>` of each section header, then each Lineage group and Map head. Outer folds come first. */
+export const flatFoldIds = (projects: Group[], items: FlatItem[], linear: boolean): string[] => [
+  ...(linear ? items.flatMap((i) => (i.kind === "section" && !i.loose ? [`sec:${i.key}`] : [])) : []),
+  ...projects.flatMap(function heads(g: Group): string[] {
+    return [...g.groups.flatMap(heads), ...g.threads.flatMap(mapFolds)];
+  }),
+];
 
 /** The stored order key of the flat list. It is kept apart from the tree lists. */
 export const FLAT = "flat";

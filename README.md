@@ -53,7 +53,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Wrap-up workflow:** `bun run workflows:install` adds it. Start it from the Looks done list. It settles the checked threads. Then it asks you once and removes the worktree and local branch of each thread whose PR merged. A thread with uncommitted changes, an open or closed PR, or new commits keeps its worktree and branch.
 - **Suggested replies:** the send dialog offers reply chips, such as `commit push`, from the last agent message.
 - **Looks done:** finds threads that look finished and settles them in one step, with undo. The eye button on a row shows the last message of the thread in the same dialog, with Markdown formatting, so you can examine the thread before you settle it.
-- **Views:** Tree or Flat, group by T3 project, Linear project or status, and drag rows into your own order.
+- **Views:** Tree or Flat, group by T3 project, Linear project or status, and drag rows into your own order. "Collapse all" and "Expand all" fold every group in the tree, and every Lineage group and Linear section in the flat view.
 - **Find and keys:** Cmd+K searches all threads. Hold Alt/Option to see the keys next to the controls, and a bar with the other keys. Settings lists all keys.
 
 [SPEC.md](SPEC.md) gives the full rules for each feature.
