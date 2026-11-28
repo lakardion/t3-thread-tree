@@ -18,7 +18,7 @@ type Item = ThreadNode | RunItem;
 
 /**
  * Keeps the Desktop app in step with the page: the menu-bar "Open next" title, the Up next window, the Needs-you list
- * and the notifications. It also runs `openNext` and `openThread` when the Desktop app asks. In the Browser version it
+ * and the notifications. It also runs `openNext`, `openThread` and `openSettings` when the Desktop app asks. In the Browser version it
  * does nothing.
  */
 export function useDesktopSync(o: {
@@ -30,6 +30,7 @@ export function useDesktopSync(o: {
   catchUpOn: boolean | undefined;
   openNext: () => void;
   openThread: (id: string) => void;
+  openSettings: () => void;
 }): void {
   const { tree, queue, target, linear, catchUpOn } = o;
   const actions = useRef(o);
@@ -46,6 +47,7 @@ export function useDesktopSync(o: {
   }, [openNextTitle]);
   useEffect(() => window.desktopBridge?.onOpenNext(() => actions.current.openNext()), []);
   useEffect(() => window.desktopBridge?.onOpenThread((id) => actions.current.openThread(id)), []);
+  useEffect(() => window.desktopBridge?.onOpenSettings(() => actions.current.openSettings()), []);
 
   const sentUpNext = useRef("");
   useEffect(() => {

@@ -39,6 +39,7 @@ import {
   threadUrl,
   trayItems,
   updateMenuLabel,
+  upNextCycle,
 } from "./runtime.ts";
 import {
   parseBounds,
@@ -238,8 +239,8 @@ function openWindow(base: string) {
   win.loadURL(base).catch((e: unknown) => log(`load failed: ${String(e)}`));
 }
 
-/** Creates the Up next window on its first show: a floating panel on all Spaces that does not take focus. */
-function createUpNext(base: string) {
+/** Creates the Up next window on its first show: a floating panel on all Spaces. It takes focus only when `focus` is true. */
+function createUpNext(base: string, focus = false) {
   const width = 360;
   const height = 480;
   const screens = screen.getAllDisplays().map((d) => d.workArea);
@@ -271,7 +272,7 @@ function createUpNext(base: string) {
   win.setAlwaysOnTop(true, "floating");
   /** Without `skipTransformProcessType`, Electron changes the process type and the Dock icon flickers. */
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-  win.once("ready-to-show", () => win.showInactive());
+  win.once("ready-to-show", () => (focus ? focusUpNext(win) : win.showInactive()));
   /** Close hides the window; Cmd-Q still quits. */
   win.on("close", (e) => {
     save("up-next.json", win.getNormalBounds());
@@ -292,6 +293,21 @@ function toggleUpNext() {
   if (!upNextWin) return createUpNext(origin);
   if (upNextWin.isVisible()) upNextWin.hide();
   else upNextWin.showInactive();
+}
+
+/** Shows and focuses the Up next window, and tells its page to focus a row. */
+function focusUpNext(win: BrowserWindow) {
+  win.show();
+  win.focus();
+  win.webContents.send("upNextFocus");
+}
+
+/** The ⌥⌘U cycle. The menu items keep `toggleUpNext`. */
+function cycleUpNext() {
+  if (!origin) return;
+  if (!upNextWin) return createUpNext(origin, true);
+  if (upNextCycle(upNextWin.isVisible(), upNextWin.isFocused()) === "hide") upNextWin.hide();
+  else focusUpNext(upNextWin);
 }
 
 const upNextItem = (): MenuItemConstructorOptions => ({
@@ -478,6 +494,12 @@ const updateItems = (): MenuItemConstructorOptions[] => {
   return [{ label, click: () => void checkUpdateNow() }];
 };
 
+/** Shows the main window with the Settings panel open. */
+function openSettings() {
+  showWindow();
+  window?.webContents.send("openSettings");
+}
+
 function setMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -485,6 +507,8 @@ function setMenu() {
         label: app.name,
         submenu: [
           { role: "about" },
+          { type: "separator" },
+          { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
           { type: "separator" },
           ...toggles(),
           ...updateItems(),
@@ -505,6 +529,7 @@ function setMenu() {
         submenu: [
           { role: "minimize" },
           { role: "zoom" },
+          { role: "close" },
           { type: "separator" },
           upNextItem(),
           { type: "separator" },
@@ -597,6 +622,9 @@ async function main() {
   ipcMain.on("upNextOpenThread", (event, id: unknown) => {
     if (event.sender === upNextWin?.webContents && typeof id === "string") window?.webContents.send("openThread", id);
   });
+  ipcMain.on("upNextHide", (event) => {
+    if (event.sender === upNextWin?.webContents) upNextWin.hide();
+  });
   ipcMain.on("upNextOpenLinear", (event, url: unknown) => {
     if (event.sender === upNextWin?.webContents && typeof url === "string" && url.startsWith("https://linear.app/"))
       openOutside(url);
@@ -636,7 +664,7 @@ async function main() {
   }
   origin = `http://127.0.0.1:${port}`;
   openWindow(origin);
-  if (!globalShortcut.register(UP_NEXT_KEY, toggleUpNext)) log("cannot register the Up next shortcut");
+  if (!globalShortcut.register(UP_NEXT_KEY, cycleUpNext)) log("cannot register the Up next shortcut");
   void showUpdated();
 }
 

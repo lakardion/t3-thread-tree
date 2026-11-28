@@ -183,6 +183,7 @@ import {
   flag,
   forget,
   idSet,
+  KEY_HINTS_KEY,
   load,
   oneOf,
   ruleList,
@@ -250,7 +251,6 @@ const SECTIONS_KEY = "thread-tree:sections";
 const RULES_KEY = "thread-tree:rules";
 const PROJECT_NAMES_KEY = "thread-tree:project-names";
 const STATUS_TEXT_KEY = "thread-tree:status-text";
-const KEY_HINTS_KEY = "thread-tree:key-hints";
 const FILTER_KEY = "thread-tree:filter";
 const THEME_KEY = "thread-tree:theme";
 const CLI_KEY = "thread-tree:cli";
@@ -2810,18 +2810,38 @@ const KEYS: [keys: string, action: string][] = [
   [FIND_KEY, "Find"],
 ];
 
-/** The page keys. */
-const Keys = () => (
+const UP_NEXT_KEYS: [keys: string, action: string][] = [
+  ["⌥⌘U", "Show or focus"],
+  ["j k", "Move"],
+  ["↵", "Open"],
+  ["n", "Open next"],
+  ["esc", "Hide"],
+];
+
+const KeyList = ({ keys }: { keys: [keys: string, action: string][] }) => (
   <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-xs">
-    {KEYS.map(([keys, action]) => (
+    {keys.map(([k, action]) => (
       <Fragment key={action}>
         <dt>
-          <Kbd>{keys}</Kbd>
+          <Kbd>{k}</Kbd>
         </dt>
         <dd className="m-0 text-muted-foreground">{action}</dd>
       </Fragment>
     ))}
   </dl>
+);
+
+/** The page keys, and in the desktop app the Up next window keys. */
+const Keys = () => (
+  <>
+    <KeyList keys={KEYS} />
+    {window.desktopBridge && (
+      <>
+        <p className="mt-3 mb-1.5 text-xs font-medium">Up next window</p>
+        <KeyList keys={UP_NEXT_KEYS} />
+      </>
+    )}
+  </>
 );
 
 /** The page keys as one bar over the page while the user holds Alt/Option. */
@@ -3104,6 +3124,11 @@ function App() {
   const flatMode: GroupBy = groupBy === "linear" && tree?.linearKey === "no-key" ? "none" : groupBy;
   const linearOn = layout === "tree" ? treeMode === "linear" : flatMode === "linear";
   const update = useUpdate();
+  const openSettings = useCallback(() => {
+    setTokenOpen(false);
+    setLinearOpen(false);
+    setSettingsOpen(true);
+  }, []);
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
     setLinearOpen(false);
@@ -3145,7 +3170,7 @@ function App() {
     triageRef.current = triage;
   });
 
-  useDesktopSync({ tree, queue, target, linear, catchUpOn, openNext, openThread });
+  useDesktopSync({ tree, queue, target, linear, catchUpOn, openNext, openThread, openSettings });
 
   useEffect(() => {
     const n = tree ? needsYouThreads(tree.projects, tree.runs ?? []).length : 0;

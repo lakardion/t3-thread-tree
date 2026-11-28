@@ -2,6 +2,14 @@ import { contextBridge, ipcRenderer } from "electron";
 
 import type { UpNext, UpNextBridge } from "../shared/desktop.ts";
 
+/** A focus request that comes before the page listens waits here. */
+let onFocus: (() => void) | undefined;
+let focusPending = false;
+ipcRenderer.on("upNextFocus", () => {
+  if (onFocus) onFocus();
+  else focusPending = true;
+});
+
 contextBridge.exposeInMainWorld("upNextBridge", {
   upNext: () => ipcRenderer.invoke("upNext"),
   onUpNext: (cb) => {
@@ -12,4 +20,13 @@ contextBridge.exposeInMainWorld("upNextBridge", {
   openNext: () => ipcRenderer.send("upNextOpenNext"),
   openThread: (id) => ipcRenderer.send("upNextOpenThread", id),
   openLinear: (url) => ipcRenderer.send("upNextOpenLinear", url),
+  hide: () => ipcRenderer.send("upNextHide"),
+  onFocus: (cb) => {
+    onFocus = cb;
+    if (focusPending) {
+      focusPending = false;
+      cb();
+    }
+    return () => void (onFocus = undefined);
+  },
 } satisfies UpNextBridge);

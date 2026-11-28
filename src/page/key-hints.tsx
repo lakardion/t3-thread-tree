@@ -6,7 +6,11 @@ import { cn } from "@/lib/utils";
 import { holdRule } from "./key-hints.ts";
 
 /** A key hint: hidden until the hold, floats over its host. */
-export function Hint({ surface, className, ...props }: ComponentProps<"kbd"> & { surface: "header" | "triage" }) {
+export function Hint({
+  surface,
+  className,
+  ...props
+}: ComponentProps<"kbd"> & { surface: "header" | "triage" | "row" | "up-next" }) {
   return <Kbd aria-hidden data-hint={surface} size="sm" className={cn("key-hint", className)} {...props} />;
 }
 

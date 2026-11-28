@@ -26,4 +26,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.on("openThread", listener);
     return () => void ipcRenderer.removeListener("openThread", listener);
   },
+  onOpenSettings: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on("openSettings", listener);
+    return () => void ipcRenderer.removeListener("openSettings", listener);
+  },
 } satisfies DesktopBridge);

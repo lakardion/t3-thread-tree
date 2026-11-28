@@ -14,6 +14,7 @@ import {
   shouldCheck,
   trayItems,
   updateMenuLabel,
+  upNextCycle,
 } from "../src/desktop/runtime.ts";
 import {
   askText,
@@ -338,4 +339,10 @@ describe("notificationText", () => {
     expect(notificationText(e())).toEqual({ title: "Needs input", body: "Fix cart" });
     expect(notificationText(e({ state: "running" }))).toEqual({ title: "Needs input", body: "Fix cart" });
   });
+});
+
+describe("upNextCycle", () => {
+  test("hidden: shows and focuses", () => expect(upNextCycle(false, false)).toBe("show"));
+  test("shown, not focused: focuses", () => expect(upNextCycle(true, false)).toBe("focus"));
+  test("shown and focused: hides", () => expect(upNextCycle(true, true)).toBe("hide"));
 });

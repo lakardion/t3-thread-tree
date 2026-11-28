@@ -21,6 +21,9 @@ export const forget = (k: string) => {
   } catch {}
 };
 
+/** The "Show key hints" switch, read by the main page and the Up next window. */
+export const KEY_HINTS_KEY = "thread-tree:key-hints";
+
 /** How a pref reads from and writes to its stored text. `parse` gets `null` when nothing is stored. */
 export type Codec<T> = { parse: (raw: string | null) => T; format: (v: T) => string };
 
