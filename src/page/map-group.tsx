@@ -176,15 +176,25 @@ export function MapGroup({
               <Icon className={cn("size-3.5 flex-none", tone)} aria-label={iconLabel} />
               <span className="truncate font-semibold">{info.name}</span>
             </button>
-            {lineageScope(t) && (
-              <span
-                aria-hidden
-                data-hint="row"
-                className="key-hint -top-3 right-8 items-center gap-1 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
-              >
-                <Kbd>g</Kbd> Graph
+            <span
+              aria-hidden
+              data-hint="row"
+              className="key-hint -top-3 right-8 items-center gap-2 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
+            >
+              <span className="flex items-center gap-1">
+                <Kbd>o</Kbd> Fold
               </span>
-            )}
+              {pin && (
+                <span className="flex items-center gap-1">
+                  <Kbd>p</Kbd> Pin
+                </span>
+              )}
+              {lineageScope(t) && (
+                <span className="flex items-center gap-1">
+                  <Kbd>g</Kbd> Graph
+                </span>
+              )}
+            </span>
             {countText}
             <GraphButton t={t} />
             {pin}

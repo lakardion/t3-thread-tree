@@ -572,7 +572,7 @@ The modal of SPEC.md › "PR graph". Variant A of the prototype of map `map-pr-g
 
 Add components with the shadcn CLI. Status icons, washes, edges and the stack rail are plain Tailwind classes and the CSS in this spec.
 
-**Key hints.** A key hint is a small, muted `Kbd` in the `sm` size: `h-4 min-w-4`, 10 px text, `text-muted-foreground`. It floats over the corner of its control, with a 1 px border, the popover background and a small shadow. The Find bar and the row pill use the same border, background and shadow. A hint takes no space. Every key cap is mono. The rules are in [SPEC.md](SPEC.md) › UI › Key hints.
+**Key hints.** A key hint is a small, muted `Kbd` in the `sm` size: `h-4 min-w-4`, 10 px text, `text-muted-foreground`. It floats over the corner of its control, with a 1 px border, the popover background and a small shadow. The row pill uses the same border, background and shadow. The Find bar and the legend bar use the Find bar look instead: `bg-popover/95`, `shadow-md` and a backdrop blur. A hint takes no space. Every key cap is mono. The rules are in [SPEC.md](SPEC.md) › UI › Key hints.
 
 ## Data
 

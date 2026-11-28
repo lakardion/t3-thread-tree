@@ -1823,6 +1823,7 @@ function ThreadRow({
   const projectPath = project?.path ?? rowProject;
   const chipHref = chip ? linearHref(chip, linear) : null;
   const pulse = useChanges(t.status);
+  const rowPin = pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />);
   const noPrLabel = t.stack ? `PR stack · ${t.stack.total} PRs · no PR from this thread` : undefined;
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={!end && open.has(t.id)} onOpenChange={() => toggle(t.id)}>
@@ -1850,6 +1851,11 @@ function ThreadRow({
             {sendTo && sendTo.t3cli?.available !== false && (
               <span className="flex items-center gap-1">
                 <Kbd>s</Kbd> Send
+              </span>
+            )}
+            {rowPin && (
+              <span className="flex items-center gap-1">
+                <Kbd>p</Kbd> Pin
               </span>
             )}
             {block && lineageScope(block) && (
@@ -1955,7 +1961,7 @@ function ThreadRow({
                 <TooltipContent>{ageTip(t, time)}</TooltipContent>
               </Tooltip>
             )}
-            {pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />)}
+            {rowPin}
             <RowActions t={t} projectPath={projectPath} />
             {end ?? (
               <CollapsibleTrigger asChild>
@@ -2815,6 +2821,21 @@ const Keys = () => (
       </Fragment>
     ))}
   </dl>
+);
+
+/** The page keys as one bar over the page while the user holds Alt/Option. */
+const HoldLegend = () => (
+  <div
+    aria-hidden
+    data-hint="legend"
+    className="key-hint right-4 bottom-4 left-4 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-popover/95 px-3 py-2 text-[11px] text-muted-foreground shadow-md backdrop-blur"
+  >
+    {KEYS.map(([keys, action]) => (
+      <span key={action} className="flex items-center gap-1">
+        <Kbd>{keys}</Kbd> {action}
+      </span>
+    ))}
+  </div>
 );
 
 /** The meaning of each status icon. */
@@ -3870,6 +3891,7 @@ function App() {
         message=""
         onOpenChange={(open) => setSendTo((s) => ({ ...s, open }))}
       />
+      {!triage && !findOpen && !settingsOpen && <HoldLegend />}
     </TooltipProvider>
   );
 }

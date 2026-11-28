@@ -739,7 +739,19 @@ The flat view lists all threads of all projects in one list. The switch keeps it
 - **Cmd+K (Ctrl+K off macOS).** Opens Find, also from a text field. It calls `preventDefault`. It does nothing while another dialog or a menu is open. In the open Find dialog it closes Find.
 - **`/`.** Not a page key.
 
-**Key hints.** No key hint shows at first. `useKeyHints` (`src/page/key-hints.tsx`) and `holdRule` (`src/page/key-hints.ts`) set `data-key-hints` on `<html>` after the user holds Alt/Option alone for 300 ms. The hold hides on Alt key up, on any other keydown, on pointerdown and on window blur. A shorter tap shows nothing. A repeated Alt keydown does not hide. Alt with Cmd, Ctrl or Shift starts no hold. The hold calls no `preventDefault` and changes no key. Every key hint floats (`position: absolute`, `pointer-events: none`) and takes no space, so no element moves. The hints are: `t` on the Triage button (hidden at 720 px and below), `o Details` and `s Send` on the thread row that has a stop in focus (`s` only when Send is available), `g Graph` on the group head in focus that has a graph button, `G` on the PR graph button in the header, the key of each control in the Triage card, and a bar over the bottom of the Find list (`↑↓ Move`, `↵ Open`, `⇧↵ Show in tree`, `esc Close`). The "Show key hints" switch in the View group sets `thread-tree:key-hints` (on by default). Off, the hold does nothing. A touch device (`(hover: none), (pointer: coarse)`) has no hold and no hints. The ⌖ button in a Find row always has the tooltip "Show in tree (Shift+Enter)".
+**Key hints.** No key hint shows at first. `useKeyHints` (`src/page/key-hints.tsx`) and `holdRule` (`src/page/key-hints.ts`) set `data-key-hints` on `<html>` after the user holds Alt/Option alone for 300 ms. The hold hides on Alt key up, on any other keydown, on pointerdown and on window blur. A shorter tap shows nothing. A repeated Alt keydown does not hide. Alt with Cmd, Ctrl or Shift starts no hold. The hold calls no `preventDefault` and changes no key. Every key hint floats (`position: absolute`, `pointer-events: none`) and takes no space, so no element moves.
+
+The hints are:
+
+- `t` on the Triage button (hidden at 720 px and below).
+- `o Details`, `s Send` and `p Pin` on the thread row that has a stop in focus. `s` shows only when Send is available. `p` shows only when the row has a pin button.
+- `o Fold` on the map head in focus, with `p Pin` when it has a pin button and `g Graph` when it has a graph button.
+- `G` on the PR graph button in the header.
+- The key of each control in the Triage card and the run card: `j →` on Skip, `esc` on Close, `⌘↵` or `Ctrl+↵` on Send or Answer, and `r` at the Reply field in the Triage card.
+- A legend bar over the bottom of the page with every key of the Keys list. It shows only while Triage, Find and Settings are closed.
+- A bar over the bottom of the Find list: `↑↓ Move`, `↵ Open`, `⇧↵ Show in tree`, `esc Close`.
+
+The "Show key hints" switch in the View group sets `thread-tree:key-hints` (on by default). Off, the hold does nothing. A touch device (`(hover: none), (pointer: coarse)`) has no hold and no hints. The ⌖ button in a Find row always has the tooltip "Show in tree (Shift+Enter)".
 
 The header has a System / Light / Dark choice. The full design is in [DESIGN-SPEC.md](DESIGN-SPEC.md).
 

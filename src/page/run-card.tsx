@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 import type { RunItem } from "../shared/runs.ts";
 import type { SendError } from "../shared/send.ts";
+import { SEND_KEY } from "./find.tsx";
 import { ago } from "./format.ts";
 import { SendErrorAlert } from "./send-dialog.tsx";
 import { postAnswer, postCancel, postResume, type Result } from "./send.ts";
@@ -128,6 +129,7 @@ export function RunCard({ r, gone, pos, total, fresh, now, upcoming, onSkip, onF
         </span>
         <Button variant="ghost" size="icon-xs" aria-label="Close Triage" onClick={close}>
           <X />
+          <Cap>esc</Cap>
         </Button>
       </div>
       <div className="text-sm font-semibold break-words">{r.title}</div>
@@ -191,7 +193,7 @@ export function RunCard({ r, gone, pos, total, fresh, now, upcoming, onSkip, onF
                       onChange={(e) => setReason(e.target.value)}
                     />
                     <Button size="sm" disabled={!pick} onClick={answer}>
-                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Answer
+                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Answer <Cap>{SEND_KEY}</Cap>
                     </Button>
                   </div>
                 </>
@@ -240,7 +242,7 @@ export function RunCard({ r, gone, pos, total, fresh, now, upcoming, onSkip, onF
                 </Button>
               )}
               <Button variant="ghost" size="xs" className="ml-auto" onClick={onSkip}>
-                Skip <Cap>j</Cap> <ArrowRight />
+                Skip <Cap>j →</Cap> <ArrowRight />
               </Button>
             </div>
           </fieldset>

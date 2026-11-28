@@ -19,6 +19,7 @@ import { isRun, type RunItem } from "../shared/runs.ts";
 import type { CliStatus, SendError } from "../shared/send.ts";
 import type { ThreadNode } from "../shared/tree.ts";
 import { AsksLabel, NoAsk } from "./catch-up-line.tsx";
+import { SEND_KEY } from "./find.tsx";
 import { ago, stripKey } from "./format.ts";
 import { Hint } from "./key-hints.tsx";
 import { hasCatchUpLine } from "./needs-you.ts";
@@ -194,6 +195,7 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
         </span>
         <Button variant="ghost" size="icon-xs" aria-label="Close Triage" onClick={close}>
           <X />
+          <Cap>esc</Cap>
         </Button>
       </div>
       <a href={t.href} className="text-sm font-semibold break-words hover:underline">
@@ -244,6 +246,9 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                   </div>
                 )}
                 <div className="flex items-end gap-2">
+                  <Hint surface="triage" className="-top-2 -left-2">
+                    r
+                  </Hint>
                   <Textarea
                     ref={field}
                     aria-label="Reply"
@@ -261,7 +266,7 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                   />
                   <CliGate t3cli={t3cli}>
                     <Button size="sm" disabled={!canSend} onClick={send}>
-                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Send
+                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Send <Cap>{SEND_KEY}</Cap>
                     </Button>
                   </CliGate>
                 </div>
@@ -292,7 +297,7 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                 </Button>
               )}
               <Button variant="ghost" size="xs" className="ml-auto" onClick={onSkip}>
-                Skip <Cap>j</Cap> <ArrowRight />
+                Skip <Cap>j →</Cap> <ArrowRight />
               </Button>
             </div>
           </fieldset>
