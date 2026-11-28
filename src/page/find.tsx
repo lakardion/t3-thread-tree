@@ -313,7 +313,11 @@ export function FindDialog({
           show={(id) => {
             revealing.current = true;
             setOpen(false);
-            void reveal(id);
+            void reveal(id).then(
+              (shown) =>
+                shown &&
+                document.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }),
+            );
           }}
         />
       </DialogContent>

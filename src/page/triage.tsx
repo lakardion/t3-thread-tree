@@ -23,6 +23,7 @@ import { SEND_KEY } from "./find.tsx";
 import { ago, stripKey } from "./format.ts";
 import { Hint } from "./key-hints.tsx";
 import { hasCatchUpLine } from "./needs-you.ts";
+import { CONTROLS } from "./opener-focus.ts";
 import { Reveal } from "./reveal.tsx";
 import { RunCard } from "./run-card.tsx";
 import { CliGate, LastMessage, SendErrorAlert, useLastMessage } from "./send-dialog.tsx";
@@ -354,6 +355,9 @@ function End({
 }
 
 /** The sticky card at the top of the list. It mounts on open, so each open starts a new round. */
+/** The accessible name of a control: its `aria-label`, else its text. */
+const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
+
 export function TriageCard({
   queue,
   live,
@@ -389,9 +393,31 @@ export function TriageCard({
     /** `reveal` flushes a render, which React forbids inside an effect. */
     if (id && !onRun) queueMicrotask(() => void revealRef.current(id));
   }, [card.id, onRun]);
+  const sectionRef = useRef<HTMLElement>(null);
+  /** The accessible name of the control that had focus last, to focus its match on the next card. */
+  const lastName = useRef<string | null>(null);
+  useEffect(() => {
+    const s = sectionRef.current;
+    const onIn = (e: FocusEvent) => e.target instanceof Element && (lastName.current = nameOf(e.target));
+    s?.addEventListener("focusin", onIn);
+    return () => s?.removeEventListener("focusin", onIn);
+  }, []);
+  /** The card the focus rule last ran for; undefined before the first. */
+  const shownKey = useRef<string | null>(undefined);
+  const cardKey = card.id && t ? t.id : null;
+  /** Open focuses the first control. A new card focuses the control with the last name, if focus fell to `<body>`. */
+  useEffect(() => {
+    if (shownKey.current === cardKey) return;
+    const first = shownKey.current === undefined;
+    shownKey.current = cardKey;
+    const s = sectionRef.current;
+    if (!s || (!first && document.activeElement !== document.body)) return;
+    const controls = [...s.querySelectorAll<HTMLElement>(CONTROLS)];
+    (controls.find((c) => !first && nameOf(c) === lastName.current) ?? controls[0])?.focus();
+  });
 
   return (
-    <section aria-label="Triage" className="sticky top-0 z-30 mb-3 bg-background">
+    <section ref={sectionRef} aria-label="Triage" data-overlay="" className="sticky top-0 z-30 mb-3 bg-background">
       <div className="rounded-lg border bg-card p-3 shadow-sm">
         {card.id && t ? (
           isRun(t) ? (

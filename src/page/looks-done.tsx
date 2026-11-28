@@ -1,5 +1,6 @@
 import { ArrowLeft, CircleCheckBig, Eye, LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -169,6 +170,7 @@ function Body({
                 size="icon-xs"
                 className="ml-auto flex-none self-center hover:bg-foreground/10 dark:hover:bg-foreground/10"
                 aria-label="Show last message"
+                data-preview-for={t.id}
                 disabled={busy}
                 onClick={(e) => {
                   e.preventDefault();
@@ -213,20 +215,32 @@ export function LooksDoneDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Offer["thread"]>();
+  const contentRef = useRef<HTMLDivElement>(null);
+  /** Leaves the preview and focuses the eye button of its row, else the first checkbox. */
+  const back = () => {
+    const id = preview?.id ?? "";
+    flushSync(() => setPreview(undefined));
+    const list = contentRef.current;
+    (
+      list?.querySelector<HTMLElement>(`[data-preview-for="${CSS.escape(id)}"]`) ??
+      list?.querySelector<HTMLElement>("input[type=checkbox]")
+    )?.focus();
+  };
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (preview) setPreview(undefined);
+        if (preview) back();
         else if (!busy) onOpenChange(o);
       }}
     >
       <DialogContent
+        ref={contentRef}
         showCloseButton={!busy}
         className={cn("transition-[max-width] duration-200 ease-out", preview && "sm:max-w-2xl")}
       >
         <AnimatedHeight>
-          {preview && <Preview t={preview} back={() => setPreview(undefined)} />}
+          {preview && <Preview t={preview} back={back} />}
           <div className={cn("contents", preview && "hidden")}>
             <Body
               items={items}
