@@ -71,11 +71,9 @@ export function CatchUpTitle({ t, children }: { t: ThreadNode; children: ReactNo
     );
   }
   return (
-    <span className="catch-up-title flex min-w-0 flex-1 flex-col max-phone:order-last max-phone:basis-full [&>a]:max-phone:order-none [&>a]:max-phone:basis-auto">
+    <span className="catch-up-title flex min-w-0 flex-1 flex-col">
       {children}
-      <span className="flex min-w-0 items-center gap-1 text-xs leading-[18px] text-muted-foreground max-phone:pl-5">
-        {line}
-      </span>
+      <span className="flex min-w-0 items-center gap-1 text-xs leading-[18px] text-muted-foreground">{line}</span>
     </span>
   );
 }
