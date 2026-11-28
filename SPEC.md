@@ -114,12 +114,12 @@ A **Run** with a **Step thread** shows in the tree as a **run row**. The step th
 
 ### Look
 
-- **Run row:** a box with a thin purple border and a light purple tint (`border-status-plan/30 bg-status-plan/5`), at the height and text size of a thread row. From left to right: the run icon, the title (semibold, truncates, opens the run page), the step strip, the phrase with its **Wait**, the workflow name (mono, muted), the age of its sort time (tooltip "Last activity <date>"), "Open run in T3" and a fold chevron.
+- **Run row:** a box with a thin purple border and a light purple tint (`border-status-plan/30 bg-status-plan/5`), at the height and text size of a thread row. From left to right: the run icon, the title (semibold, truncates, opens the run page), the step strip, the phrase with its **Wait**, the workflow name (mono, muted), the age of its sort time (tooltip "Last activity <date>") and the Row menu. The fold chevron sits at the row start (see "Row actions" › Fold).
 - **Run icon and phrase:** running is `LoaderCircle` in the working color. An open question is `Workflow` in the plan color. A paused run is `CirclePause` in the failed color. A done run is `Check` in the done color.
 - **Step strip:** one short pill for each step, in step order: done green, current blue, failed red, pending muted. The tooltip lists each step name and state.
 - **Step rail:** under the run row, a 2 px purple rail. Each step is one line in a grid. The left column (6.5 rem) has a colored dot on the rail and the step name in mono. The right column has the step content: the thread row of the step thread (no drag handle), a child run row with its own rail, or a muted state word ("not started" for a pending step).
 - **Fold:** the chevron folds the rail. The run row stays. The fold state is not stored.
-- **Link:** the run title, "Open run in T3" and the Find result open `<T3 origin>/workflows?run=<runId>` in a new window (see "Run questions").
+- **Link:** the run title and the Find result open `<T3 origin>/workflows?run=<runId>` in a new window (see "Run questions").
 - **Theme:** only theme tokens, so light and dark both work.
 
 ## Lineage groups
@@ -187,13 +187,13 @@ Every group uses one **group rail**. The color and the icon tell a plain lineage
 - **Program root.** A root that anchors several maps keeps the neutral rail. Each map gets a Map header with its own amber rail. The keyless children of the root sit directly on the neutral rail.
 - **Node.** A round node with the icon in its ring, left of the head.
 - **Rail.** The rail drops from the node. Members hang on it, nested like subthreads. It is one continuous line and ends in a rounded elbow into the last member. A map label nests on the rail with its own amber node and rail.
-- **Root row.** The normal thread row with no details fold. At the right end, the count, the PR graph button (see "PR graph" › Where it opens) and the group fold take the place of the details fold. A map thread row inside a group looks the same, with the count of its label.
-- **Lineage header.** The node, the fold, the icon, the name, the count, the PR graph button when the group has one, and "Open root thread in T3" (`t3code://threads/<environmentId>/<threadId>`). It shows no age. Its hover shows "Last run <date> · <title>" for its block time. It has no status, no Settle and no Send. It is not a thread: no count, Needs you, Open next, Triage, Looks done or Find takes it. With the map look, it has the `Map` icon, amber and the map name.
+- **Root row.** The normal thread row with no details fold. The group fold sits at the row start, PR graph is in the Row menu, and the member count takes the end slot (see "Row actions"). A map thread row inside a group looks the same, with the count of its label.
+- **Lineage header.** The node, the fold, the icon, the name, "Open root thread in T3" (`t3code://threads/<environmentId>/<threadId>`), then at the row end the Row menu and the member count (see "Row actions" › Row layout). It shows no age. Its hover shows "Last run <date> · <title>" for its block time. It has no status, no Settle and no Send. It is not a thread: no count, Needs you, Open next, Triage, Looks done or Find takes it. With the map look, it has the `Map` icon, amber and the map name.
 - **Map header.** As the Lineage header, with the map look, the map name and, only when a map thread exists, "Open map thread in T3".
 - **PR stack inside.** The stack mates sit together in a small stack rail inside the group: the PR stack rail of today, a dashed box with a line of PR stops and numbered PR nodes on the rows. The rows show no `1/2` badges. The rail folds the same way as the stack rail: see "PR stack rail folds".
-- **Count.** Each node counts the visible rows on its rail, nested rails included. The head count is the whole visible group. A map label counts its visible map members and the helpers on its rail.
+- **Count.** See "Row actions" › Member count: it shows only while the group or label is folded, and counts all its member threads, settled ones included.
 - **Fold.** The group fold hides the rail and the members. The head stays. The closed state is saved in `thread-tree:closed` under the root id, also while the Lineage header shows. A nested map label folds under its map thread id. A Map header under a root of several maps uses `map:<key>`.
-- **Keys.** The group fold and each header fold are stops. On a root row and a map thread row, `o`, `l` and `h` act on the fold. On a header, Enter folds and unfolds, and `s` does nothing. `g` works on a head that has a PR graph button.
+- **Keys.** The group fold and each header fold are stops. On a root row and a map thread row, `o`, `l` and `h` act on the fold. On a header, Enter folds and unfolds, and `s` does nothing. `g` works on a head that has a graph scope (see "Row actions" › Keys).
 
 ### Flat view
 
@@ -351,12 +351,12 @@ The `t3-map-pr-graph` skill's "keyed thread with no PR" is not an anomaly: the "
   - With an empty input, the group shows after "Recent", or after the empty icon state when there is no Recent thread.
   - With a query, the group shows after the thread results when every query word is a substring of "pr graph" (case-insensitive). The "No thread matches" state then shows above it.
   - In the `>` mode, the group does not show.
-- **Group head button.** A ghost icon button with the lucide `GitBranch` icon, after the count. The tooltip is "PR graph". The button shows no count: the count needs the slow calls.
+- **Group head item.** The "PR graph" item in the head's Row menu (see "Row actions"). It shows no count: the count needs the slow calls.
   - A head (root row or **Lineage header**) that anchors exactly one map label opens that map scope.
   - A head that anchors no map label, or several, opens the lineage scope. A program root with sub-maps thus opens the whole program.
   - Each map label anchor below the head (a map thread row or a **Map header**) opens its own map scope.
-  - A map scope button is always visible. A lineage scope button shows only when the root or a live member links a PR, because most groups are small and link no PR.
-- **Key `g`.** On a focused head stop that has a button, `g` opens the modal at the scope of that button. It is a row key (see "UI" › Row keys). The key hint `g Graph` shows on the focused head.
+  - A head with a map scope always has the item. A head with a lineage scope has it only when the root or a live member links a PR, because most groups are small and link no PR.
+- **Key `g`.** On a focused head stop that has the item, `g` opens the modal at the scope of that item, with the menu closed. It is a row key (see "UI" › Row keys). The key hint `g Graph` shows on the focused head.
 - The modal does not store a scope. Each open starts at the scope of its entry.
 
 ### Modal
@@ -439,10 +439,10 @@ The user can start a **Workflow** from the page. The start opens a dialog, and n
 Each start point lists only the workflows that fit it.
 
 - **Find.** The footer says "Type `>` to start a workflow". When the query starts with `>`, Find shows only the group "Start a workflow": every workflow that is not `webhookOnly`, filtered by the text after `>`. An item shows the `Workflow` icon, the name in mono, the version and the triggers. With no workflow, the text is "No workflows. Turn on Workflows in T3 Settings → Labs, or add a workflow file." A pick closes Find and opens the dialog with nothing filled.
-- **Thread row.** A `Workflow` icon button sits in the row toolbar (see "Row toolbar"), after Send. Its menu is labelled "Start a workflow". It lists the workflows with `threadId`, and the workflows with `pr` when the row has a PR. It fills `threadId`, `pr` (the newest open PR, else the newest PR) and `project` (the path of the row's project, when it has one).
-- **PR stack rail.** The same button in the rail header, for the workflows with `stack`. It fills `stack` with the repo and the PRs of the rail stops, bottom first.
+- **Thread row.** A "Start workflow" item sits in the Row menu (see "Row actions"), after Send message. Its submenu is labelled "Start a workflow". It lists the workflows with `threadId`, and the workflows with `pr` when the row has a PR. It fills `threadId`, `pr` (the newest open PR, else the newest PR) and `project` (the path of the row's project, when it has one).
+- **PR stack rail.** The same item in the Row menu of the rail header, for the workflows with `stack`. It fills `stack` with the repo and the PRs of the rail stops, bottom first.
 - **Looks done.** A "Start a workflow" button in the dialog footer, for the workflows with `threadIds`. It fills `threadIds` with the checked threads and closes the dialog. It is off when no thread is checked.
-- The button is disabled when the `t3` CLI is missing, as the send controls are.
+- The item is disabled when the `t3` CLI is missing, as the send controls are.
 - **Settings.** When `workflowScan` is set, the T3 token fold says "Row menus show no workflows: the app cannot read the workflow files (<error>)." When the error names a scope or an authorization, it adds "Give the token the filesystem:read scope."
 
 ### Dialog
@@ -671,13 +671,13 @@ The user can **Pin** an item, so that it stays at the top of its own list, whate
 - **Drag.** A drag works inside the pinned part or inside the unpinned part. A drag never pins or unpins. Pin and unpin never change the stored drag order, so an unpinned item goes back to its old place. "Reset order" keeps the pins.
 - **Sleeping pin.** A pin sleeps while its item is not in the view: settled, snoozed, filtered, nested, or a new group id after a rule change. It wakes when the item comes back. Only Unpin removes a pin. There is no "Clear pins" action, and `prune` of the drag order does not touch pins. A stack pin is lost when the bottom PR of the stack merges, because the stack id changes.
 - **Storage.** `localStorage` key `thread-tree:pins`: one set of ids. Not on the server. The Browser version and the Desktop app do not share it.
-- **Control.** A Pin button on rows and headers. It shows on hover and focus, and always on touch. The key `p` pins or unpins the focused stop. A pinned item shows a pin icon. The row-details tag for T3's own pin says "Pinned in T3".
+- **Control.** A "Pin" / "Unpin" item in the Row menu, and a rose pinned mark on a pinned row, which unpins on click (see "Row actions" › Pinned mark). The key `p` pins or unpins the focused stop. The row-details tag for T3's own pin says "Pinned in T3".
 
 ## UI
 
 The page shows an outline tree: Project, group, thread. Each thread row has a status icon, a title link to `t3code://threads/<environmentId>/<threadId>`, a stack badge, PR links and, when a PR has a Watched label, a Label pill (see "Label pills"). A row that waits on the user (needs input, plan ready or your turn) shows its phrase and the Wait beside the icon, for example "Approval 12m". The Wait is the time since `since`. A guest message has no `since`, so it shows the phrase only. A failed row shows "Failed" with no time. Other rows show no text. This reverses `d602e6e` (#18) for these rows only. The row end shows the age of the row's **Last run**, or of its block time (see "Row time"). Closed rows are saved in `localStorage`. A toggle shows the Settled list below the tree or the flat list. A toggle "Show snoozed threads" hides snoozed threads when it is off; it saves `"0"` under `thread-tree:snoozed`, and it is on by default. It changes the page only: the Needs-you count, the Dock badge and the notifications do not change, and the server gets no parameter. The Lineage group rule in Settings › Grouping nests launched threads (see "Lineage groups"). When a Linear workspace is set, an issue key links to its Linear issue. With team keys set, only a key of a listed team links. The Settings panel keeps the workspace and teams in `localStorage`; `LINEAR_WORKSPACE` and `LINEAR_TEAMS` give the default. A banner shows when T3 is down, when no token is set, or when T3 rejects the token. The token banners open the Settings panel.
 
-The header holds the title, the filter ("All", "Needs you"), "Triage", the PR graph button (see "PR graph" › Where it opens), a sort menu ("Manual", "Last updated"), a Tree / Flat switch, a "Group by" menu ("T3 project", "Linear project" in the tree; "None", "Status", "Linear project" in the flat view), a fold all button beside it (always in the tree; in the flat view only when it has a Lineage group or, with "Group by Linear project", a section), and a Settings button (a cog). The "Needs you" chip shows the Needs-you count as a badge. Then it shows the your-turn count as a muted number. A "·" sits between them when both show. Each count shows only when above 0. The tooltip reads "N need you, M your turn". The cog opens the Settings panel on the right, beside the tree. Its header stays in view while the panel scrolls, and Escape closes it. The panel has four groups. "Updates" (desktop app only) has the version, the update state and its action. "View" has show settled, show snoozed, show key hints, reset order (it clears the tree order and the Linear tree order) and the theme as three icons (Light, System, Dark). "Grouping" has the placement rules (see "Placement rules"). "Setup" has seven folds, closed at first: T3 token, Linear links (the workspace and team keys, and an API key field with its own Save, see "Linear grouping"), Catch-up (see "Catch-up fold"), Local model (see "Model picks"), Watched labels (see "Label pills"), the status icon legend and Keys. A fold shows its state at the right: green text when set, yellow text with a warning sign when not set (Local model shows "Checking…" in neutral text until the first `GET /local-model` answers, then "Ready", or "Not reachable", "Model not found" or "Not set" in yellow; Watched labels shows a neutral "None" instead), a blue info icon for the legend and for Keys. The Keys fold lists `j k ↑ ↓` Move, Enter Open, `o` Details or fold, `l h` Expand, collapse, `s` Send, `p` Pin, `g` Group PR graph, `G` PR graph, `n` Open next, `t` Triage and ⌘K (Ctrl+K off macOS) Find, each key as a `Kbd` (the shadcn component). The token banners open the panel with the T3 token fold open. When the panel opens in the desktop app, it checks for updates, but not when the last good check is less than 60 s old.
+The header holds the title, the filter ("All", "Needs you"), "Triage", the PR graph button (see "PR graph" › Where it opens), a sort menu ("Manual", "Last updated"), a Tree / Flat switch, a "Group by" menu ("T3 project", "Linear project" in the tree; "None", "Status", "Linear project" in the flat view), a fold all button beside it (always in the tree; in the flat view only when it has a Lineage group or, with "Group by Linear project", a section), and a Settings button (a cog). The "Needs you" chip shows the Needs-you count as a badge. Then it shows the your-turn count as a muted number. A "·" sits between them when both show. Each count shows only when above 0. The tooltip reads "N need you, M your turn". The cog opens the Settings panel on the right, beside the tree. Its header stays in view while the panel scrolls, and Escape closes it. The panel has four groups. "Updates" (desktop app only) has the version, the update state and its action. "View" has show settled, show snoozed, show key hints, reset order (it clears the tree order and the Linear tree order) and the theme as three icons (Light, System, Dark). "Grouping" has the placement rules (see "Placement rules"). "Setup" has seven folds, closed at first: T3 token, Linear links (the workspace and team keys, and an API key field with its own Save, see "Linear grouping"), Catch-up (see "Catch-up fold"), Local model (see "Model picks"), Watched labels (see "Label pills"), the status icon legend and Keys. A fold shows its state at the right: green text when set, yellow text with a warning sign when not set (Local model shows "Checking…" in neutral text until the first `GET /local-model` answers, then "Ready", or "Not reachable", "Model not found" or "Not set" in yellow; Watched labels shows a neutral "None" instead), a blue info icon for the legend and for Keys. The Keys fold lists `j k ↑ ↓` Move, Enter Open, `o` Details or fold, `l h` Expand, collapse, `s` Send, `p` Pin, `g` Group PR graph, `m` Row menu, `G` PR graph, `n` Open next, `t` Triage and ⌘K (Ctrl+K off macOS) Find, each key as a `Kbd` (the shadcn component). The token banners open the panel with the T3 token fold open. When the panel opens in the desktop app, it checks for updates, but not when the last good check is less than 60 s old.
 
 The tree choice of the "Group by" menu is saved under `thread-tree:tree-group` (`"t3"` or `"linear"`). "Linear project" is disabled unless the key state is `ok`, and the tree shows T3 projects while the state is `no-key`. While the tree groups by Linear project and the key state is `rejected`, a banner reads "Linear rejected the API key." Its "Set the key" link opens the panel with the "Linear links" fold open. The tree keeps the last good data.
 
@@ -731,7 +731,7 @@ The flat view lists all threads of all projects in one list. The switch keeps it
 
 **Page keys.** One `keydown` handler holds all page keys (`pageKey` in `src/page/keys.ts` decides). A plain key does nothing with a modifier (`G` takes Shift and no other modifier), on key repeat (except `j`, `k`, ↑ and ↓), when the event is handled, while focus is in an input, a textarea or a contenteditable element, while the Settings panel is open, and while Find, a dialog, an alert dialog, a menu or a listbox is open.
 
-**Row keys.** A stop is an element with `data-stop`: the title link of each visible thread row, and the fold button of each project, group, PR stack, Lineage header, Map header and flat section. Focus is real DOM focus, and the tab order does not change. The stop list is the stops in DOM order inside the list. It skips an inert row, a row in a closed fold and a hidden row. `j` and `k` focus the next or previous stop, and do nothing at the ends. With no stop focused, the first one focuses the first stop that lies inside the list view. ↑ and ↓ do the same only when a stop has focus, and call `preventDefault` only when they move, so the page scrolls otherwise. A move scrolls the stop into view only as needed. On a thread stop, Enter opens the thread (the link), and `s` opens the Send dialog for the row when the `t3` CLI is available. On a header, Enter folds or unfolds, and `s` does nothing. On a stop whose item can be pinned, `p` pins or unpins it (see "Pins"). On a group head with a graph button, `g` opens the PR graph of its scope (see "PR graph"). `o` toggles the details of a thread (the group fold on a group head row) or the fold of a header, `l` opens them and `h` closes them, as in vim. `l` on an open fold and `h` on a closed fold do nothing. The drag handle is not a stop. While a stop has focus, the page keeps its id and index. When a render moves the row and focus is lost, focus returns to the row. When the row leaves, focus goes to the stop at the old index, or to the page when no stop is left. When a fold closes with focus inside it, focus goes to its header. The focus ring is an inset outline on the row or header, not only on the link or button.
+**Row keys.** A stop is an element with `data-stop`: the title link of each visible thread row, the fold button of each project, group, PR stack, Lineage header, Map header and flat section, the fold chevron of a Lineage root row, a map thread row and a run row (`fold:<id>`), and the header of a stack rail with no fold (`rail:<id>`). Focus is real DOM focus, and the tab order does not change. The stop list is the stops in DOM order inside the list. It skips an inert row, a row in a closed fold and a hidden row. `j` and `k` focus the next or previous stop, and do nothing at the ends. With no stop focused, the first one focuses the first stop that lies inside the list view. ↑ and ↓ do the same only when a stop has focus, and call `preventDefault` only when they move, so the page scrolls otherwise. A move scrolls the stop into view only as needed. On a thread stop, Enter opens the thread (the link), and `s` opens the Send dialog for the row when the `t3` CLI is available. On a header, Enter folds or unfolds, and `s` does nothing. On a stop whose item can be pinned, `p` pins or unpins it (see "Pins"). On a group head with a graph scope, `g` opens the PR graph of its scope (see "PR graph"). `m` opens the Row menu of the row (see "Row actions" › Keys). `o` toggles the details of a thread (the group fold on a group head row) or the fold of a header, `l` opens them and `h` closes them, as in vim. `l` on an open fold and `h` on a closed fold do nothing. The drag handle is not a stop. While a stop has focus, the page keeps its id and index. When a render moves the row and focus is lost, focus returns to the row. When the row leaves, focus goes to the stop at the old index, or to the page when no stop is left. When a fold closes with focus inside it, focus goes to its header. The focus ring is an inset outline on the row or header, not only on the link or button.
 
 - **`n`.** Open next.
 - **`G` (Shift+g).** Opens the PR graph at All (see "PR graph" › Where it opens).
@@ -744,8 +744,7 @@ The flat view lists all threads of all projects in one list. The switch keeps it
 The hints are:
 
 - `t` on the Triage button (hidden at 720 px and below).
-- `o Details`, `s Send` and `p Pin` on the thread row that has a stop in focus. `s` shows only when Send is available. `p` shows only when the row has a pin button.
-- `o Fold` on the map head in focus, with `p Pin` when it has a pin button and `g Graph` when it has a graph button.
+- The row hint on the row that has a stop in focus: see "Row actions" › Keys.
 - `G` on the PR graph button in the header.
 - The key of each control in the Triage card and the run card: `j →` on Skip, `esc` on Close, `⌘↵` or `Ctrl+↵` on Send or Answer, and `r` at the Reply field in the Triage card.
 - A legend bar over the bottom of the page with every key of the Keys list. It shows only while Triage, Find and Settings are closed.
@@ -754,6 +753,120 @@ The hints are:
 The "Show key hints" switch in the View group sets `thread-tree:key-hints` (on by default). Off, the hold does nothing. A touch device (`(hover: none), (pointer: coarse)`) has no hold and no hints. The ⌖ button in a Find row always has the tooltip "Show in tree (Shift+Enter)".
 
 The header has a System / Light / Dark choice. The full design is in [DESIGN-SPEC.md](DESIGN-SPEC.md).
+
+## Row actions
+
+Source: the wayfinder map `row-actions` in the wiki (tickets 01 to 07). Inventory of the old controls: `research/row-controls.md`. Screenshots: `assets/`.
+
+Each row puts its actions in one **Row menu** (`⋯`). The row itself keeps only what the user reads at a glance, the **Open link**, the **Fold** and the pinned mark. This section wins over older text in other sections.
+
+### Row menu
+
+- **Button.** A quiet icon button with `Ellipsis` 14px, label "Row actions", in `ROW_BUTTON`. It always shows, on fine and coarse pointers. It does not morph to `X`. While the menu is open, the button shows its pressed look (`aria-expanded`).
+- **Open.** A click, a tap, Enter or Space on the button, or the key `m` on the row's stop. A hover never opens it.
+- **Form.** A vertical dropdown under the button, aligned to its end edge, in a portal. It flips up when there is no room below. Each item has an icon, a label and, at its right end, its key as a `Kbd` (when it has a key). On a coarse pointer the keys do not show.
+- **One at a time.** Opening a menu closes the one that is open.
+- **Close.** A pick, a click outside, Escape, or Tab.
+- **No item, no button.** A row whose menu would be empty shows no `⋯`.
+
+### Items
+
+Pin comes first. Then the thread items, then the group items.
+
+| Item                      | Icon                                | Key | Label                                                                                                 | Shows on                                                          |
+| ------------------------- | ----------------------------------- | --- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Pin / Unpin               | `Pin`                               | `p` | "Pin" / "Unpin" ("Pin group" / "Unpin group" when the row is a thread row and the pin is its group's) | every row that can be pinned (see "Pins")                         |
+| Settle / Unsettle         | `CircleCheckBig` / `Undo2`          | —   | "Settle" / "Unsettle"                                                                                 | thread rows                                                       |
+| Send message              | `Send`                              | `s` | "Send message"                                                                                        | thread rows with a send target                                    |
+| Start workflow            | `Workflow`                          | —   | "Start workflow", with a submenu                                                                      | thread rows and stack rail headers, when a workflow fits          |
+| PR graph                  | `GitBranch`                         | `g` | "PR graph"                                                                                            | heads that have a graph scope (see "PR graph" › Where it opens)   |
+| Collapse all / Expand all | `ChevronsDownUp` / `ChevronsUpDown` | —   | "Collapse all" / "Expand all"                                                                         | group rows, milestone groups and project headers with inner folds |
+| Open in Linear            | `ExternalLink`                      | —   | "Open in Linear"                                                                                      | key group rows and Linear project headers with a Linear link      |
+
+- **Scope headings.** When one menu holds thread items and group items (the Lineage root row), a separator and the muted headings "Thread" and "Group" split them. Pin stays first, above the headings. Other menus have no heading.
+- **Disabled items** stay in the list, greyed, with the reason in a muted line under the label. Send and Start workflow with no `t3` CLI say "Needs the T3 CLI". A disabled item takes focus, but a pick does nothing.
+- **Start workflow** opens a submenu that lists the workflows that fit the row, as the old `Workflow` button menu did (see "Start workflow" › Where it starts). A pick opens the start dialog.
+- **Collapse all / Expand all** acts as the old row `FoldAll` button: "Collapse all" when the row and all its inner folds are open, else "Expand all". The row's own fold is not in the menu.
+- **Settle.** A pick sends the request (see "Send message" › Settle icon). The menu stays open while the request runs, with a spinner on the item. On success the menu closes. On a failure the item turns red, the error shows in the muted line under its label, and the menu stays open until a click outside or Escape.
+
+### Menu per row type
+
+| Row                                                            | Items                                                                        |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Top-level thread row (tree, flat)                              | Pin, Settle, Send message, Start workflow                                    |
+| Thread row that a key group of one thread renders              | Pin group, Settle, Send message, Start workflow                              |
+| Nested member, stack member, run step thread, Settled list row | Settle (Unsettle in the Settled list), Send message, Start workflow. No Pin. |
+| Lineage root row                                               | Pin group; Thread: Settle, Send message, Start workflow; Group: PR graph     |
+| Map thread row inside a group                                  | Thread: Settle, Send message, Start workflow; Group: PR graph. No Pin.       |
+| Lineage header, Map header                                     | Pin (when it can be pinned), PR graph                                        |
+| Key group row, Reviews                                         | Pin, Collapse all, Open in Linear                                            |
+| Milestone group                                                | Collapse all                                                                 |
+| Project header (T3 or Linear)                                  | Pin, Collapse all, Open in Linear                                            |
+| Stack rail header                                              | Pin (when the rail is a unit), Start workflow                                |
+| Run row                                                        | Pin (top-level run row only)                                                 |
+| Flat section header                                            | none: no `⋯`                                                                 |
+
+### Row layout
+
+- **Thread row.** Drag handle · status icon (with phrase and Wait) · issue key chip (the Linear link) · project badge · pinned mark · title (the Open link) · chips · PR chips · age · `⋯` · Details fold.
+- **Lineage root row** (and a map thread row inside a group, with no drag handle). Drag handle · fold · group node · status · chip · project badge · pinned mark · title · chips · PR chips · age · `⋯` · member count.
+- **Header rows** (Lineage and Map header, key group row, Reviews, milestone, project header). Drag handle · fold · group icon · name · Open link · pinned mark · closed summary · then, at the row end, `⋯` and the member count (Lineage and Map header only).
+- **Stack rail header.** Drag handle · fold (tree only) · `Layers` · pinned mark · base · PR stops · `+N` · "+N other threads" · `#N` · `⋯` at the row end.
+- **Run row.** Drag handle · fold · run icon · pinned mark · title (the Open link) · step strip · phrase · workflow name · age · `⋯`.
+- **End slot.** The last 20px of a row is one slot: the Details fold on a thread row, the member count on the Lineage root row, a map thread row and the Lineage and Map header, empty on other rows. The slot keeps its width when it is empty, so each `⋯` sits at the same distance from the row end.
+- **Gone from the row.** The PR graph button, the `Workflow` button of the stack rail, the hover `FoldAll` button of group rows and project headers, the hover Pin button, and "Open run in T3".
+
+### Pinned mark
+
+- An unpinned row shows no pin control and keeps no space for one.
+- A pinned row shows a filled `Pin` 14px in `text-rose-500`. No status or PR mark uses rose. On a thread row and a run row it sits directly left of the title. On a header row it sits after the Open link, or after the name when the row has no Open link. On a stack rail header it sits after `Layers`.
+- The mark is a button, label "Unpin". A click unpins. On a coarse pointer it takes the 44px `ROW_BUTTON` size.
+
+### Open link
+
+- **Thread rows** (tree, flat, stack rail, nested, Lineage root, run row, Settled list): the title is the T3 link. On a thread row with an issue key, the key chip before the title is the "Open in Linear" link. No extra icon.
+- **Header rows**: an `ExternalLink` 12px bare link, no button frame, directly after the name and outside the fold trigger. Labels: "Open map thread in T3", "Open root thread in T3", "Open in Linear". The Lineage and Map header show it only when the group has a thread link.
+- It always shows, on fine and coarse pointers. It is the one row action outside `⋯`. On a coarse pointer its hit area grows to 44px. The name truncates first, so the link stays next to it at every width.
+
+### Fold
+
+- **Icon.** Every fold uses `ChevronRight` 14px. It points right when closed and turns 90° (down) when open. `FoldIcon` and the run fold's `ChevronDown` go away.
+- **Motion.** The icon turns in 200ms and the content slides (Collapsible). Both are off with reduced motion. This includes Lineage and Map members and run steps.
+- **Details** is a fold, with the same icon, turn and motion.
+- **Place.** Group-like folds sit at the row start: group row, milestone, project header, stack rail, Lineage and Map header, Lineage root row, run row. Thread Details stays in the end slot.
+- **Trigger.** On a header row (group, milestone, project, stack, Lineage and Map header) the whole row is the fold trigger and the stop, as before. On the Lineage root row, a map thread row and the run row the title is the Open link, so the chevron alone is the trigger. It has its own stop (`fold:<id>`), labelled "Fold group" / "Unfold group" or "Fold run" / "Unfold run".
+- The run fold state is not stored, as before.
+
+### Member count
+
+- Only when a Lineage group or a Map label is folded. An open group shows no count.
+- A `MessageSquare` 14px icon in the end slot, with the count as a small round badge on its top-right corner.
+- It counts all member threads at any depth, settled ones included.
+- `role="img"`, and `aria-label` and title "N threads" ("1 thread").
+
+### Keys
+
+- **Actions keep their keys and act with the menu closed.** On the focused stop, `p` pins or unpins, `s` opens Send, `g` opens the PR graph of the head. A key does not need a visible button. When the row has no such item, the key does nothing.
+- **`m`** opens the Row menu of the focused stop's row and focuses its first item. It does nothing on a row with no `⋯`.
+- **`o`, `l`, `h`** act on the Details fold of a thread row, and on the row's fold on a header, the Lineage root row and the run row. On the `fold:<id>` stop they act on that fold.
+- **Stops.** The run row fold and the Lineage root row fold are stops (`fold:<id>`). A stack rail header in the flat view and in a Map group is a stop (`rail:<id>`), so `p` and `m` reach it. There, Enter, `o`, `l` and `h` do nothing, because it has no fold trigger.
+- **Row hint.** On the row whose stop has focus, the hint lists the keys that act there: `o Details` on a thread row, `o Fold` on the Lineage root row, a header and a run row, then `s Send` (when Send is available), `p Pin` (when the row can be pinned), `g Graph` (when the head has a graph scope) and `m Menu` (when the row has `⋯`).
+- The Keys fold in Settings adds `m` Row menu.
+
+### Menu keyboard
+
+- Opening with Enter, Space or `m` focuses the first item. A click opens with no item focused.
+- ↑ and ↓ move through the items, disabled ones included, and wrap. Home and End go to the first and last item. A typed letter goes to the next item that starts with it.
+- → or Enter on Start workflow opens its submenu and focuses its first item. ← or Escape closes the submenu and focuses Start workflow.
+- Enter or Space picks the focused item.
+- Escape closes the menu and returns focus to where it was before the open: `⋯` after a click or Enter, the row's stop after `m`. Tab closes the menu and moves focus on, as in any menu.
+- While the menu is open, the page keys stop (see "UI" › Page keys).
+
+### Touch and narrow width
+
+- On a coarse pointer `⋯`, the pinned mark and the Open link take the 44px hit size. A tap opens the menu. Menu items are 44px high. Key hints and the `Kbd` keys of the items do not show.
+- At 720px and below a thread row wraps as before: the title line, then the cluster with the age, `⋯` and the end slot. The pinned mark stays on the title line. On header rows the name truncates, and the Open link and the pinned mark stay after it.
+- The menu is at most the page width less 16px on each side. A submenu with no room at the side opens over the menu.
 
 ## Live updates
 
@@ -1035,33 +1148,25 @@ The wrapper exit code 127 ("T3 Code has moved…") is a `502`, so the user sees 
 
 The page reads `GET /t3/cli` once at load. When `available` is false, every send control shows disabled, with the tooltip "No t3 CLI at <path>. Set T3_BIN in .env."
 
-### Row toolbar
+### Row menu
 
-A thread row has an always-visible `⋯` button (label "Row actions") before the details chevron. It opens a toolbar with Settle, Send and Workflow. Opening the toolbar never moves the row. All row buttons show a pointer cursor; a disabled one keeps the default cursor.
-
-- **Open:** a mouse hover on the button opens it. A click, a tap or Enter toggles it. On touch it opens only on a tap.
-- **Icon:** the `⋯` morphs to `X` while the toolbar is open.
-- **Place:** the toolbar renders in a portal to the left of the button, centered on the row. It covers the row's own PR pill and time, never the next row, and flips when there is no room. No row or divider covers it.
-- **Close:** the pointer leaves the button and the toolbar for 180 ms, a click outside, or Escape. It stays open while a menu of the toolbar is open, while a settle request runs and after a settle failure.
-- **One at a time:** opening a toolbar closes the one that is open.
-- **Focus:** a hover open does not move focus. A keyboard open moves focus into the toolbar. Tab past the last action, or Shift+Tab past the first, closes it and focuses `⋯`. Escape closes the toolbar. After a keyboard open, focus goes back to `⋯`. After a hover open, focus does not move.
+Send message, Settle and Start workflow are items of the thread row's Row menu (`⋯`). See "Row actions". All row buttons and menu items show a pointer cursor; a disabled one keeps the default cursor.
 
 ### Settle icon
 
-A thread row, top-level or subthread, in the tree and in the flat list, has a settle icon at its end, just before the send icon. It does not depend on the `t3` CLI.
+A thread row, top-level or subthread, in the tree and in the flat list, has a Settle item in its Row menu, before Send message. It does not depend on the `t3` CLI.
 
-- **Icon:** `CircleCheckBig` with the label "Settle thread". On a settled row (in the Settled list): `Undo2` with the label "Unsettle thread". The tooltip shows the label.
-- **Reveal:** it sits in the row toolbar (see "Row toolbar"), so it shows when the toolbar is open.
-- **Click:** one click, with no dialog. The icon stops propagation, so it does not open the thread and does not start a drag. It is disabled while the request runs.
+- **Item:** `CircleCheckBig` with the label "Settle". On a settled row (in the Settled list): `Undo2` with the label "Unsettle".
+- **Pick:** one pick, with no dialog. It does not open the thread and does not start a drag. It is disabled while the request runs.
 - **Request:** `POST /t3/settle` with `{ threadId, settled }` and a JSON content type. The server sends `thread.settle` or `thread.unsettle` to T3 over the stream socket. This needs the `orchestration:operate` scope.
 - **Result:** the row changes through the stream: it leaves the live list. With "Show settled threads" on, it shows in the Settled list with the "Settled" chip after the next fetch.
-- **Failure:** the icon turns red. The toolbar stays open while a request runs and after a failure, until a click outside or Escape. The tooltip shows the error until the next click. A token without the `orchestration:operate` scope gives the error "The T3 token cannot settle. Issue a new token with the command in Settings."
+- **Failure:** the item turns red. The menu stays open while a request runs and after a failure, until a click outside or Escape. The error shows under the item label (see "Row actions" › Items). A token without the `orchestration:operate` scope gives the error "The T3 token cannot settle. Issue a new token with the command in Settings."
 
 ### Send dialog
 
 One reusable component on the shadcn Dialog (Radix).
 
-- **Opens from:** a thread row, top-level or subthread: a send icon in the row toolbar that the `⋯` button opens (see "Row toolbar"), after the settle icon (see "Settle icon"). Its tooltip says "Send message". The icon stops propagation, so it does not open the thread and does not start a drag.
+- **Opens from:** a thread row, top-level or subthread: the "Send message" item in the Row menu (see "Row actions"), after Settle, or the key `s` on the row's stop. A pick does not open the thread and does not start a drag.
 - **Target:** fixed. The dialog shows the icon and title of the row, with no picker.
 - **Message:** a textarea, editable. It starts empty. Confirm send is disabled while the message is empty after trim.
 - **Busy note:** when the target status is `working`, `starting` or `blocked`, a muted line under the target says "This thread is working. The message waits for its next turn." Other statuses show no note.

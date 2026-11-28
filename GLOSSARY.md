@@ -103,7 +103,7 @@ The one time a row sorts by and shows: the start or end of the newest run of the
 _Avoid_: last updated, updated, activity
 
 **Pin**:
-A mark the user puts on a row or a header so that it leads its own list, whatever the sort. It is local to the page, and is not T3's own pin ("Pinned in T3").
+A mark the user puts on a row or a header so that it leads its own list, whatever the sort. The user sets it from the **Row menu**. A pinned row shows a rose pin mark. It is local to the page, and is not T3's own pin ("Pinned in T3").
 _Avoid_: favorite, star, sticky
 
 **Sleeping pin**:
@@ -141,6 +141,18 @@ _Avoid_: search, quick open, command palette
 **Key hint**:
 A small key cap beside a control or a row that names the key that does the same thing. It shows only while the user holds Alt/Option. Tooltips and the Keys fold in Settings are not key hints. The legend bar that shows during the hold is.
 _Avoid_: shortcut hint, keyboard hint, keycap badge
+
+**Row menu**:
+The `⋯` button of a row and the list of actions that it opens on a click. It holds every action of the row, such as Pin, Settle, Send and PR graph. The **Open link** and the **Fold** stay on the row.
+_Avoid_: row toolbar, row actions popover, context menu, overflow menu
+
+**Open link**:
+The link of a row to the thread or the Linear item that it stands for: the title on a thread row, an `ExternalLink` icon after the name on a header row. It always shows.
+_Avoid_: external link, open button
+
+**Fold**:
+A control that shows or hides the rows or details under a row. A group, a stack, a run and a thread's Details each have one. All folds look and move the same.
+_Avoid_: collapse, disclosure, chevron, toggle
 
 **Send**:
 One message from the page to one thread, which the user confirms first. A busy thread gets it as its next turn. Nothing is interrupted.
