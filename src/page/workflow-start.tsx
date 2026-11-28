@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 import type { CliStatus } from "../shared/send.ts";
 import { type Field, FIELDS, startKey, type Workflow } from "../shared/workflow-start.ts";
-import { MAC } from "./find.tsx";
+import { SEND_KEY } from "./find.tsx";
 import { ActionDialog, ActionForm, CliGate } from "./send-dialog.tsx";
 import { postWorkflowStart } from "./send.ts";
 import { contextOf, fillOf, fits, payloadOf, prText, type StartPoint, type Values } from "./workflow-start.ts";
@@ -186,7 +186,7 @@ function StartForm({ req, onStarted }: { req: StartRequest; onStarted: (runId: s
       }
       label="Start"
       busyLabel="Starting"
-      hint={MAC ? "⌘↵" : "Ctrl+↵"}
+      hint={SEND_KEY}
       icon={<Play />}
       ready={payload !== null}
       run={async () => {

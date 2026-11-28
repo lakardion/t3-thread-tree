@@ -139,7 +139,7 @@ The control that finds any thread by title, issue key, project, branch or PR num
 _Avoid_: search, quick open, command palette
 
 **Key hint**:
-A small key cap beside a control or a row that names the key that does the same thing. It shows only while the user holds Alt/Option. Tooltips and the Keys legend are not key hints.
+A small key cap beside a control or a row that names the key that does the same thing. It shows only while the user holds Alt/Option. Tooltips and the Keys fold in Settings are not key hints. The legend bar that shows during the hold is.
 _Avoid_: shortcut hint, keyboard hint, keycap badge
 
 **Send**:

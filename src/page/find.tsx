@@ -21,6 +21,7 @@ import { fits } from "./workflow-start.ts";
 /** True on macOS, where Find is Cmd+K. */
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 export const FIND_KEY = MAC ? "⌘K" : "Ctrl+K";
+export const SEND_KEY = MAC ? "⌘↵" : "Ctrl+↵";
 
 /** The most threads that the empty query lists. */
 const RECENT_MAX = 8;
