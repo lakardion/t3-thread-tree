@@ -72,6 +72,15 @@
   --wash: 14%;
 }
 
+/** The only place that holds a window width. `max-<name>:` means "below that width". */
+@theme {
+  --breakpoint-compact: 52.5rem;
+  --breakpoint-narrow: 45rem;
+  --breakpoint-slim: 40rem;
+  --breakpoint-tight: 35rem;
+  --breakpoint-phone: 30rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

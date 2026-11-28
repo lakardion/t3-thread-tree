@@ -3545,8 +3545,16 @@ function App() {
     <TooltipProvider disableHoverableContent>
       <title>{tabTitle(tabCount)}</title>
       <link rel="icon" type="image/svg+xml" href={favicon(appIcon, tabCount)} />
-      <header className="mb-3.5 flex flex-none flex-wrap items-center gap-x-4 gap-y-3 text-muted-foreground">
-        <h1 className="m-0 text-[15px] font-semibold text-foreground">Thread tree</h1>
+      <header className="mb-3.5 flex flex-none flex-wrap items-center gap-x-4 gap-y-3 text-muted-foreground max-compact:gap-x-2">
+        <h1 className="m-0 flex text-[15px] font-semibold text-foreground">
+          <span className="max-narrow:hidden">Thread tree</span>
+          <img
+            src={`data:image/svg+xml,${encodeURIComponent(appIcon)}`}
+            alt="Thread tree"
+            title="Thread tree"
+            className="hidden size-6 max-narrow:block"
+          />
+        </h1>
         <ToggleGroup
           type="single"
           size="sm"
@@ -3587,7 +3595,7 @@ function App() {
         <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
         {lookDoneButton}
         <div className="ml-auto flex items-center gap-1">
-          <div className="min-[720px]:hidden">
+          <div className="min-compact:hidden">
             <ViewMenu
               sortBy={sortBy}
               setSortBy={pickSort}
@@ -3601,7 +3609,7 @@ function App() {
               fold={fold}
             />
           </div>
-          <div className="flex items-center gap-1 max-[720px]:hidden">
+          <div className="flex items-center gap-1 max-compact:hidden">
             {projects && <FoldAll inner={inner} closed={foldClosed} fold={fold} />}
             <SortMenu sortBy={sortBy} setSortBy={pickSort} />
             <LayoutToggle layout={layout} setLayout={pickLayout} />
