@@ -22,7 +22,7 @@ import { SEND_KEY } from "./find.tsx";
 import { ago } from "./format.ts";
 import { SendErrorAlert } from "./send-dialog.tsx";
 import { postAnswer, postCancel, postResume, type Result } from "./send.ts";
-import { Cap, useTriageKeys } from "./triage-keys.tsx";
+import { Cap, PAUSE_KEYS, useTriageKeys } from "./triage-keys.tsx";
 import type { Outcome } from "./triage.ts";
 
 type RunCardProps = {
@@ -37,6 +37,14 @@ type RunCardProps = {
   onFinish: (outcome: Outcome) => void;
   close: () => void;
 };
+
+/** The icon of a Run question or a Paused run. */
+export const RunIcon = ({ r }: { r: RunItem }) =>
+  r.kind === "question" ? (
+    <Workflow className="size-3.5 text-status-plan" />
+  ) : (
+    <CirclePause className="size-3.5 text-status-failed" />
+  );
 
 /** The Triage card of a Run question or a Paused run. Keyed by item, so each starts with no pick, reason or error. */
 export function RunCard({ r, gone, pos, total, fresh, now, upcoming, onSkip, onFinish, close }: RunCardProps) {
@@ -81,7 +89,7 @@ export function RunCard({ r, gone, pos, total, fresh, now, upcoming, onSkip, onF
     if (r.kind !== "question") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.repeat || !pick) return;
-      if (document.querySelector("[data-find], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+      if (document.querySelector(PAUSE_KEYS)) return;
       e.preventDefault();
       answer();
     };
@@ -115,11 +123,7 @@ export function RunCard({ r, gone, pos, total, fresh, now, upcoming, onSkip, onF
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2 text-xs">
-        {question ? (
-          <Workflow className="size-3.5 text-status-plan" />
-        ) : (
-          <CirclePause className="size-3.5 text-status-failed" />
-        )}
+        <RunIcon r={r} />
         <span className={cn(tone, "font-semibold")}>{question ? "Run question" : "Paused run"}</span>
         <span className="text-muted-foreground">· {r.workflow}</span>
         <span className={cn(tone, "tabular-nums")}>{since}</span>

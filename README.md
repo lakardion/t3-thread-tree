@@ -38,7 +38,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Empty list.** When a filter hides every thread, the list says why and gives a button to show them again.
 - **Open next.** The key `n` opens the thread that has waited longest.
 - **Run questions and Paused runs.** A question from a T3 workflow, and a run that a failed step paused, also count as Needs you.
-- **Triage mode.** The key `t` shows one card at a time for the waiting threads and runs. Reply, pick a chip, settle or snooze, each with one key. Answer a Run question, or resume or cancel a Paused run, from the same card.
+- **Triage mode.** The key `t` shows one card at a time for the waiting threads and runs. Reply, pick a chip, settle or snooze, each with one key. Answer a Run question, or resume or cancel a Paused run, from the same card. In a window below 720 px wide, the card is a drawer at the bottom of the window. Swipe it down to fold it to one line.
 
 ![Triage mode in dark mode, with a question and two answer chips](docs/triage.png)
 

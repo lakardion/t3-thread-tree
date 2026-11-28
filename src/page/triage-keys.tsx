@@ -8,6 +8,10 @@ export const Cap = ({ children }: { children: string }) => (
   </Hint>
 );
 
+/** Open overlays that pause the Triage keys. The Triage drawer is a dialog too, but not one of them. */
+export const PAUSE_KEYS =
+  "[data-find], [role=dialog]:not([data-triage-drawer]), [role=alertdialog], [role=menu], [role=listbox]";
+
 /** Runs `on` for each plain key press while mounted. Pauses with a dialog, menu or Find open, and with a modifier down. */
 export function useTriageKeys(on: (e: KeyboardEvent, inField: boolean) => void) {
   const latest = useRef(on);
@@ -17,7 +21,7 @@ export function useTriageKeys(on: (e: KeyboardEvent, inField: boolean) => void) 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
-      if (document.querySelector("[data-find], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+      if (document.querySelector(PAUSE_KEYS)) return;
       const inField =
         e.target instanceof HTMLElement &&
         !!e.target.closest("input, textarea, [contenteditable]:not([contenteditable=false])");
