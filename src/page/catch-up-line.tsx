@@ -9,6 +9,7 @@ import { catchUpLines } from "../shared/desktop.ts";
 import type { ThreadNode } from "../shared/tree.ts";
 import { Markdown } from "./markdown.tsx";
 import { hasCatchUpLine } from "./needs-you.ts";
+import { rv } from "./row-variant.prototype.tsx";
 import { useLastMessage } from "./send-dialog.tsx";
 import { STATUS } from "./status-icon.tsx";
 
@@ -71,9 +72,19 @@ export function CatchUpTitle({ t, children }: { t: ThreadNode; children: ReactNo
     );
   }
   return (
-    <span className="flex min-w-0 flex-1 flex-col max-[720px]:basis-full [&>a]:max-[720px]:basis-auto">
+    <span
+      className={cn(
+        "flex min-w-0 flex-1 flex-col",
+        rv({ A: "max-[720px]:basis-full [&>a]:max-[720px]:basis-auto", D: "basis-56 grow [&>a]:basis-auto" }),
+      )}
+    >
       {children}
-      <span className="flex min-w-0 items-center gap-1 text-xs leading-[18px] text-muted-foreground max-[720px]:pl-5">
+      <span
+        className={cn(
+          "flex min-w-0 items-center gap-1 text-xs leading-[18px] text-muted-foreground",
+          rv({ A: "max-[720px]:pl-5" }),
+        )}
+      >
         {line}
       </span>
     </span>

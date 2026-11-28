@@ -194,6 +194,7 @@ import { Presence, useMotion } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
+import { RowVariantBar, ROW_V, rv } from "./row-variant.prototype.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { postSettle } from "./send.ts";
@@ -1670,13 +1671,19 @@ function DetailBlock({ t }: { t: ThreadNode }) {
 function StatusCell({ t, now }: { t: ThreadNode; now: number }) {
   const time = needsYou(t.status) && t.since ? ago(t.since, now) : null;
   return (
-    <span className="flex flex-none flex-col items-center justify-center gap-px in-data-[status-text=off]:w-[30px]">
+    <span
+      className={cn(
+        "flex flex-none flex-col items-center justify-center gap-px in-data-[status-text=off]:w-[30px]",
+        rv({ C: "max-[640px]:w-[30px]" }),
+      )}
+    >
       <StatusIcon t={t} now={now} />
       {time && (
         <span
           className={cn(
             STATUS[t.status].shape,
             "hidden font-mono text-[10px] leading-[11px] font-semibold whitespace-nowrap tabular-nums in-data-[status-text=off]:inline",
+            rv({ C: "max-[640px]:inline" }),
           )}
         >
           {time}
@@ -1694,6 +1701,7 @@ function PhraseCell({ t, now }: { t: ThreadNode; now: number }) {
       className={cn(
         STATUS[t.status].shape,
         "flex-none text-[12px] font-medium whitespace-nowrap in-data-[status-text=off]:hidden",
+        rv({ C: "max-[640px]:hidden" }),
       )}
     >
       {t.phrase}
@@ -1914,7 +1922,10 @@ function ThreadRow({
         style={{ viewTransitionName: vtName("t", t.id), borderLeftColor: project && projectHex(project.label) }}
       >
         <div
-          className="thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5 max-[720px]:flex-wrap"
+          className={cn(
+            "thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5",
+            rv({ A: "max-[720px]:flex-wrap", B: "max-[720px]:flex-wrap", D: "flex-wrap" }),
+          )}
           data-status={t.status}
           data-thread={t.id}
         >
@@ -1974,15 +1985,24 @@ function ThreadRow({
                 "min-w-0 flex-1 break-words hover:underline",
                 t.status === "your-turn" ? "font-[650]" : "font-medium",
                 (t.status === "snoozed" || t.settled || dim) && "text-muted-foreground",
-                "max-[720px]:basis-full max-[720px]:pl-5",
+                rv({ A: "max-[720px]:basis-full max-[720px]:pl-5", C: "max-[720px]:truncate", D: "basis-56 grow" }),
               )}
+              title={ROW_V === "C" ? t.title : undefined}
               href={t.href}
               data-stop={t.id}
             >
               {(chip ? stripKey(t.title, chip) : t.title) || t.id}
             </a>
           </CatchUpTitle>
-          <span className="ml-auto flex flex-none items-center gap-1.5 max-[720px]:ml-0 max-[720px]:basis-full max-[720px]:flex-wrap max-[720px]:pl-5">
+          <span
+            className={cn(
+              "ml-auto flex flex-none items-center gap-1.5",
+              rv({
+                A: "max-[720px]:ml-0 max-[720px]:basis-full max-[720px]:flex-wrap max-[720px]:pl-5",
+                B: "max-[720px]:ml-0 max-[720px]:basis-full max-[720px]:flex-wrap max-[720px]:pl-5",
+              }),
+            )}
+          >
             {t.input && (
               <Badge variant="outline" className={CHIP}>
                 Input
@@ -2011,13 +2031,24 @@ function ThreadRow({
                 </Badge>
               ))}
             <LabelPill t={t} />
-            {t.prs.slice(0, 2).map((p) => (
-              <PrChip key={p.n} p={p} />
+            {t.prs.slice(0, 2).map((p, i) => (
+              <span key={p.n} className={cn("contents", i > 0 && rv({ C: "max-[640px]:hidden" }))}>
+                <PrChip p={p} />
+              </span>
             ))}
+            {ROW_V === "C" && t.prs.length > 1 && (
+              <Button
+                variant="ghost"
+                className={cn(ROW_BUTTON, "hidden w-auto px-1 text-[11px] font-normal max-[640px]:inline-flex")}
+                onClick={() => show(t.id)}
+              >
+                +{t.prs.length - 1}
+              </Button>
+            )}
             {t.prs.length > 2 && (
               <Button
                 variant="ghost"
-                className={cn(ROW_BUTTON, "w-auto px-1 text-[11px] font-normal")}
+                className={cn(ROW_BUTTON, "w-auto px-1 text-[11px] font-normal", rv({ C: "max-[640px]:hidden" }))}
                 title={`Show all ${t.prs.length} pull requests`}
                 onClick={() => show(t.id)}
               >
@@ -2027,7 +2058,12 @@ function ThreadRow({
             {time.by && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <span
+                    className={cn(
+                      "font-mono text-[11px] text-muted-foreground tabular-nums",
+                      rv({ C: "max-[560px]:hidden" }),
+                    )}
+                  >
                     {agoAt(time.at, now)}
                   </span>
                 </TooltipTrigger>
@@ -3955,4 +3991,9 @@ function App() {
 /** Hot reload re-runs this module; reuse the root so two roots never share one container. */
 const container = document.getElementById("root")!;
 const root = import.meta.hot ? (import.meta.hot.data.root ??= createRoot(container)) : createRoot(container);
-root.render(<App />);
+root.render(
+  <>
+    <App />
+    <RowVariantBar />
+  </>,
+);
