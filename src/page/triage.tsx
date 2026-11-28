@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Drawer as DrawerPrimitive } from "vaul";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -129,6 +130,7 @@ type CardProps = {
   strip?: boolean;
   setStrip?: (v: boolean) => void;
   showNext?: boolean;
+  onReply?: () => void;
 };
 
 /** PROTOTYPE: an icon-only action with its label in a tooltip. */
@@ -158,6 +160,9 @@ function IconAct({
   );
 }
 
+const PEEK = "176px";
+const FULL = 0.85;
+
 /** One card. Keyed by thread, so each thread starts with an empty draft and no error. */
 function Card({
   t,
@@ -175,6 +180,7 @@ function Card({
   strip,
   setStrip,
   showNext = true,
+  onReply,
 }: CardProps) {
   const [draft, setDraft] = useState("");
   const [more, setMore] = useState(false);
@@ -236,6 +242,7 @@ function Card({
             ? undefined
             : () => {
                 setStrip?.(false);
+                onReply?.();
                 requestAnimationFrame(() => field.current?.focus());
               },
         };
@@ -352,6 +359,7 @@ function Card({
                     className="max-h-40 min-h-9 flex-1 resize-none text-sm"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
+                    onFocus={onReply}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault();
@@ -527,6 +535,7 @@ export function TriageCard({
   const narrow = useNarrow();
   const v = narrow ? variant() : "A";
   const [strip, setStrip] = useState(true);
+  const [snap, setSnap] = useState<number | string | null>(PEEK);
   const look = { compact: v !== "A", showNext: v === "A" || v === "C", ...(v === "D" ? { strip, setStrip } : {}) };
   const box = useRef<HTMLElement>(null);
   /** PROTOTYPE: scroll padding so a revealed row lands outside the card. A shows the current behavior. */
@@ -535,10 +544,10 @@ export function TriageCard({
     const scroller = el?.parentElement?.closest<HTMLElement>(".overflow-y-auto");
     if (!el || !scroller) return;
     const set = () => {
-      const h = `${el.offsetHeight + 12}px`;
+      const h = v === "F" ? `${parseInt(PEEK) + 12}px` : `${el.offsetHeight + 12}px`;
       scroller.style.scrollPaddingTop = v === "B" || v === "D" ? h : "";
-      scroller.style.scrollPaddingBottom = v === "C" ? h : "";
-      scroller.style.paddingBottom = v === "C" ? h : "";
+      scroller.style.scrollPaddingBottom = v === "C" || v === "F" ? h : "";
+      scroller.style.paddingBottom = v === "C" || v === "F" ? h : "";
     };
     set();
     const ro = new ResizeObserver(set);
@@ -555,6 +564,85 @@ export function TriageCard({
     /** `reveal` flushes a render, which React forbids inside an effect. */
     if (id && !onRun) queueMicrotask(() => void revealRef.current(id));
   }, [card.id, onRun]);
+
+  const body =
+    card.id && t ? (
+      isRun(t) ? (
+        <RunCard
+          key={t.id}
+          r={t}
+          gone={card.gone}
+          pos={card.pos}
+          total={card.total}
+          fresh={card.fresh}
+          now={now}
+          upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
+          onSkip={() => setRound((r) => skip(r, t.id))}
+          onFinish={(o) => setRound((r) => finish(r, t.id, o))}
+          close={close}
+        />
+      ) : (
+        <Card
+          key={t.id}
+          t={t}
+          gone={card.gone}
+          pos={card.pos}
+          total={card.total}
+          fresh={card.fresh}
+          now={now}
+          t3cli={t3cli}
+          {...look}
+          onReply={() => setSnap(FULL)}
+          upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
+          onSkip={() => setRound((r) => skip(r, t.id))}
+          onFinish={(o) => setRound((r) => finish(r, t.id, o))}
+          close={close}
+        />
+      )
+    ) : (
+      <End
+        done={round.done}
+        skippedLeft={card.skippedLeft}
+        onRestart={() => setRound(restart)}
+        close={close}
+        extra={endExtra}
+      />
+    );
+
+  /** PROTOTYPE: variant F, a bottom drawer that peeks and snaps open. Non-modal, so the tree stays usable. */
+  if (v === "F")
+    return (
+      <section ref={box} aria-label="Triage">
+        <Switcher />
+        <DrawerPrimitive.Root
+          open
+          modal={false}
+          dismissible={false}
+          snapPoints={[PEEK, FULL]}
+          activeSnapPoint={snap}
+          setActiveSnapPoint={setSnap}
+        >
+          <DrawerPrimitive.Portal>
+            <DrawerPrimitive.Content
+              aria-describedby={undefined}
+              data-triage-drawer=""
+              className="fixed inset-x-0 bottom-0 z-40 flex h-dvh flex-col rounded-t-xl border-t bg-card shadow-[0_-8px_24px_rgb(0_0_0/0.18)] outline-none"
+            >
+              <button
+                type="button"
+                aria-label={snap === FULL ? "Lower the card" : "Raise the card"}
+                className="mx-auto my-2 h-1.5 w-12 shrink-0 rounded-full bg-muted-foreground/40"
+                onClick={() => setSnap(snap === FULL ? PEEK : FULL)}
+              />
+              <DrawerPrimitive.Title className="sr-only">Triage</DrawerPrimitive.Title>
+              <div className={cn("min-h-0 flex-1 px-3 pb-3", snap === FULL ? "overflow-y-auto" : "overflow-hidden")}>
+                {body}
+              </div>
+            </DrawerPrimitive.Content>
+          </DrawerPrimitive.Portal>
+        </DrawerPrimitive.Root>
+      </section>
+    );
 
   return (
     <section
@@ -576,47 +664,7 @@ export function TriageCard({
           v === "B" && "max-h-[45dvh] overflow-y-auto",
         )}
       >
-        {card.id && t ? (
-          isRun(t) ? (
-            <RunCard
-              key={t.id}
-              r={t}
-              gone={card.gone}
-              pos={card.pos}
-              total={card.total}
-              fresh={card.fresh}
-              now={now}
-              upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
-              onSkip={() => setRound((r) => skip(r, t.id))}
-              onFinish={(o) => setRound((r) => finish(r, t.id, o))}
-              close={close}
-            />
-          ) : (
-            <Card
-              key={t.id}
-              t={t}
-              gone={card.gone}
-              pos={card.pos}
-              total={card.total}
-              fresh={card.fresh}
-              now={now}
-              t3cli={t3cli}
-              {...look}
-              upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
-              onSkip={() => setRound((r) => skip(r, t.id))}
-              onFinish={(o) => setRound((r) => finish(r, t.id, o))}
-              close={close}
-            />
-          )
-        ) : (
-          <End
-            done={round.done}
-            skippedLeft={card.skippedLeft}
-            onRestart={() => setRound(restart)}
-            close={close}
-            extra={endExtra}
-          />
-        )}
+        {body}
       </div>
     </section>
   );

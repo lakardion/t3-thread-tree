@@ -4,7 +4,7 @@ import { chromium } from "playwright-core";
 const PORT = process.env.PORT ?? "4790";
 const OUT = process.argv[2] ?? "shots";
 const browser = await chromium.launch({ channel: "chrome" });
-for (const v of ["A", "B", "C", "D", "E"])
+for (const v of (process.env.V ?? "A,B,C,D,E,F").split(","))
   for (const w of [480, 600, 720])
     for (const theme of ["light", "dark"])
       for (const card of ["short", "chips"]) {
@@ -14,7 +14,7 @@ for (const v of ["A", "B", "C", "D", "E"])
         await page.goto(`http://127.0.0.1:${PORT}/?variant=${v}`);
         await page.waitForSelector(".thread-row");
         await page.keyboard.press("t");
-        await page.waitForSelector("section[aria-label=Triage]");
+        await page.waitForSelector("section[aria-label=Triage]", { state: "attached" });
         if (card === "chips")
           for (let i = 0; i < 30 && !(await page.getByText("At once or Only when picked").isVisible()); i++) {
             const strip = page.getByLabel("Show the card");

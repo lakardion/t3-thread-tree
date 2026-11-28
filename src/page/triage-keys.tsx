@@ -17,7 +17,7 @@ export function useTriageKeys(on: (e: KeyboardEvent, inField: boolean) => void) 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
-      if (document.querySelector("[data-find], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+      if (document.querySelector("[data-find], [role=dialog]:not([data-triage-drawer]), [role=alertdialog], [role=menu], [role=listbox]")) return;
       const inField =
         e.target instanceof HTMLElement &&
         !!e.target.closest("input, textarea, [contenteditable]:not([contenteditable=false])");

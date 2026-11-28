@@ -1,12 +1,13 @@
 /**
- * PROTOTYPE, throwaway. Five looks for the Triage card in a narrow window, switched by `?variant=`:
- * A current card, B compact float, C bottom dock, D fold to a strip, E compact in the flow.
+ * PROTOTYPE, throwaway. Six looks for the Triage card in a narrow window, switched by `?variant=`:
+ * A current card, B compact float, C bottom dock, D fold to a strip, E compact in the flow,
+ * F a bottom drawer (vaul) that peeks and snaps open.
  * B to E apply only at 720 px and below; above, every variant shows the current card.
  */
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
-export const VARIANTS = ["A", "B", "C", "D", "E"] as const;
+export const VARIANTS = ["A", "B", "C", "D", "E", "F"] as const;
 export type Variant = (typeof VARIANTS)[number];
 const NAMES: Record<Variant, string> = {
   A: "Current",
@@ -14,6 +15,7 @@ const NAMES: Record<Variant, string> = {
   C: "Bottom dock",
   D: "Fold to strip",
   E: "Compact in flow",
+  F: "Bottom drawer",
 };
 
 export const variant = (): Variant => {
