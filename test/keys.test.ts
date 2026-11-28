@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { pageKey, type KeyContext, type KeyEvent } from "../src/page/keys.ts";
+import { graphKey, pageKey, type GraphKeyContext, type KeyContext, type KeyEvent } from "../src/page/keys.ts";
 
 const ev = (key: string, mods: Partial<KeyEvent> = {}): KeyEvent => ({
   key,
@@ -162,5 +162,56 @@ describe("row keys", () => {
         expect(pageKey(ev(k, m), ctx({ stop: "thread" }))).toBeNull();
       }
     }
+  });
+});
+
+describe("PR graph keys", () => {
+  const gctx = (c: Partial<GraphKeyContext> = {}): GraphKeyContext => ({ field: false, menu: false, card: true, ...c });
+  test("each key gives its action on a card", () => {
+    expect(graphKey(ev("j"), gctx())).toBe("next");
+    expect(graphKey(ev("ArrowDown"), gctx())).toBe("next");
+    expect(graphKey(ev("k"), gctx())).toBe("prev");
+    expect(graphKey(ev("ArrowUp"), gctx())).toBe("prev");
+    expect(graphKey(ev("h"), gctx())).toBe("base");
+    expect(graphKey(ev("ArrowLeft"), gctx())).toBe("base");
+    expect(graphKey(ev("l"), gctx())).toBe("child");
+    expect(graphKey(ev("ArrowRight"), gctx())).toBe("child");
+    expect(graphKey(ev("Enter"), gctx())).toBe("open");
+    expect(graphKey(ev("p"), gctx())).toBe("pr");
+    expect(graphKey(ev("a"), gctx())).toBe("nextAnomaly");
+    expect(graphKey(ev("A", { shiftKey: true }), gctx())).toBe("prevAnomaly");
+    expect(graphKey(ev("s"), gctx())).toBe("scope");
+    expect(graphKey(ev("r"), gctx())).toBe("refresh");
+    expect(graphKey(ev("x"), gctx())).toBeNull();
+  });
+  test("with no card in focus, j, k, a, A, s and r act and the others do nothing", () => {
+    const c = gctx({ card: false });
+    expect(graphKey(ev("j"), c)).toBe("next");
+    expect(graphKey(ev("k"), c)).toBe("prev");
+    expect(graphKey(ev("a"), c)).toBe("nextAnomaly");
+    expect(graphKey(ev("A", { shiftKey: true }), c)).toBe("prevAnomaly");
+    expect(graphKey(ev("s"), c)).toBe("scope");
+    expect(graphKey(ev("r"), c)).toBe("refresh");
+    for (const k of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "h", "l", "Enter", "p"])
+      expect(graphKey(ev(k), c)).toBeNull();
+  });
+  test("a modifier cancels a key, and only Shift+A moves back", () => {
+    for (const m of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }])
+      for (const k of ["j", "ArrowDown", "h", "Enter", "p", "s", "r"]) expect(graphKey(ev(k, m), gctx())).toBeNull();
+    for (const m of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }])
+      expect(graphKey(ev("a", m), gctx())).toBeNull();
+    expect(graphKey(ev("A", { shiftKey: true, metaKey: true }), gctx())).toBeNull();
+    expect(graphKey(ev("A"), gctx())).toBeNull();
+  });
+  test("only the moves repeat", () => {
+    for (const k of ["j", "k", "h", "l", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"])
+      expect(graphKey(ev(k, { repeat: true }), gctx())).not.toBeNull();
+    for (const k of ["Enter", "p", "a", "s", "r"]) expect(graphKey(ev(k, { repeat: true }), gctx())).toBeNull();
+    expect(graphKey(ev("A", { shiftKey: true, repeat: true }), gctx())).toBeNull();
+  });
+  test("do nothing in a field, with the picker or sort menu open, or when handled", () => {
+    for (const c of [gctx({ field: true }), gctx({ menu: true })])
+      for (const k of ["j", "ArrowDown", "h", "Enter", "p", "a", "s", "r"]) expect(graphKey(ev(k), c)).toBeNull();
+    expect(graphKey(ev("j", { defaultPrevented: true }), gctx())).toBeNull();
   });
 });

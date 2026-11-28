@@ -539,9 +539,10 @@ The modal of SPEC.md › "PR graph". Variant A of the prototype of map `map-pr-g
 - **Edges.** An SVG layer under the nodes, never a `<canvas>`. gh stack: `--primary`, solid. Plain base: `--status-needs-input`, dashed. Base root: `--muted-foreground`, solid. Closed or merged child: `--border`.
 - **Node card.** 210 × 92 px, `bg-card`, `shadow-md`, radius 8 px, four lines with `justify-between`, 11 px text, the branch in mono. A draft or an outside stack mate has a dashed border. A closed or merged node has 55% opacity. A foreign base is a small dashed pill with the branch in mono.
 - **State tones.** Open: `--status-done-fg`. Draft: `--muted-foreground`. Merged: `--pr-merged`. Closed, "conflicts" and "no thread": `--destructive`.
-- **`!` badge.** A 16 px round badge, `--destructive` on white text, at the end of line 1. It is a button, so focus shows its tooltip.
+- **`!` badge.** A 16 px round badge, `--destructive` on white text, at the end of line 1. Its tooltip shows on hover and while its card has focus.
+- **Focused card.** A 2 px `--ring` ring. With the key hints on, a hint chip floats over its top right corner, as on a thread row.
 - **"review" mark.** A chip on line 1: lucide `Eye` 12 px and "review", 10 px sans text, `--status-plan` on `--status-plan` at 15%, radius 4 px.
-- **Pile.** Up to 4 cards offset by 5 px, the lower ones at 75% brightness with a `--pr-merged` border at 40%. A "N merged" caption sits on the bottom right corner, in `--pr-merged`. On hover the cards fan out in stack order, with a 2 px `--pr-merged` ring at 60%, a soft dark halo and a backdrop blur. With reduced motion, nothing animates.
+- **Pile.** Up to 4 cards offset by 5 px, the lower ones at 75% brightness with a `--pr-merged` border at 40%. A "N merged" caption sits on the bottom right corner, in `--pr-merged`. On hover, or with a card of the pile in focus, the cards fan out in stack order, with a 2 px `--pr-merged` ring at 60%, a soft dark halo and a backdrop blur. With reduced motion, nothing animates.
 - **Focus dim.** The cards and edges of other lanes go to 25% opacity.
 - **Lists.** A fold under the graph, closed at first, with the counts in its button. Open, two columns, each with its own scroll, together at most 30% of the dialog height. One column on a phone. 12 px text, `#N` as a link button. At All, the line "N threads with no PR. Pick a project to list them." is 12 px `--muted-foreground`.
 - **Themes.** Only theme tokens, so light and dark both work.

@@ -2796,6 +2796,16 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
   );
 }
 
+const GRAPH_KEYS: [keys: string, action: string][] = [
+  ["j k ↑ ↓", "Move"],
+  ["h l ← →", "Base, child"],
+  ["Enter", "Open thread"],
+  ["p", "Open PR"],
+  ["a A", "Next, previous anomaly"],
+  ["s", "Scope"],
+  ["r", "Refresh"],
+];
+
 const KEYS: [keys: string, action: string][] = [
   ["j k ↑ ↓", "Move"],
   ["Enter", "Open"],
@@ -2831,10 +2841,12 @@ const KeyList = ({ keys }: { keys: [keys: string, action: string][] }) => (
   </dl>
 );
 
-/** The page keys, and in the desktop app the Up next window keys. */
+/** The page keys, the PR graph keys, and in the desktop app the Up next window keys. */
 const Keys = () => (
   <>
     <KeyList keys={KEYS} />
+    <p className="mt-3 mb-1.5 text-xs font-medium">PR graph</p>
+    <KeyList keys={GRAPH_KEYS} />
     {window.desktopBridge && (
       <>
         <p className="mt-3 mb-1.5 text-xs font-medium">Up next window</p>
@@ -3091,6 +3103,12 @@ function App() {
   const [sendTo, setSendTo] = useState({ id: "", open: false });
   /** The scope id of the open PR graph: `all`, `project:<id>`, `map:<key>` or `lineage:<id>`. */
   const [graphScope, setGraphScope] = useState<string | null>(null);
+  /** The thread of the group head that opened the PR graph, whose card takes focus. */
+  const [graphFrom, setGraphFrom] = useState<string | null>(null);
+  const openGraphFrom = useCallback((scope: string, from?: string) => {
+    setGraphFrom(from ?? null);
+    setGraphScope(scope);
+  }, []);
   const [wfStart, setWfStart] = useState<{ req: StartRequest | null; open: boolean }>({ req: null, open: false });
   const [wfStarted, setWfStarted] = useState<{ name: string; runId: string } | null>(null);
   const [orders, setOrders] = useState(() => parseOrders(load(ORDER_KEY)));
@@ -3757,7 +3775,7 @@ function App() {
                               <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
                                 <ul className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
                                   <SendTo value={sendToApi}>
-                                    <OpenGraph value={setGraphScope}>
+                                    <OpenGraph value={openGraphFrom}>
                                       <WorkflowStarter value={workflowStarter}>
                                         <Folds value={{ closed, toggle, fold }}>
                                           <ShowSnoozed value={snoozed}>
@@ -3913,8 +3931,12 @@ function App() {
           orders={orders}
           pins={pins}
           scope={graphScope}
+          from={graphFrom}
           setScope={setGraphScope}
-          onOpenChange={() => setGraphScope(null)}
+          onOpenChange={() => {
+            setGraphScope(null);
+            setGraphFrom(null);
+          }}
         />
       )}
       <SendDialog

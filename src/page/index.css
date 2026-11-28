@@ -317,7 +317,8 @@
   background: var(--popover);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
-[data-key-hints] .key-hint:not([data-hint="row"]),
+[data-key-hints] .key-hint:not([data-hint="row"], [data-hint="card"]),
+[data-key-hints] [data-pr]:focus .key-hint[data-hint="card"],
 [data-key-hints] .thread-row:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
 [data-key-hints] .map-head:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
 [data-key-hints] [data-row]:focus-visible > .key-hint[data-hint="row"] {

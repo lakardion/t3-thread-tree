@@ -4,6 +4,8 @@ import {
   bandMates,
   bandsOf,
   graphActionMatches,
+  graphNav,
+  graphTarget,
   lineageScope,
   lineagesOf,
   mapsOf,
@@ -12,6 +14,7 @@ import {
   treeOrder,
 } from "../src/page/graph-scope.ts";
 import type { GraphPr } from "../src/shared/pr-graph-data.ts";
+import type { Edge, GraphNode, PrGraph } from "../src/shared/pr-graph.ts";
 import type { Group, PrNode, ThreadNode } from "../src/shared/tree.ts";
 
 const pr = (n: number, over: Partial<PrNode> = {}): PrNode =>
@@ -242,5 +245,74 @@ describe("graphActionMatches", () => {
     expect(graphActionMatches("PR gra")).toBe(true);
     expect(graphActionMatches("pr bug")).toBe(false);
     expect(graphActionMatches("thread")).toBe(false);
+  });
+});
+
+describe("graph nav", () => {
+  const n = (id: string, col: number, row: number, pos?: number) =>
+    ({ id, col, row, stack: pos === undefined ? null : { pos } }) as unknown as GraphNode;
+  const edge = (from: string, to: string): Edge => ({ from, to, kind: "base" });
+  /** Band 1: root → a → b (row 0) and a → c (row 1); a merged pile p1, p2 at col 1, row 2 on root. Band 2: root → x, with a foreign base y. */
+  const band1 = {
+    root: "main",
+    nodes: [n("c", 2, 1), n("p2", 1, 2, 2), n("b", 2, 0), n("a", 1, 0), n("p1", 1, 2, 1)],
+    branches: [],
+    edges: [
+      { from: "root", to: "a", kind: "main" },
+      edge("a", "c"),
+      edge("a", "b"),
+      { from: "root", to: "p1", kind: "dim" },
+      edge("p1", "p2"),
+    ],
+    anomalies: [{ text: "conflicts", prs: ["b"] }],
+    noPr: [],
+  } as PrGraph;
+  const band2 = {
+    root: "main",
+    nodes: [n("x", 1, 0), n("y", 2, 1)],
+    branches: [{ repository: "a/b", branch: "f", col: 1, row: 1 }],
+    edges: [
+      { from: "root", to: "x", kind: "main" },
+      { from: { repository: "a/b", branch: "f" }, to: "y", kind: "base" },
+    ],
+    anomalies: [{ text: "behind", prs: ["x", "y"] }],
+    noPr: [],
+  } as PrGraph;
+  const nav = graphNav([band1, band2]);
+  test("reads band by band, then row, then column, a pile in stack order", () => {
+    expect(nav.order).toEqual(["a", "b", "c", "p1", "p2", "x", "y"]);
+  });
+  test("base is the card of the base edge; none for the band root or a foreign base", () => {
+    expect(graphTarget(nav, "b", "base")).toBe("a");
+    expect(graphTarget(nav, "p2", "base")).toBe("p1");
+    expect(graphTarget(nav, "a", "base")).toBeNull();
+    expect(graphTarget(nav, "y", "base")).toBeNull();
+  });
+  test("child is the top-most child card; none for a leaf", () => {
+    expect(graphTarget(nav, "a", "child")).toBe("b");
+    expect(graphTarget(nav, "p1", "child")).toBe("p2");
+    expect(graphTarget(nav, "c", "child")).toBeNull();
+  });
+  test("next and prev cross bands and stop at the ends", () => {
+    expect(graphTarget(nav, "p2", "next")).toBe("x");
+    expect(graphTarget(nav, "x", "prev")).toBe("p2");
+    expect(graphTarget(nav, "y", "next")).toBeNull();
+    expect(graphTarget(nav, "a", "prev")).toBeNull();
+  });
+  test("with no card in focus, next and the next anomaly take the first match, prev and the previous anomaly the last", () => {
+    expect(graphTarget(nav, null, "next")).toBe("a");
+    expect(graphTarget(nav, null, "prev")).toBe("y");
+    expect(graphTarget(nav, null, "nextAnomaly")).toBe("b");
+    expect(graphTarget(nav, null, "prevAnomaly")).toBe("y");
+    expect(graphTarget(nav, null, "base")).toBeNull();
+  });
+  test("anomaly moves skip clean cards and do not wrap", () => {
+    expect(graphTarget(nav, "b", "nextAnomaly")).toBe("x");
+    expect(graphTarget(nav, "x", "prevAnomaly")).toBe("b");
+    expect(graphTarget(nav, "y", "nextAnomaly")).toBeNull();
+    expect(graphTarget(nav, "b", "prevAnomaly")).toBeNull();
+  });
+  test("no cards: no move", () => {
+    expect(graphTarget(graphNav([]), null, "next")).toBeNull();
   });
 });
