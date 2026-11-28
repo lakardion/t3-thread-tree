@@ -195,6 +195,7 @@ import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { RowVariantBar, ROW_V, rv } from "./row-variant.prototype.tsx";
+import { CH_V, IndentVariantBar, cv, iv } from "./indent-variant.prototype.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { postSettle } from "./send.ts";
@@ -1597,7 +1598,7 @@ function DetailBlock({ t }: { t: ThreadNode }) {
   const tags = [d.tags.join(", "), d.pinned && "Pinned in T3"].filter(Boolean).join(" · ");
   const last = useLastMessage(t.id, t.updatedAt);
   return (
-    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 py-1 pl-[156px] text-xs max-[720px]:pl-7">
+    <dl className={cn("m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 py-1 pl-[156px] text-xs max-[720px]:pl-7", iv({ C: "max-[720px]:pl-2" }))}>
       {d.request && <Line label="Request">{d.request}</Line>}
       {d.error && (
         <Line label="Error">
@@ -2085,7 +2086,7 @@ function ThreadRow({
           <DetailBlock t={t} />
         </CollapsibleContent>
         {t.children.length > 0 && (
-          <ul className="m-0 list-none pl-2.5">
+          <ul className={cn("m-0 list-none pl-2.5", iv({ B: "max-[720px]:pl-1.5", C: "max-[720px]:pl-1" }))}>
             <Presence items={t.children} keyOf={(c) => c.id}>
               {(c) => <NodeRow t={c} inStack={inStack} pin={false} />}
             </Presence>
@@ -2359,7 +2360,7 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
           <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
         </div>
         <CollapsibleContent asChild>
-          <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5")}>
+          <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : cn("pl-2.5", iv({ B: "max-[720px]:pl-1", C: "max-[720px]:pl-0" })))}>
             <Groups b={b} closed={closed} toggle={toggle} fold={fold} />
             <Presence items={b.threads} keyOf={(t) => t.id}>
               {(t) => (
@@ -2569,6 +2570,7 @@ function StackRail({
         ref={ref}
         className={cn(
           "relative my-1 rounded-[10px] border border-dashed border-border",
+          iv({ C: "max-[720px]:my-0 max-[720px]:rounded-none max-[720px]:border-0" }),
           project && "border-l-[3px]",
           className,
         )}
@@ -2579,7 +2581,7 @@ function StackRail({
         }}
       >
         <div
-          className="group/row relative flex min-h-7 flex-wrap items-center gap-2 rounded-[10px] px-2 text-xs"
+          className={cn("group/row relative flex min-h-7 flex-wrap items-center gap-2 rounded-[10px] px-2 text-xs", cv({ scroll: "max-[720px]:flex-nowrap" }))}
           title={tip}
           data-waiting={!open && run.some(waits) ? "" : undefined}
         >
@@ -2600,7 +2602,7 @@ function StackRail({
             </CollapsibleTrigger>
           )}
           {project && <ProjectColumn b={project} />}
-          <span className="group/stops relative z-10 inline-flex flex-wrap items-center gap-y-1">
+          <span className={cn("group/stops relative z-10 inline-flex flex-wrap items-center gap-y-1", cv({ line: "max-[720px]:order-last max-[720px]:basis-full max-[720px]:pb-1 max-[720px]:pl-5", scroll: "max-[720px]:min-w-0 max-[720px]:flex-1 max-[720px]:flex-nowrap max-[720px]:overflow-x-auto max-[720px]:py-1 max-[720px]:[scrollbar-width:none] max-[720px]:[mask-image:linear-gradient(to_right,black_85%,transparent)]" }))}>
             {base && (
               <code className="rounded-[5px] bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                 {base}
@@ -2617,7 +2619,21 @@ function StackRail({
               />
             )}
             {openStops.map(({ id: stopId, label, p, n }, i) => (
-              <span key={stopId} className="inline-flex items-center">
+              <span
+                key={stopId}
+                className={cn(
+                  "inline-flex items-center",
+                  CH_V === "short" && openStops.length > 2 && i > 0 && i < openStops.length - 1 && "max-[720px]:hidden",
+                )}
+              >
+                {CH_V === "short" && openStops.length > 2 && i === openStops.length - 1 && (
+                  <span className="hidden items-center max-[720px]:inline-flex">
+                    <span className="h-0.5 w-3 bg-muted-foreground/40" />
+                    <span className="px-1 text-[11px] text-muted-foreground" title={`${openStops.length - 2} more PRs`}>
+                      +{openStops.length - 2}
+                    </span>
+                  </span>
+                )}
                 {(i > 0 || base || mergedRows.length > 0) && (
                   <span
                     className={cn(
@@ -2687,7 +2703,7 @@ function StackRail({
           {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         </div>
         {view.length > 0 && (
-          <ul className="m-0 list-none p-0 pb-1 pl-1">
+          <ul className={cn("m-0 list-none p-0 pb-1 pl-1", iv({ B: "max-[720px]:pl-0", C: "max-[720px]:pl-0" }))}>
             <Presence items={view} keyOf={(it) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id)}>
               {(item) => {
                 const line = { y: 18, above: item !== view[0], below: item !== view.at(-1) };
@@ -2695,7 +2711,7 @@ function StackRail({
                   const merged = item.what === "merged";
                   const count = item.rows.length;
                   return (
-                    <li className="relative flex min-h-9 items-center pl-6">
+                    <li className={cn("relative flex min-h-9 items-center pl-6", iv({ B: "max-[720px]:pl-5", C: "max-[720px]:pl-5" }))}>
                       <RailNode {...line} color="var(--muted-foreground)" bare />
                       <PileButton
                         rail
@@ -2710,7 +2726,7 @@ function StackRail({
                 }
                 const r = item.row;
                 return (
-                  <li className="relative pl-6">
+                  <li className={cn("relative pl-6", iv({ B: "max-[720px]:pl-5", C: "max-[720px]:pl-5" }))}>
                     <RailNode
                       {...line}
                       color={prTone(r.stop.p)}
@@ -3995,5 +4011,6 @@ root.render(
   <>
     <App />
     <RowVariantBar />
+    <IndentVariantBar />
   </>,
 );

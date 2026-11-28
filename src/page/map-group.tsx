@@ -1,3 +1,4 @@
+import { iv } from "./indent-variant.prototype.tsx";
 import { ChevronDown, ExternalLink, GitBranch, Map as MapIcon, Network } from "lucide-react";
 import { useContext, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
@@ -155,8 +156,8 @@ export function MapGroup({
 
   return (
     <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle}>
-      <div className="relative pl-7">
-        <span className={cn(MAP_DOT, isMap ? "border-amber-500/60" : "border-border")}>
+      <div className={cn("relative pl-7", iv({ B: "max-[720px]:pl-6", C: "max-[720px]:pl-0" }))}>
+        <span className={cn(MAP_DOT, isMap ? "border-amber-500/60" : "border-border", iv({ B: "max-[720px]:left-0", C: "max-[720px]:hidden" }))}>
           <Icon className={cn("size-3", tone)} aria-hidden />
         </span>
         {info.header ? (
@@ -233,9 +234,9 @@ export function MapGroup({
         )}
       </div>
       {open && items.length > 0 && (
-        <ul className="m-0 ml-[13px] list-none p-0">
+        <ul className={cn("m-0 ml-[13px] list-none p-0", iv({ B: "max-[720px]:ml-[9px]", C: "max-[720px]:ml-1" }))}>
           {items.map((el, i) => (
-            <li key={el.key} className="relative list-none pl-3">
+            <li key={el.key} className={cn("relative list-none pl-3", iv({ B: "max-[720px]:pl-2", C: "max-[720px]:pl-2" }))}>
               {i < items.length - 1 ? (
                 <span
                   aria-hidden
