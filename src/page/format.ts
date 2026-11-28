@@ -133,7 +133,7 @@ export const groupIds = (g: Group): string[] =>
   g.kind === "loose" ? foldIds(g) : folded(g) ? g.threads.flatMap(mapFolds) : [g.id, ...foldIds(g)];
 
 /** The fold ids of the Map heads in a thread and its subthreads. A head folds under its own id. */
-const mapFolds = (t: ThreadNode): string[] => [...(t.map ? [t.id] : []), ...t.children.flatMap(mapFolds)];
+export const mapFolds = (t: ThreadNode): string[] => [...(t.map ? [t.id] : []), ...t.children.flatMap(mapFolds)];
 
 /** The fold ids of the rows in a project: its groups, its PR stacks and the Map heads of its threads. */
 export const foldIds = (project: Group): string[] => [

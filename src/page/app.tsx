@@ -209,6 +209,7 @@ import {
   ageTip,
   blockTime,
   FLAT,
+  flatFoldIds,
   flatLists,
   flatPinId,
   flatten,
@@ -729,7 +730,7 @@ function GroupMenu(p: {
   );
 }
 
-/** Phone-width header menu: Sort, Layout, Group by, then fold all in the tree. */
+/** Phone-width header menu: Sort, Layout, Group by, then fold all. */
 function ViewMenu({
   sortBy,
   setSortBy,
@@ -788,7 +789,7 @@ function ViewMenu({
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Group by</DropdownMenuLabel>
         <GroupItems flat={flat} value={group} set={setGroup} linearKey={linearKey} />
-        {!flat && inner.length > 0 && (
+        {inner.length > 0 && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => fold(inner, shut)}>{shut ? "Collapse" : "Expand"} all</DropdownMenuItem>
@@ -3234,11 +3235,14 @@ function App() {
   const fold = (ids: string[], shut: boolean) => {
     if (shut) for (const id of ids) if (holdFocus(id)) break;
     const n = new Set(closed);
+    const sections = new Set(shutSections);
     for (const id of ids) {
-      if (shut) n.add(id);
-      else n.delete(id);
+      const [set, key] = id.startsWith("sec:") ? [sections, id.slice(4)] : [n, id];
+      if (shut) set.add(key);
+      else set.delete(key);
     }
     setClosed(n);
+    setShutSections(sections);
   };
 
   const details = {
@@ -3529,7 +3533,11 @@ function App() {
   };
   const groupValue = layout === "flat" ? flatMode : treeMode;
   const pickGroupBy = (v: string) => (layout === "flat" ? pickGroup(v as GroupBy) : pickTreeGroup(v as TreeGroup));
-  const inner = projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? [];
+  const inner =
+    layout === "flat"
+      ? flatFoldIds(projects ?? [], view.flat ?? [], flatMode === "linear")
+      : (projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? []);
+  const foldClosed = layout === "flat" ? new Set([...closed, ...[...shutSections].map((k) => `sec:${k}`)]) : closed;
   const tabCount = tree ? needsYouThreads(tree.projects, runs).length : 0;
 
   return (
@@ -3589,12 +3597,12 @@ function App() {
               setGroup={pickGroupBy}
               linearKey={tree?.linearKey}
               inner={inner}
-              closed={closed}
+              closed={foldClosed}
               fold={fold}
             />
           </div>
           <div className="flex items-center gap-1 max-[720px]:hidden">
-            {projects && layout === "tree" && <FoldAll inner={inner} closed={closed} fold={fold} />}
+            {projects && <FoldAll inner={inner} closed={foldClosed} fold={fold} />}
             <SortMenu sortBy={sortBy} setSortBy={pickSort} />
             <LayoutToggle layout={layout} setLayout={pickLayout} />
             {projects && (

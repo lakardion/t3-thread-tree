@@ -8,6 +8,7 @@ import {
   closedCounts,
   counted,
   FLAT,
+  flatFoldIds,
   flatLists,
   flatPinId,
   flatten,
@@ -25,6 +26,7 @@ import {
   sortFlat,
   sortTree,
   vtName,
+  type FlatItem,
 } from "../src/page/view.ts";
 import { allThreads, REVIEWS, type Group, type GroupKind, type Status, type ThreadNode } from "../src/shared/tree.ts";
 
@@ -1105,5 +1107,30 @@ describe("pins in the view", () => {
       const lists = flatLists(sequence(units, "none"), pin("g", "p"));
       expect(lists.has(pinnedList(FLAT))).toBe(false);
     });
+  });
+});
+
+describe("flatFoldIds", () => {
+  const sec = (key: string, extra: Partial<FlatItem> = {}) =>
+    ({
+      kind: "section",
+      id: `sec:${key}`,
+      key,
+      label: key,
+      count: 1,
+      open: true,
+      statuses: null,
+      ...extra,
+    }) as FlatItem;
+  const projects = [project("p", [branch("g", [mapHeader("h", [mapHeader("inner", [thread("a")])])])])];
+  test("is the Map heads and the non-loose sections with Linear grouping", () => {
+    const items = [sec("lm:m1"), sec("loose", { loose: true }), sec("lm:m2")];
+    expect(flatFoldIds(projects, items, true)).toEqual(["sec:lm:m1", "sec:lm:m2", "h", "inner"]);
+  });
+  test("is only the Map heads without Linear grouping", () => {
+    expect(flatFoldIds(projects, [sec("working")], false)).toEqual(["h", "inner"]);
+  });
+  test("is empty with no Map head and no Linear grouping", () => {
+    expect(flatFoldIds([project("p", [branch("g", [thread("a")])])], [sec("working")], false)).toEqual([]);
   });
 });

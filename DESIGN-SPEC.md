@@ -439,7 +439,7 @@ A ghost `icon-sm` button with the `ArrowDownUp` icon, before fold all. Its label
 
 ### Flat view
 
-The Tree / Flat switch is a `ToggleGroup` of two icons (`ListTree`, `List`) with tooltips, built like the theme choice. Fold all and "Group by" share one header button. In the tree, it is fold all. In flat, it opens the "Group by" menu (None, Status), with the `Rows3` icon. On a view switch, the button stays and its icon morphs between the fold arrows and `Rows3`. The page shows one card with one list. Drag works with "Manual" sort and follows "Drag to reorder". With "Group by Status", drag is off in Needs input, Plan ready and Your turn. The flat list has its own stored order (list key `flat`).
+The Tree / Flat switch is a `ToggleGroup` of two icons (`ListTree`, `List`) with tooltips, built like the theme choice. Fold all sits before the sort menu in both layouts. The flat view shows it only when it has something to fold. "Group by" is its own menu button, with the `Rows3` icon. The page shows one card with one list. Drag works with "Manual" sort and follows "Drag to reorder". With "Group by Status", drag is off in Needs input, Plan ready and Your turn. The flat list has its own stored order (list key `flat`).
 
 - **Thread row.** The status icon comes first. The Project column follows: the project icon and name (`w-32`, truncated). Under 720 px, only the icon shows. Then the issue key chip (a Linear link when set), then the teal `Eye` for a review thread (`text-review`), then the title. The Label pill, the PR chips, the details chevron, the settle icon and the send icon stay as in the tree. The handle sits first, as in the tree.
 - **Subthreads.** They sit under the parent, indented, always open, in base order, with no Project column.
