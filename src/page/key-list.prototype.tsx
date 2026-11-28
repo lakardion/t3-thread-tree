@@ -98,7 +98,7 @@ const KeyRow = ({ k, dim }: { k: K; dim?: boolean }) => (
   <>
     <dt className={cn("flex gap-1", dim && "opacity-50")}>
       {k.keys.split(" ").map((x) => (
-        <Kbd key={x}>{x}</Kbd>
+        <Kbd key={x} size="sm">{x}</Kbd>
       ))}
     </dt>
     <dd className={cn("m-0 text-muted-foreground", dim && "opacity-50")}>{k.does}</dd>
@@ -111,7 +111,7 @@ const Group = ({ ctx, here }: { ctx: Ctx; here?: boolean }) => (
       {CTX[ctx]}
       {here && <span className="rounded bg-primary px-1.5 text-[10px] text-primary-foreground">Here</span>}
     </h3>
-    <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs">
+    <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 text-xs">
       {ALL.filter((k) => k.ctx === ctx).map((k) => (
         <KeyRow key={k.keys + k.does} k={k} />
       ))}
@@ -125,7 +125,7 @@ const VariantA = ({ here, onClose }: { here: Ctx; onClose: () => void }) => (
     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl max-[720px]:top-0 max-[720px]:left-0 max-[720px]:h-dvh max-[720px]:max-h-none max-[720px]:max-w-none! max-[720px]:translate-x-0 max-[720px]:translate-y-0 max-[720px]:rounded-none">
       <DialogTitle className="text-base">Keys</DialogTitle>
       <DialogDescription className="-mt-3 text-xs">Every key, by place. Where you are comes first.</DialogDescription>
-      <div className="columns-1 gap-3 space-y-3 sm:columns-2 lg:columns-3">
+      <div className="columns-1 gap-3 space-y-1 sm:columns-2 lg:columns-3">
         {[here, ...ORDER.filter((c) => c !== here)].map((c) => (
           <Group key={c} ctx={c} here={c === here} />
         ))}
