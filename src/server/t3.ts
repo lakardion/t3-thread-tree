@@ -5,6 +5,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import * as v from "valibot";
+
 import type { Conn, Label, PrNode } from "../shared/tree.ts";
 
 export const USERDATA = join(homedir(), ".t3", "userdata");
@@ -124,11 +126,30 @@ export type StreamEvent =
   | { kind: "project"; id: string; project: Project }
   | { kind: "project.removed"; id: string };
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
-const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
-const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
-const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+/** Every field below falls back instead of failing: the protocol is internal and changes. */
+const S = v.fallback(v.nullable(v.string()), null);
+const N = v.fallback(v.nullable(v.number()), null);
+const B = v.fallback(v.nullable(v.boolean()), null);
+const Any = v.optional(v.unknown());
+const NonEmpty = v.pipe(v.string(), v.minLength(1));
+
+/** An object whose fields all fall back; anything that is not an object decodes as `{}`. */
+const obj = <E extends v.ObjectEntries>(entries: E) => {
+  const schema = v.object(entries);
+  return v.fallback(schema, () => v.parse(schema, {}));
+};
+
+/** An array that drops items failing `item`; anything that is not an array decodes as `[]`. */
+const listOf = <T extends v.GenericSchema>(item: T) =>
+  v.pipe(
+    v.fallback(v.array(v.unknown()), []),
+    v.transform((a) =>
+      a.flatMap((x) => {
+        const r = v.safeParse(item, x);
+        return r.success ? [r.output] : [];
+      }),
+    ),
+  );
 
 /** Shows the home folder as `~`, only at a path boundary. */
 const tilde = (p: string | null): string | null => {
@@ -136,267 +157,341 @@ const tilde = (p: string | null): string | null => {
   return p !== null && (p === home || p.startsWith(`${home}/`)) ? `~${p.slice(home.length)}` : p;
 };
 
-/** `owner/name` from `repositoryIdentity`, or null when a part is absent. */
-const repoOf = (p: Obj): string | null => {
-  const r = obj(p.repositoryIdentity);
-  const owner = str(r.owner);
-  const name = str(r.name);
-  return owner && name ? `${owner}/${name}` : null;
-};
+const PrSchema = v.pipe(
+  v.object({
+    number: v.number(),
+    url: S,
+    host: S,
+    repository: S,
+    source: S,
+    stack: obj({
+      base: S,
+      number: N,
+      layers: v.fallback(v.nullable(v.array(obj({ state: Any, number: N }))), null),
+    }),
+    snapshot: obj({
+      state: S,
+      updatedAt: S,
+      syncedAt: S,
+      isDraft: B,
+      checksState: S,
+      reviewDecision: S,
+      mergeability: S,
+      headBranch: S,
+      baseBranch: S,
+      title: S,
+      additions: N,
+      deletions: N,
+      changedFiles: N,
+    }),
+  }),
+  v.transform(({ number, url, host, repository, source, stack, snapshot: s }): Pr => ({
+    n: number,
+    url: url ?? "",
+    host: host ?? "",
+    repository: repository ?? "",
+    updatedAt: s.updatedAt ?? "",
+    syncedAt: s.syncedAt ?? "",
+    source: source ?? "",
+    /** A link not synced yet has no snapshot; count it as open. */
+    state: s.state ?? "open",
+    draft: s.isDraft,
+    checks: s.checksState,
+    review: s.reviewDecision,
+    mergeability: s.mergeability,
+    head: s.headBranch,
+    base: s.baseBranch,
+    stackBase: stack.base,
+    stackNumber: stack.number,
+    stackLayers: stack.layers?.flatMap((l) => (l.state === "open" && l.number !== null ? [l.number] : [])) ?? null,
+    stackSlots: stack.layers?.flatMap((l) => (l.number !== null ? [l.number] : [])) ?? null,
+    title: s.title,
+    additions: s.additions,
+    deletions: s.deletions,
+    changedFiles: s.changedFiles,
+  })),
+);
 
-const projectOf = (p: Obj, id: string): Project => {
-  const path = str(p.workspaceRoot);
-  return { title: str(p.title) ?? id, repo: repoOf(p), ...(path && { path }) };
-};
+const PendingSchema = obj({ kind: S, createdAt: S, blocking: B });
 
 /** Lenient decode: many shell fields are optional, and unknown fields are ignored. */
-export function decodeThread(raw: unknown): Thread | null {
-  const t = obj(raw);
-  const id = str(t.id);
-  if (!id) return null;
-  const lineage = obj(t.lineage);
-  const pending = t.pendingRuntimeRequest ? obj(t.pendingRuntimeRequest) : null;
-  const prs = Array.isArray(t.pullRequests) ? t.pullRequests : [];
-  const recovery = obj(t.limitRecovery);
-  const goal = obj(t.goal);
-  const wf = obj(t.workflowRun);
-  const wfRunId = str(wf.runId);
-  return {
-    id,
-    projectId: str(t.projectId) ?? "",
-    title: str(t.title) ?? "",
-    status: str(t.status) ?? "idle",
-    parentThreadId: str(lineage.parentThreadId),
-    sideChat: lineage.sideChat === true,
-    pending: pending && {
-      kind: str(pending.kind),
-      createdAt: str(pending.createdAt),
-      blocking: bool(pending.blocking),
-    },
-    guestMessages: num(t.pendingGuestMessageCount),
-    activityRunStatus: str(t.activityRunStatus),
+const ThreadSchema = v.pipe(
+  v.object({
+    id: NonEmpty,
+    projectId: S,
+    title: S,
+    status: S,
+    lineage: obj({ parentThreadId: S, sideChat: Any }),
+    pendingRuntimeRequest: Any,
+    pendingGuestMessageCount: N,
+    activityRunStatus: S,
+    blockedOnThreadWait: Any,
+    hasActionableProposedPlan: Any,
+    interactionMode: S,
+    latestRunCompletedAt: S,
+    lastVisitedAt: S,
+    activityRunStartedAt: S,
+    latestRunStartedAt: S,
+    settledAt: S,
+    snoozedUntil: S,
+    updatedAt: S,
+    archivedAt: Any,
+    deletedAt: Any,
+    pullRequests: listOf(PrSchema),
+    lastError: S,
+    lastErrorClass: S,
+    lastErrorCode: S,
+    usageLimitResetAt: S,
+    limitRecovery: obj({ resetAt: S, autoResume: Any }),
+    latestRunStopRequested: Any,
+    modelSelection: obj({ model: S }),
+    branch: S,
+    worktreePath: S,
+    forkedFrom: obj({ threadId: S }),
+    delegatedFrom: obj({ title: S }),
+    linkOrigin: obj({ label: S }),
+    createdBy: S,
+    creationSource: S,
+    createdAt: S,
+    goal: v.fallback(v.nullable(v.object({ objective: v.string(), status: v.string() })), null),
+    tags: listOf(v.string()),
+    pinnedAt: S,
+    workflowRun: obj({ runId: S, workflow: S, step: S }),
+  }),
+  v.transform((t): Thread => ({
+    id: t.id,
+    projectId: t.projectId ?? "",
+    title: t.title ?? "",
+    status: t.status ?? "idle",
+    parentThreadId: t.lineage.parentThreadId,
+    sideChat: t.lineage.sideChat === true,
+    pending: t.pendingRuntimeRequest ? v.parse(PendingSchema, t.pendingRuntimeRequest) : null,
+    guestMessages: t.pendingGuestMessageCount,
+    activityRunStatus: t.activityRunStatus,
     blockedOnThreadWait: t.blockedOnThreadWait === true,
     hasPlan: t.hasActionableProposedPlan === true,
-    interactionMode: str(t.interactionMode),
-    latestRunCompletedAt: str(t.latestRunCompletedAt),
-    lastVisitedAt: str(t.lastVisitedAt),
-    activityRunStartedAt: str(t.activityRunStartedAt),
-    latestRunStartedAt: str(t.latestRunStartedAt),
-    settledAt: str(t.settledAt),
-    snoozedUntil: str(t.snoozedUntil),
-    updatedAt: str(t.updatedAt) ?? "",
+    interactionMode: t.interactionMode,
+    latestRunCompletedAt: t.latestRunCompletedAt,
+    lastVisitedAt: t.lastVisitedAt,
+    activityRunStartedAt: t.activityRunStartedAt,
+    latestRunStartedAt: t.latestRunStartedAt,
+    settledAt: t.settledAt,
+    snoozedUntil: t.snoozedUntil,
+    updatedAt: t.updatedAt ?? "",
     gone: !!t.archivedAt || !!t.deletedAt,
-    prs: prs.flatMap((p) => {
-      const o = obj(p);
-      const n = typeof o.number === "number" ? o.number : null;
-      if (n === null) return [];
-      /** A link not synced yet has no snapshot; count it as open. */
-      const snap = obj(o.snapshot);
-      const state = str(snap.state) ?? "open";
-      return [
-        {
-          n,
-          url: str(o.url) ?? "",
-          host: str(o.host) ?? "",
-          repository: str(o.repository) ?? "",
-          updatedAt: str(snap.updatedAt) ?? "",
-          syncedAt: str(snap.syncedAt) ?? "",
-          source: str(o.source) ?? "",
-          state,
-          draft: bool(snap.isDraft),
-          checks: str(snap.checksState),
-          review: str(snap.reviewDecision),
-          mergeability: str(snap.mergeability),
-          head: str(snap.headBranch),
-          base: str(snap.baseBranch),
-          stackBase: str(obj(o.stack).base),
-          stackNumber: num(obj(o.stack).number),
-          stackLayers: Array.isArray(obj(o.stack).layers)
-            ? (obj(o.stack).layers as unknown[])
-                .map(obj)
-                .filter((l) => l.state === "open" && typeof l.number === "number")
-                .map((l) => l.number as number)
-            : null,
-          stackSlots: Array.isArray(obj(o.stack).layers)
-            ? (obj(o.stack).layers as unknown[])
-                .map(obj)
-                .filter((l) => typeof l.number === "number")
-                .map((l) => l.number as number)
-            : null,
-          title: str(snap.title),
-          additions: num(snap.additions),
-          deletions: num(snap.deletions),
-          changedFiles: num(snap.changedFiles),
-        },
-      ];
-    }),
-    lastError: str(t.lastError),
-    lastErrorClass: str(t.lastErrorClass),
-    lastErrorCode: str(t.lastErrorCode),
-    limitResetAt: str(t.usageLimitResetAt) ?? str(recovery.resetAt),
-    autoResume: recovery.autoResume === true,
+    prs: t.pullRequests,
+    lastError: t.lastError,
+    lastErrorClass: t.lastErrorClass,
+    lastErrorCode: t.lastErrorCode,
+    limitResetAt: t.usageLimitResetAt ?? t.limitRecovery.resetAt,
+    autoResume: t.limitRecovery.autoResume === true,
     stopRequested: t.latestRunStopRequested === true,
-    model: str(obj(t.modelSelection).model),
-    branch: str(t.branch),
-    worktreePath: tilde(str(t.worktreePath)),
-    forkedFromThreadId: str(obj(t.forkedFrom).threadId),
-    delegatedFromTitle: str(obj(t.delegatedFrom).title),
-    linkLabel: str(obj(t.linkOrigin).label),
-    createdBy: str(t.createdBy),
-    creationSource: str(t.creationSource),
-    createdAt: str(t.createdAt),
-    goal:
-      typeof goal.objective === "string" && typeof goal.status === "string"
-        ? { objective: goal.objective, status: goal.status }
-        : null,
-    tags: Array.isArray(t.tags) ? t.tags.filter((x): x is string => typeof x === "string") : [],
-    pinned: typeof t.pinnedAt === "string",
-    workflowRun: wfRunId ? { runId: wfRunId, workflow: str(wf.workflow) ?? "", step: str(wf.step) ?? "" } : null,
-  };
+    model: t.modelSelection.model,
+    branch: t.branch,
+    worktreePath: tilde(t.worktreePath),
+    forkedFromThreadId: t.forkedFrom.threadId,
+    delegatedFromTitle: t.delegatedFrom.title,
+    linkLabel: t.linkOrigin.label,
+    createdBy: t.createdBy,
+    creationSource: t.creationSource,
+    createdAt: t.createdAt,
+    goal: t.goal,
+    tags: t.tags,
+    pinned: t.pinnedAt !== null,
+    workflowRun: t.workflowRun.runId
+      ? { runId: t.workflowRun.runId, workflow: t.workflowRun.workflow ?? "", step: t.workflowRun.step ?? "" }
+      : null,
+  })),
+);
+
+/** A project as `[id, project]`; `repo` is `owner/name` from `repositoryIdentity`, or null when a part is absent. */
+const ProjectSchema = v.pipe(
+  v.object({ id: NonEmpty, title: S, workspaceRoot: S, repositoryIdentity: obj({ owner: S, name: S }) }),
+  v.transform(({ id, title, workspaceRoot, repositoryIdentity: { owner, name } }): [string, Project] => [
+    id,
+    {
+      title: title ?? id,
+      repo: owner && name ? `${owner}/${name}` : null,
+      ...(workspaceRoot && { path: workspaceRoot }),
+    },
+  ]),
+);
+
+/** One shell stream item as an event. Archived items map to removals: the app never shows them. */
+const ItemSchema = v.variant("kind", [
+  v.pipe(
+    v.object({
+      kind: v.literal("snapshot"),
+      snapshot: obj({ threads: listOf(ThreadSchema), projects: listOf(ProjectSchema) }),
+    }),
+    v.transform(({ snapshot }): StreamEvent => ({ kind: "snapshot", fresh: false, ...snapshot })),
+  ),
+  v.pipe(
+    v.object({ kind: v.literal("thread.updated"), location: Any, thread: ThreadSchema }),
+    v.transform(({ location, thread }): StreamEvent =>
+      location === "archive" ? { kind: "thread.removed", id: thread.id } : { kind: "thread", thread },
+    ),
+  ),
+  v.pipe(
+    v.object({ kind: v.literal("thread.removed"), threadId: NonEmpty }),
+    v.transform(({ threadId }): StreamEvent => ({ kind: "thread.removed", id: threadId })),
+  ),
+  v.pipe(
+    v.object({ kind: v.literal("project.updated"), project: ProjectSchema }),
+    v.transform(({ project: [id, project] }): StreamEvent => ({ kind: "project", id, project })),
+  ),
+  v.pipe(
+    v.object({ kind: v.literal("project.removed"), projectId: NonEmpty }),
+    v.transform(({ projectId }): StreamEvent => ({ kind: "project.removed", id: projectId })),
+  ),
+]);
+
+/** Returns null when the thread has no usable id. */
+export function decodeThread(raw: unknown): Thread | null {
+  const r = v.safeParse(ThreadSchema, raw);
+  return r.success ? r.output : null;
 }
 
-/** Maps one shell stream item to an event. Archived items map to removals: the app never shows them. */
+/** Returns null for an unknown kind or an item without its required id. */
 export function decodeItem(raw: unknown): StreamEvent | null {
-  const it = obj(raw);
-  switch (it.kind) {
-    case "snapshot": {
-      const s = obj(it.snapshot);
-      const threads = (Array.isArray(s.threads) ? s.threads : []).flatMap((t) => decodeThread(t) ?? []);
-      const projects = (Array.isArray(s.projects) ? s.projects : []).flatMap((p): [string, Project][] => {
-        const o = obj(p);
-        const id = str(o.id);
-        return id ? [[id, projectOf(o, id)]] : [];
-      });
-      return { kind: "snapshot", fresh: false, threads, projects };
-    }
-    case "thread.updated": {
-      const thread = decodeThread(it.thread);
-      if (!thread) return null;
-      return it.location === "archive" ? { kind: "thread.removed", id: thread.id } : { kind: "thread", thread };
-    }
-    case "thread.removed": {
-      const id = str(it.threadId);
-      return id ? { kind: "thread.removed", id } : null;
-    }
-    case "project.updated": {
-      const p = obj(it.project);
-      const id = str(p.id);
-      return id ? { kind: "project", id, project: projectOf(p, id) } : null;
-    }
-    case "project.removed": {
-      const id = str(it.projectId);
-      return id ? { kind: "project.removed", id } : null;
-    }
-  }
-  return null;
+  const r = v.safeParse(ItemSchema, raw);
+  return r.success ? r.output : null;
 }
-
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const CHECKS = ["passing", "failing", "pending"] as const;
 const REVIEWS_STATE = ["approved", "changes-requested", "review-required"] as const;
-const narrow = <T extends string>(v: string | null, set: readonly T[]): T | null => set.find((x) => x === v) ?? null;
-export const narrowChecks = (v: string | null): PrNode["checks"] => narrow(v, CHECKS);
-export const narrowReview = (v: string | null): PrNode["review"] => narrow(v, REVIEWS_STATE);
+const narrow = <T extends string>(s: string | null, set: readonly T[]): T | null => set.find((x) => x === s) ?? null;
+export const narrowChecks = (s: string | null): PrNode["checks"] => narrow(s, CHECKS);
+export const narrowReview = (s: string | null): PrNode["review"] => narrow(s, REVIEWS_STATE);
 
 /** A PR row of `pullRequests.list`: the node fields, plus where the PR lives. */
 export type ListRow = PrNode & { host: string; projectId: string };
 
+const ListRowSchema = v.pipe(
+  v.object({
+    number: v.number(),
+    repository: S,
+    url: S,
+    state: S,
+    isDraft: Any,
+    checksState: S,
+    reviewDecision: S,
+    mergeability: Any,
+    title: S,
+    headBranch: S,
+    baseBranch: S,
+    stack: obj({ number: N, position: N, size: N }),
+    host: S,
+    projectId: S,
+  }),
+  v.transform((o): ListRow => ({
+    repository: o.repository ?? "",
+    n: o.number,
+    url: o.url ?? "",
+    state: o.state ?? "open",
+    draft: o.isDraft === true,
+    checks: narrowChecks(o.checksState),
+    review: narrowReview(o.reviewDecision),
+    conflicting: o.mergeability === "conflicting",
+    title: o.title,
+    head: o.headBranch,
+    base: o.baseBranch,
+    stack:
+      o.stack.number !== null && o.stack.position !== null && o.stack.size !== null
+        ? { number: o.stack.number, pos: o.stack.position, total: o.stack.size }
+        : null,
+    additions: null,
+    deletions: null,
+    changedFiles: null,
+    labels: [],
+    host: o.host ?? "",
+    projectId: o.projectId ?? "",
+  })),
+);
+
 /** Lenient decode of a `pullRequests.list` result. Entries without a number drop out. `error` joins the per-project errors. */
 export function decodeListResult(raw: unknown): { rows: ListRow[]; error: string | null } {
-  const r = obj(raw);
-  const rows = list(r.entries).flatMap((e): ListRow[] => {
-    const o = obj(e);
-    const n = num(o.number);
-    if (n === null) return [];
-    const stack = obj(o.stack);
-    const sn = num(stack.number);
-    const pos = num(stack.position);
-    const total = num(stack.size);
-    return [
-      {
-        repository: str(o.repository) ?? "",
-        n,
-        url: str(o.url) ?? "",
-        state: str(o.state) ?? "open",
-        draft: o.isDraft === true,
-        checks: narrowChecks(str(o.checksState)),
-        review: narrowReview(str(o.reviewDecision)),
-        conflicting: o.mergeability === "conflicting",
-        title: str(o.title),
-        head: str(o.headBranch),
-        base: str(o.baseBranch),
-        stack: sn !== null && pos !== null && total !== null ? { number: sn, pos, total } : null,
-        additions: null,
-        deletions: null,
-        changedFiles: null,
-        labels: [],
-        host: str(o.host) ?? "",
-        projectId: str(o.projectId) ?? "",
-      },
-    ];
-  });
-  const texts = list(r.errors).flatMap((x) => {
-    const m = typeof x === "string" ? x : str(obj(x).message);
-    return m ? [m] : [];
-  });
-  return { rows, error: texts.length ? texts.join("; ") : null };
+  const { entries, errors } = v.parse(
+    obj({
+      entries: listOf(ListRowSchema),
+      errors: listOf(
+        v.union([
+          NonEmpty,
+          v.pipe(
+            v.object({ message: NonEmpty }),
+            v.transform((e) => e.message),
+          ),
+        ]),
+      ),
+    }),
+    raw,
+  );
+  return { rows: entries, error: errors.length ? errors.join("; ") : null };
 }
+
+const RunsSnapshotSchema = obj({
+  runs: listOf(
+    v.pipe(
+      v.object({
+        runId: NonEmpty,
+        workflow: S,
+        title: S,
+        status: S,
+        detail: S,
+        retired: Any,
+        resumesAt: S,
+        updatedAt: S,
+        parentRunId: S,
+        parentStep: S,
+        startedAt: S,
+      }),
+      v.transform((o) => ({
+        runId: o.runId,
+        workflow: o.workflow ?? "",
+        title: o.title ?? "",
+        status: o.status ?? "",
+        detail: o.detail,
+        retired: o.retired === true,
+        resumesAt: o.resumesAt,
+        updatedAt: o.updatedAt ?? "",
+        parentRunId: o.parentRunId,
+        parentStep: o.parentStep,
+        startedAt: o.startedAt ?? "",
+      })),
+    ),
+  ),
+  questions: listOf(
+    v.pipe(
+      v.object({
+        runId: NonEmpty,
+        name: NonEmpty,
+        askedAt: NonEmpty,
+        request: obj({ title: S, choices: listOf(v.string()) }),
+        thread: obj({ threadId: S, environmentId: S }),
+      }),
+      v.transform(({ runId, name, askedAt, request, thread }) => ({
+        runId,
+        name,
+        title: request.title ?? name,
+        choices: request.choices,
+        askedAt,
+        thread: thread.threadId ? { threadId: thread.threadId, environmentId: thread.environmentId } : null,
+      })),
+    ),
+  ),
+  workflows: listOf(
+    v.pipe(
+      v.object({ name: NonEmpty, version: N, triggers: listOf(v.string()) }),
+      v.transform(({ name, version, triggers }) => ({ name, version: version ?? 0, triggers })),
+    ),
+  ),
+  definition: obj({ revision: N }),
+});
 
 /** Lenient decode of a `workflows.subscribe` snapshot. Entries without their key fields drop out. */
 export function decodeRunsSnapshot(raw: unknown): RunsSnapshot {
-  const s = obj(raw);
-  return {
-    runs: list(s.runs).flatMap((r) => {
-      const o = obj(r);
-      const runId = str(o.runId);
-      return runId
-        ? [
-            {
-              runId,
-              workflow: str(o.workflow) ?? "",
-              title: str(o.title) ?? "",
-              status: str(o.status) ?? "",
-              detail: str(o.detail),
-              retired: o.retired === true,
-              resumesAt: str(o.resumesAt),
-              updatedAt: str(o.updatedAt) ?? "",
-              parentRunId: str(o.parentRunId),
-              parentStep: str(o.parentStep),
-              startedAt: str(o.startedAt) ?? "",
-            },
-          ]
-        : [];
-    }),
-    questions: list(s.questions).flatMap((q) => {
-      const o = obj(q);
-      const runId = str(o.runId);
-      const name = str(o.name);
-      const askedAt = str(o.askedAt);
-      if (!runId || !name || !askedAt) return [];
-      const request = obj(o.request);
-      const thread = obj(o.thread);
-      const threadId = str(thread.threadId);
-      return [
-        {
-          runId,
-          name,
-          title: str(request.title) ?? name,
-          choices: list(request.choices).filter((c): c is string => typeof c === "string"),
-          askedAt,
-          thread: threadId ? { threadId, environmentId: str(thread.environmentId) } : null,
-        },
-      ];
-    }),
-    workflows: list(s.workflows).flatMap((w) => {
-      const o = obj(w);
-      const name = str(o.name);
-      return name
-        ? [{ name, version: num(o.version) ?? 0, triggers: list(o.triggers).filter((x) => typeof x === "string") }]
-        : [];
-    }),
-    revision: num(obj(s.definition).revision),
-  };
+  const { runs, questions, workflows, definition } = v.parse(RunsSnapshotSchema, raw);
+  return { runs, questions, workflows, revision: definition.revision };
 }
 
 /**
@@ -405,41 +500,57 @@ export function decodeRunsSnapshot(raw: unknown): RunsSnapshot {
  */
 export const decodeDefinitionFiles = (
   raw: unknown,
-): { directory: string | null; files: { source: string; workflows: string[] }[] } => ({
-  directory: str(obj(raw).directory),
-  files: list(obj(raw).files).flatMap((f) => {
-    const o = obj(f);
-    const source = str(o.source);
-    return source === null ? [] : [{ source, workflows: list(o.workflows).filter((x) => typeof x === "string") }];
-  }),
-});
+): { directory: string | null; files: { source: string; workflows: string[] }[] } =>
+  v.parse(obj({ directory: S, files: listOf(v.object({ source: v.string(), workflows: listOf(v.string()) })) }), raw);
 
 /** Lenient decode of a `workflows.get` result: the steps in start order. Entries without a name drop out. */
 export type RunStepsRaw = { name: string; status: string; threadId: string | null }[];
 export const decodeRunSteps = (raw: unknown): RunStepsRaw =>
-  list(obj(raw).steps).flatMap((x) => {
-    const o = obj(x);
-    const name = str(o.name);
-    return name ? [{ name, status: str(o.status) ?? "", threadId: str(o.threadId) }] : [];
-  });
+  v.parse(
+    obj({
+      steps: listOf(
+        v.pipe(
+          v.object({ name: NonEmpty, status: S, threadId: S }),
+          v.transform(({ name, status, threadId }) => ({ name, status: status ?? "", threadId })),
+        ),
+      ),
+    }),
+    raw,
+  ).steps;
+
+const FrameSchema = v.variant("_tag", [
+  v.object({ _tag: v.literal("Chunk"), requestId: Any, values: v.fallback(v.array(v.unknown()), []) }),
+  v.object({
+    _tag: v.literal("Exit"),
+    requestId: S,
+    exit: obj({ _tag: Any, value: Any, cause: v.fallback(v.array(obj({ error: obj({ message: S }) })), []) }),
+  }),
+  v.object({ _tag: v.picklist(["Defect", "ClientProtocolError"]) }),
+]);
+
+const DetailSchema = obj({
+  labels: listOf(v.object({ name: v.string(), color: S })),
+  updatedAt: S,
+  behindBy: N,
+  url: S,
+  title: S,
+  state: S,
+  isDraft: Any,
+  mergeability: S,
+  headBranch: S,
+  baseBranch: S,
+});
 
 export const readEnvironmentId = async (): Promise<string> =>
   (await Bun.file(join(USERDATA, "environment-id")).text()).trim();
 
 const readOrigin = async (): Promise<string | null> => {
   try {
-    return str(obj(await Bun.file(join(USERDATA, "server-runtime.json")).json()).origin);
+    return v.parse(obj({ origin: S }), await Bun.file(join(USERDATA, "server-runtime.json")).json()).origin;
   } catch {
     return null;
   }
 };
-
-/** A failure frame holds `exit.cause[0].error.message`. Else the frame as JSON. */
-function failureText(frame: Obj): string {
-  const cause = obj(frame.exit).cause;
-  const message = Array.isArray(cause) ? str(obj(obj(cause[0]).error).message) : null;
-  return message ?? JSON.stringify(frame).slice(0, 300);
-}
 
 /** Id of the `workflows.subscribe` request. The unary calls count up from 2. */
 const RUNS_ID = "w";
@@ -508,16 +619,19 @@ export function connectShell(opts: {
     };
     sock.onmessage = (ev) => {
       const parsed: unknown = JSON.parse(String(ev.data));
-      for (const m of (Array.isArray(parsed) ? parsed : [parsed]).map(obj)) {
+      for (const raw of [parsed].flat()) {
+        const r = v.safeParse(FrameSchema, raw);
+        if (!r.success) continue;
+        const m = r.output;
         if (m._tag === "Chunk") {
-          const values = Array.isArray(m.values) ? m.values : [];
+          const { values } = m;
           if (m.requestId === RUNS_ID) {
             /** Each value is a full snapshot, so the last one wins. */
             if (values.length > 0) opts.onRuns(decodeRunsSnapshot(values.at(-1)), origin);
           } else {
             report("up", g);
-            for (const v of values) {
-              const e = decodeItem(v);
+            for (const value of values) {
+              const e = decodeItem(value);
               if (e?.kind === "snapshot") {
                 e.fresh = fresh;
                 fresh = false;
@@ -529,19 +643,16 @@ export function connectShell(opts: {
           send({ _tag: "Ack", requestId: m.requestId });
         } else if (m._tag === "Exit" && m.requestId === RUNS_ID) {
           /** An older T3 has no workflows. The shell stream goes on. */
-          console.error("[t3] workflows stream ended:", JSON.stringify(m).slice(0, 500));
+          console.error("[t3] workflows stream ended:", JSON.stringify(raw).slice(0, 500));
           opts.onRuns({ runs: [], questions: [], workflows: [], revision: null }, origin);
-        } else if (m._tag === "Exit" && typeof m.requestId === "string" && pending.has(m.requestId)) {
+        } else if (m._tag === "Exit" && m.requestId !== null && pending.has(m.requestId)) {
           const call = pending.get(m.requestId)!;
           pending.delete(m.requestId);
-          if (obj(m.exit)._tag === "Success") call.resolve(obj(m.exit).value);
-          else call.reject(new Error(failureText(m)));
-        } else if (
-          (m._tag === "Exit" && m.requestId === "1") ||
-          m._tag === "Defect" ||
-          m._tag === "ClientProtocolError"
-        ) {
-          console.error("[t3] stream ended:", JSON.stringify(m).slice(0, 500));
+          /** A failure frame holds `exit.cause[0].error.message`. Else the frame as JSON. */
+          if (m.exit._tag === "Success") call.resolve(m.exit.value);
+          else call.reject(new Error(m.exit.cause[0]?.error.message ?? JSON.stringify(raw).slice(0, 300)));
+        } else if (m._tag !== "Exit" || m.requestId === "1") {
+          console.error("[t3] stream ended:", JSON.stringify(raw).slice(0, 500));
           sock.close();
         }
       }
@@ -574,7 +685,7 @@ export function connectShell(opts: {
       }, 30_000);
       pending.set(id, {
         sock: ws!,
-        resolve: (v) => (clearTimeout(timer), resolve(v)),
+        resolve: (value) => (clearTimeout(timer), resolve(value)),
         reject: (e) => (clearTimeout(timer), reject(e)),
       });
       ws!.send(JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] }));
@@ -600,21 +711,18 @@ export function connectShell(opts: {
       head: string | null;
       base: string | null;
     }> {
-      const v = obj(await request("pullRequests.detail", { ...ref, allowStale: false }));
+      const d = v.parse(DetailSchema, await request("pullRequests.detail", { ...ref, allowStale: false }));
       return {
-        labels: (Array.isArray(v.labels) ? v.labels : []).flatMap((l) => {
-          const o = obj(l);
-          return typeof o.name === "string" ? [{ name: o.name, color: str(o.color) }] : [];
-        }),
-        updatedAt: str(v.updatedAt) ?? "",
-        behindBy: num(v.behindBy),
-        url: str(v.url) ?? "",
-        title: str(v.title),
-        state: str(v.state) ?? "open",
-        draft: v.isDraft === true,
-        mergeability: str(v.mergeability),
-        head: str(v.headBranch),
-        base: str(v.baseBranch),
+        labels: d.labels,
+        updatedAt: d.updatedAt ?? "",
+        behindBy: d.behindBy,
+        url: d.url ?? "",
+        title: d.title,
+        state: d.state ?? "open",
+        draft: d.isDraft === true,
+        mergeability: d.mergeability,
+        head: d.headBranch,
+        base: d.baseBranch,
       };
     },
     /** The PRs of one project that match `query`, any state. */
@@ -622,9 +730,8 @@ export function connectShell(opts: {
       decodeListResult(await request("pullRequests.list", { state: "all", projectId, query })),
     /** The archived threads, which the shell stream leaves out. */
     archived: async (): Promise<Thread[]> =>
-      list(obj(await request("orchestration.getArchivedShellSnapshot", {})).threads).flatMap(
-        (t) => decodeThread(t) ?? [],
-      ),
+      v.parse(obj({ threads: listOf(ThreadSchema) }), await request("orchestration.getArchivedShellSnapshot", {}))
+        .threads,
     /** Drops the open socket and connects again with the current token. Resolves with the first outcome. */
     reconnect(): Promise<Conn> {
       gen++;
