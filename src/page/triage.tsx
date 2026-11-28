@@ -1,4 +1,17 @@
-import { ArrowRight, CheckCheck, CircleCheckBig, ExternalLink, Inbox, LoaderCircle, Moon, Send, X } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  CircleCheckBig,
+  ExternalLink,
+  Inbox,
+  LoaderCircle,
+  MessageSquareText,
+  Moon,
+  Send,
+  X,
+} from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +41,7 @@ import { CliGate, LastMessage, SendErrorAlert, useLastMessage } from "./send-dia
 import { postSend, postSettle, postSnooze, type Result } from "./send.ts";
 import { STATUS, StatusIcon } from "./status-icon.tsx";
 import { Cap, useTriageKeys } from "./triage-keys.tsx";
+import { Switcher, useNarrow, variant } from "./triage.prototype.tsx";
 import {
   cardOf,
   chips,
@@ -110,10 +124,58 @@ type CardProps = {
   onSkip: () => void;
   onFinish: (outcome: Outcome) => void;
   close: () => void;
+  /** PROTOTYPE: compact controls; strip = folded to one line; next = show the Next line. */
+  compact?: boolean;
+  strip?: boolean;
+  setStrip?: (v: boolean) => void;
+  showNext?: boolean;
 };
 
+/** PROTOTYPE: an icon-only action with its label in a tooltip. */
+function IconAct({
+  label,
+  cap,
+  onClick,
+  children,
+}: {
+  label: string;
+  cap: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={label} onClick={onClick}>
+          {children}
+          <Cap>{cap}</Cap>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label} · {cap}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** One card. Keyed by thread, so each thread starts with an empty draft and no error. */
-function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFinish, close }: CardProps) {
+function Card({
+  t,
+  gone,
+  pos,
+  total,
+  fresh,
+  now,
+  t3cli,
+  upcoming,
+  onSkip,
+  onFinish,
+  close,
+  compact,
+  strip,
+  setStrip,
+  showNext = true,
+}: CardProps) {
   const [draft, setDraft] = useState("");
   const [more, setMore] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -170,7 +232,12 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
           j: onSkip,
           ArrowRight: onSkip,
           " ": () => setMore((m) => !m),
-          r: approval ? undefined : () => field.current?.focus(),
+          r: approval
+            ? undefined
+            : () => {
+                setStrip?.(false);
+                requestAnimationFrame(() => field.current?.focus());
+              },
         };
     const pick = !gone && !approval && n >= 1 && n <= picks.length ? () => fill(picks[n - 1].text) : act[e.key];
     if (!pick) return;
@@ -179,24 +246,55 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
   });
 
   const since = t.since ? ago(t.since, now) : "";
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2 text-xs">
+  if (strip)
+    return (
+      <div className="flex min-w-0 items-center gap-2 text-xs">
         <StatusIcon t={t} now={now} />
-        <span className={cn(STATUS[t.status].shape, "font-semibold")}>
-          {SECTIONS.find(([, , statuses]) => statuses.includes(t.status))?.[1]}
+        <button
+          type="button"
+          className="min-w-0 flex-1 truncate text-left text-sm font-semibold hover:underline"
+          onClick={() => setStrip?.(false)}
+        >
+          {t.key && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{t.key}</span>}
+          {(t.key ? stripKey(t.title, t.key) : t.title) || t.id}
+        </button>
+        <span className="text-muted-foreground tabular-nums">
+          {pos}/{total}
         </span>
-        <span className="text-muted-foreground">· {t.phrase}</span>
-        {since && <span className={cn(STATUS[t.status].shape, "tabular-nums")}>{since}</span>}
-        <span className="ml-auto text-muted-foreground tabular-nums">
-          {pos} of {total}
-          {fresh > 0 && <span className="ml-1 text-status-needs-input">+{fresh} new</span>}
-        </span>
+        <Button variant="ghost" size="icon-xs" aria-label="Show the card" onClick={() => setStrip?.(false)}>
+          <ChevronDown />
+        </Button>
+        <Button variant="ghost" size="xs" onClick={onSkip}>
+          <ArrowRight />
+        </Button>
         <Button variant="ghost" size="icon-xs" aria-label="Close Triage" onClick={close}>
           <X />
         </Button>
       </div>
-      <a href={t.href} className="text-sm font-semibold break-words hover:underline">
+    );
+  return (
+    <div className={cn("flex flex-col", compact ? "gap-1.5" : "gap-2.5")}>
+      <div className="flex min-w-0 items-center gap-2 text-xs">
+        <StatusIcon t={t} now={now} />
+        <span className={cn(STATUS[t.status].shape, "font-semibold whitespace-nowrap")}>
+          {SECTIONS.find(([, , statuses]) => statuses.includes(t.status))?.[1]}
+        </span>
+        <span className={cn("text-muted-foreground", compact && "min-w-0 truncate")}>· {t.phrase}</span>
+        {since && <span className={cn(STATUS[t.status].shape, "tabular-nums")}>{since}</span>}
+        <span className="ml-auto whitespace-nowrap text-muted-foreground tabular-nums">
+          {compact ? `${pos}/${total}` : `${pos} of ${total}`}
+          {fresh > 0 && <span className="ml-1 text-status-needs-input">+{fresh} new</span>}
+        </span>
+        {setStrip && (
+          <Button variant="ghost" size="icon-xs" aria-label="Fold the card" onClick={() => setStrip(true)}>
+            <ChevronUp />
+          </Button>
+        )}
+        <Button variant="ghost" size="icon-xs" aria-label="Close Triage" onClick={close}>
+          <X />
+        </Button>
+      </div>
+      <a href={t.href} className={cn("text-sm font-semibold break-words hover:underline", compact && "line-clamp-2")}>
         {t.key && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{t.key}</span>}
         {(t.key ? stripKey(t.title, t.key) : t.title) || t.id}
       </a>
@@ -210,13 +308,15 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
       ) : (
         <>
           <CatchUpText t={t} />
-          <button
-            type="button"
-            className="self-start text-xs text-muted-foreground hover:underline"
-            onClick={() => setMore((m) => !m)}
-          >
-            {more ? "Hide" : "Show"} last message <Cap>space</Cap>
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              className="self-start text-xs text-muted-foreground hover:underline"
+              onClick={() => setMore((m) => !m)}
+            >
+              {more ? "Hide" : "Show"} last message <Cap>space</Cap>
+            </button>
+          )}
           {more && <Last t={t} />}
           <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
             {approval ? (
@@ -248,7 +348,7 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                     ref={field}
                     aria-label="Reply"
                     placeholder="Reply…"
-                    rows={2}
+                    rows={compact ? 1 : 2}
                     className="max-h-40 min-h-9 flex-1 resize-none text-sm"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -260,45 +360,89 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                     }}
                   />
                   <CliGate t3cli={t3cli}>
-                    <Button size="sm" disabled={!canSend} onClick={send}>
-                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Send
-                    </Button>
+                    {compact ? (
+                      <Button size="icon" aria-label="Send" disabled={!canSend} onClick={send}>
+                        {busy ? <LoaderCircle className="animate-spin" /> : <Send />}
+                      </Button>
+                    ) : (
+                      <Button size="sm" disabled={!canSend} onClick={send}>
+                        {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Send
+                      </Button>
+                    )}
                   </CliGate>
                 </div>
               </>
             )}
             {err && <SendErrorAlert err={err} />}
-            <div className="flex flex-wrap items-center gap-1">
-              <Button variant="ghost" size="xs" onClick={settle}>
-                <CircleCheckBig /> Settle <Cap>e</Cap>
-              </Button>
-              <DropdownMenu open={menu} onOpenChange={setMenu}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="xs">
-                    <Moon /> Snooze <Cap>z</Cap>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {snoozeTimes(new Date(now)).map(({ label, at }) => (
-                    <DropdownMenuItem key={label} onSelect={() => snooze(at)}>
-                      {label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {!approval && (
-                <Button variant="ghost" size="xs" onClick={open}>
-                  <ExternalLink /> Open in T3 <Cap>o</Cap>
+            {compact ? (
+              <div className="flex items-center gap-1">
+                <IconAct label="Settle" cap="e" onClick={settle}>
+                  <CircleCheckBig />
+                </IconAct>
+                <DropdownMenu open={menu} onOpenChange={setMenu}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-xs" aria-label="Snooze">
+                      <Moon />
+                      <Cap>z</Cap>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {snoozeTimes(new Date(now)).map(({ label, at }) => (
+                      <DropdownMenuItem key={label} onSelect={() => snooze(at)}>
+                        {label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {!approval && (
+                  <IconAct label="Open in T3" cap="o" onClick={open}>
+                    <ExternalLink />
+                  </IconAct>
+                )}
+                <IconAct
+                  label={more ? "Hide last message" : "Show last message"}
+                  cap="space"
+                  onClick={() => setMore((m) => !m)}
+                >
+                  <MessageSquareText />
+                </IconAct>
+                <Button variant="ghost" size="xs" className="ml-auto" onClick={onSkip}>
+                  Skip <Cap>j</Cap> <ArrowRight />
                 </Button>
-              )}
-              <Button variant="ghost" size="xs" className="ml-auto" onClick={onSkip}>
-                Skip <Cap>j</Cap> <ArrowRight />
-              </Button>
-            </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1">
+                <Button variant="ghost" size="xs" onClick={settle}>
+                  <CircleCheckBig /> Settle <Cap>e</Cap>
+                </Button>
+                <DropdownMenu open={menu} onOpenChange={setMenu}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="xs">
+                      <Moon /> Snooze <Cap>z</Cap>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {snoozeTimes(new Date(now)).map(({ label, at }) => (
+                      <DropdownMenuItem key={label} onSelect={() => snooze(at)}>
+                        {label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {!approval && (
+                  <Button variant="ghost" size="xs" onClick={open}>
+                    <ExternalLink /> Open in T3 <Cap>o</Cap>
+                  </Button>
+                )}
+                <Button variant="ghost" size="xs" className="ml-auto" onClick={onSkip}>
+                  Skip <Cap>j</Cap> <ArrowRight />
+                </Button>
+              </div>
+            )}
           </fieldset>
         </>
       )}
-      {upcoming.length > 0 && (
+      {showNext && upcoming.length > 0 && (
         <p className="m-0 truncate border-t pt-2 text-xs text-muted-foreground">Next: {upcoming.join(" · ")}</p>
       )}
     </div>
@@ -379,6 +523,33 @@ export function TriageCard({
   if (node && node !== kept) setKept(node);
   const t = node ?? (kept?.id === card.id ? kept : undefined);
   const onRun = !!t && isRun(t);
+  /** PROTOTYPE: the variant look, only at 720 px and below. */
+  const narrow = useNarrow();
+  const v = narrow ? variant() : "A";
+  const [strip, setStrip] = useState(true);
+  const look = { compact: v !== "A", showNext: v === "A" || v === "C", ...(v === "D" ? { strip, setStrip } : {}) };
+  const box = useRef<HTMLElement>(null);
+  /** PROTOTYPE: scroll padding so a revealed row lands outside the card. A shows the current behavior. */
+  useEffect(() => {
+    const el = box.current;
+    const scroller = el?.parentElement?.closest<HTMLElement>(".overflow-y-auto");
+    if (!el || !scroller) return;
+    const set = () => {
+      const h = `${el.offsetHeight + 12}px`;
+      scroller.style.scrollPaddingTop = v === "B" || v === "D" ? h : "";
+      scroller.style.scrollPaddingBottom = v === "C" ? h : "";
+      scroller.style.paddingBottom = v === "C" ? h : "";
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      scroller.style.scrollPaddingTop = "";
+      scroller.style.scrollPaddingBottom = "";
+      scroller.style.paddingBottom = "";
+    };
+  }, [v]);
   useEffect(() => {
     const id = card.id;
     /** `reveal` flushes a render, which React forbids inside an effect. */
@@ -386,8 +557,25 @@ export function TriageCard({
   }, [card.id, onRun]);
 
   return (
-    <section aria-label="Triage" className="sticky top-0 z-30 mb-3 bg-background">
-      <div className="rounded-lg border bg-card p-3 shadow-sm">
+    <section
+      ref={box}
+      aria-label="Triage"
+      className={cn(
+        "z-30 bg-background",
+        v === "C" ? "fixed inset-x-3 bottom-3 bg-transparent" : "mb-3",
+        (v === "A" || v === "B" || v === "D") && "sticky top-0",
+        v === "E" && "relative",
+      )}
+    >
+      <Switcher />
+      <div
+        className={cn(
+          "rounded-lg border bg-card shadow-sm",
+          v === "A" ? "p-3" : "p-2",
+          v === "C" && "max-h-[50dvh] overflow-y-auto shadow-lg",
+          v === "B" && "max-h-[45dvh] overflow-y-auto",
+        )}
+      >
         {card.id && t ? (
           isRun(t) ? (
             <RunCard
@@ -413,6 +601,7 @@ export function TriageCard({
               fresh={card.fresh}
               now={now}
               t3cli={t3cli}
+              {...look}
               upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
               onSkip={() => setRound((r) => skip(r, t.id))}
               onFinish={(o) => setRound((r) => finish(r, t.id, o))}
