@@ -59,7 +59,7 @@ export function TriageButton({ count, open, toggle }: { count: number; open: boo
           onPressedChange={toggle}
         >
           <Inbox />
-          <span className="max-narrow:hidden">Triage</span>
+          <span className="max-compact:hidden">Triage</span>
           <Hint surface="header" className="-top-2 -right-2">
             t
           </Hint>

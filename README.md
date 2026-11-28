@@ -46,6 +46,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 
 ### Also
 
+- **Narrow windows:** the top bar stays one row from 480 px up. Below 840 px, sort, layout and group go into one "Sort and layout" menu, and Triage and look-done show only the icon and the count.
 - **Mac app:** Dock badge, notifications, a menu-bar entry and an Up next window (⌥⌘U) that stays on top.
 - **Up next keys:** ⌥⌘U shows the Up next window and puts focus on the next thread, from any app. Press it again to hide the window. In the window, `j`/`k` move, Enter opens, `n` opens next and Esc hides.
 - **App menu keys:** ⌘, opens Settings, and ⌘W closes the main window.

@@ -5,6 +5,7 @@
 
 /* Width tiers for every surface. Use `max-<name>:` and `min-<name>:`, never a raw width. */
 @theme {
+  --breakpoint-compact: 52.5rem;
   --breakpoint-narrow: 45rem;
   --breakpoint-slim: 40rem;
   --breakpoint-tight: 35rem;

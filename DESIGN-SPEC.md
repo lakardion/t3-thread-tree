@@ -336,6 +336,13 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 - One centered column: `max-width: 1200px`, 16 px side padding.
 - Header, one line that wraps: the title "Thread tree" (15 px, semibold), the header counts, the "All / Needs you" filter, then at the right the "Reset order" button, the "show settled" switch and the theme choice. "Reset order" is a ghost `sm` button. It shows only when the user has a stored order. A click clears the stored order.
 - The banner is below the header, as now.
+- **Narrow screens, header.** The header fits one row from 468 px up. The widths are the `compact` (840 px) and `narrow` (720 px) breakpoints (see "Narrow screens").
+  - **840 px and up:** the title, the "All / Needs you" filter, Triage and look-done with labels, the toolbar (fold all, sort, Tree / Flat, group), PR graph and Settings.
+  - **Below 840 px (`max-compact:`):** the toolbar becomes the "Sort and layout" menu (sort, layout, group by, collapse all). Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
+  - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg`, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
+  - The filter keeps "All" and "Needs you" with the count at all widths.
+  - The header stays outside the scrolling list, so it is always visible.
+  - Below 468 px (phone), the header can wrap to 2 rows.
 - The Catch-up fold sits in Settings › Setup, before "Local model". It uses the fold row of the other Setup folds: the label at the left, the value at the right (green with a label, neutral for "Off", yellow with a warning sign for "No model"). Its body has a switch row and a radio group of the Model picks, each with its provider icon, 14 px, and its label (13 px).
 - The Workflows group is a separate Settings group after Setup. It has one fold for each workflow with settings; the fold row shows the workflow name and "<n> of <m> set" (green) or "Defaults" (neutral). The fold body is a stacked form: a small label (12 px) above each control, a text or number `Input` (`h-8`, 13 px, placeholder "Default"), a `Switch` for a boolean, and a `Textarea` of 3 rows (13 px, placeholder "None") for the extra prompt, with a muted hint under it. A "Use default" text button (11 px, muted, underline on hover) sits at the right of the label when the field has a value. A setting with a schema that the app cannot edit shows a read-only code line with `Terminal` icon and the CLI command. One small Save button sits at the bottom right of each fold. An empty state is one muted row of text, with a warning sign for a scan error.
 - One card with all projects follows.
@@ -427,7 +434,7 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 
-**Narrow screens.** The width tiers are named breakpoints in one `@theme` block in `src/page/index.css`: `narrow` 720 px, `slim` 640 px, `tight` 560 px and `phone` 480 px. Classes use `max-<name>:` ("below that width") and `min-<name>:`; plain CSS uses `@variant max-narrow { … }`. Every surface uses these names. A new width goes in that block, never as a raw `max-[…px]:` or `@media (max-width: …)`. The page never scrolls sideways.
+**Narrow screens.** The width tiers are named breakpoints in one `@theme` block in `src/page/index.css`: `compact` 840 px (header only), `narrow` 720 px, `slim` 640 px, `tight` 560 px and `phone` 480 px. Classes use `max-<name>:` ("below that width") and `min-<name>:`; plain CSS uses `@variant max-narrow { … }`. Every surface uses these names. A new width goes in that block, never as a raw `max-[…px]:` or `@media (max-width: …)`. The page never scrolls sideways.
 
 - **720 px and up:** the row is one line, and the title wraps to as many lines as it needs.
 - **Below 720 px:** the row stays on one line. The title truncates to one line, and its full text is in the `title` tooltip. The Catch-up line stays under the title in the same column and truncates. The t3 project chip and the flat view's Project column show the icon only.
