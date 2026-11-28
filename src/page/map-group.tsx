@@ -1,16 +1,14 @@
-import { ChevronDown, ExternalLink, GitBranch, Map as MapIcon, Network } from "lucide-react";
+import { ChevronDown, ExternalLink, Map as MapIcon, Network } from "lucide-react";
 import { useContext, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import { flat, type Group, type Status, type ThreadNode } from "../shared/tree.ts";
 import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
-import { OpenGraph } from "./pr-graph.tsx";
 import { rowPin } from "./row-menu.ts";
 import { ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 import { folds } from "./view.ts";
@@ -27,6 +25,7 @@ type RowProps = {
   end?: ReactNode;
   handle?: ReactNode;
   pin?: { id: string; group?: boolean } | false;
+  graph?: string | null;
 };
 
 const FoldIcon = ({ open }: { open: boolean }) => (
@@ -35,30 +34,6 @@ const FoldIcon = ({ open }: { open: boolean }) => (
 
 const MAP_DOT =
   "absolute top-[18px] left-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-card";
-
-/** The PR graph button of a group head. A group with no map key and no live PR has no button. */
-function GraphButton({ t }: { t: ThreadNode }) {
-  const open = useContext(OpenGraph);
-  const scope = lineageScope(t);
-  if (!scope) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="quiet"
-          size="icon"
-          className="relative z-10 size-5 flex-none rounded-[6px] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-          aria-label="PR graph"
-          data-graph-for={t.id}
-          onClick={() => open(scope, t.id)}
-        >
-          <GitBranch className="size-3.5" aria-hidden />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>PR graph</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /**
  * A Lineage group: the root row, or a Lineage or Map header, then the members. A group with a map key gets the amber
@@ -103,6 +78,7 @@ export function MapGroup({
   const [showOther, setShowOther] = useState(false);
   const pinsCtx = useContext(Pins);
   const info = t.map!;
+  const scope = lineageScope(t);
   const isMap = !!info.key;
   const Icon = isMap ? MapIcon : Network;
   const tone = isMap ? MAP_TONE : "text-muted-foreground";
@@ -196,19 +172,18 @@ export function MapGroup({
                   <Kbd>p</Kbd> Pin
                 </span>
               )}
-              {lineageScope(t) && (
+              {scope && (
                 <span className="flex items-center gap-1">
                   <Kbd>g</Kbd> Graph
                 </span>
               )}
-              {pin && pinsCtx && (
+              {((pin && pinsCtx) || scope) && (
                 <span className="flex items-center gap-1">
                   <Kbd>m</Kbd> Menu
                 </span>
               )}
             </span>
             {countText}
-            <GraphButton t={t} />
             {info.href && (
               <a
                 href={info.href}
@@ -219,7 +194,12 @@ export function MapGroup({
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             )}
-            <RowMenu stop={t.id} className={ROW_BUTTON} pin={pin ? { id: pin.id } : undefined} />
+            <RowMenu
+              stop={t.id}
+              className={cn(ROW_BUTTON, "relative z-10")}
+              pin={pin ? { id: pin.id } : undefined}
+              graph={scope}
+            />
           </div>
         ) : (
           <ul className="m-0 min-w-0 list-none p-0">
@@ -232,10 +212,10 @@ export function MapGroup({
               nested
               handle={handle}
               pin={rowPin("lineage-root", pin ? pin.id : undefined) ?? false}
+              graph={scope}
               end={
                 <>
                   {countText}
-                  <GraphButton t={t} />
                   <Button
                     variant="quiet"
                     size="icon"
