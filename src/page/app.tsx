@@ -900,12 +900,13 @@ function ViewMenu({
   );
 }
 
-const HDR = ["now", "A", "B", "C"];
+const HDR = ["now", "A", "B", "C", "D"];
 const HDR_NAME: Record<string, string> = {
   now: "main today",
   A: "Trim: title stays, PR graph in the menu",
   B: "No title below 720",
   C: "Badges: counts move right as icon badges",
+  D: "Logo in place of the title below 720",
 };
 
 /** PROTOTYPE header-narrow: the floating variant switcher. Arrow keys cycle. */
@@ -3667,7 +3668,13 @@ function App() {
           narrow && "gap-x-2"
         )}
       >
-        <h1 className={cn("m-0 text-[15px] font-semibold text-foreground", hdr === "B" && vw < 720 && "hidden")}>Thread tree</h1>
+        {(hdr === "D" && vw < 720) ? (
+          <h1 className="m-0 flex">
+            <img src={`data:image/svg+xml,${encodeURIComponent(appIcon)}`} alt="Thread tree" title="Thread tree" className="size-6" />
+          </h1>
+        ) : (
+          <h1 className={cn("m-0 text-[15px] font-semibold text-foreground", hdr === "B" && vw < 720 && "hidden")}>Thread tree</h1>
+        )}
         <ToggleGroup
           type="single"
           size="sm"
