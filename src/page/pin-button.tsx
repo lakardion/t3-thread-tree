@@ -16,6 +16,14 @@ export const pinVariant = (): (typeof PIN_VARIANTS)[number] =>
     ? (new URLSearchParams(location.search).get("pin") as (typeof PIN_VARIANTS)[number])
     : "today";
 
+/** PROTOTYPE: pinned-mark colors for the menu variant, picked by `?mark=`. */
+const MARKS: Record<string, string> = {
+  rose: "!text-rose-500",
+  orange: "!text-orange-500",
+  fuchsia: "!text-fuchsia-500",
+  sky: "!text-sky-500",
+};
+
 const EDGE = "absolute top-1/2 z-10 -translate-y-1/2 pointer-fine:border pointer-fine:bg-card pointer-fine:shadow-sm";
 const HOVER =
   "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100";
@@ -94,7 +102,7 @@ export function PinButton({
           )
         : v === "menu"
           ? pinned
-            ? "size-4 text-muted-foreground"
+            ? cn("size-4 flex-none", MARKS[new URLSearchParams(location.search).get("mark") ?? "rose"] ?? MARKS.rose)
             : "sr-only"
           : pinned
             ? ""

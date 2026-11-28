@@ -175,7 +175,7 @@ import {
   type Freeze,
   type Orders,
 } from "./order.ts";
-import { PinButton, PinMenuItem, PinSwitcher, Pins } from "./pin-button.tsx";
+import { PinButton, PinMenuItem, PinSwitcher, Pins, pinVariant } from "./pin-button.tsx";
 import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
 import {
   flag,
@@ -1907,6 +1907,7 @@ function ThreadRow({
   const chipHref = chip ? linearHref(chip, linear) : null;
   const pulse = useChanges(t.status);
   const noPrLabel = t.stack ? `PR stack · ${t.stack.total} PRs · no PR from this thread` : undefined;
+  const pinNode = pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />);
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={!end && open.has(t.id)} onOpenChange={() => toggle(t.id)}>
       <li
@@ -1969,6 +1970,7 @@ function ThreadRow({
             </Badge>
           )}
           {review && <Eye className="size-3.5 flex-none text-review" aria-label="Review" />}
+          {pinVariant() === "menu" && pinNode}
           <CatchUpTitle t={t}>
             <a
               className={cn(
@@ -2035,7 +2037,7 @@ function ThreadRow({
                 <TooltipContent>{ageTip(t, time)}</TooltipContent>
               </Tooltip>
             )}
-            {pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />)}
+            {pinVariant() !== "menu" && pinNode}
             <RowActions t={t} projectPath={projectPath} pinId={!inStack && !nested ? pinIdOf(t) : undefined} />
             {end ?? (
               <CollapsibleTrigger asChild>
