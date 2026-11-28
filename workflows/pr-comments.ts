@@ -112,7 +112,8 @@ export default workflow(
     const url = `https://github.com/${repo}/pull/${number}`;
     const name = `PR comments ${repo}#${number}`;
     yield* title(name);
-    yield* subject(url);
+    /** Older T3 builds have no `subject`. */
+    if (subject) yield* subject(url);
 
     const fetched = yield* step(
       "fetch",
@@ -236,12 +237,12 @@ export default workflow(
       Effect.gen(function* () {
         yield* sh("git", ["add", "--", ...files], diff.path);
         const staged = yield* Effect.promise(() =>
-          run("git", ["diff", "--cached", "--quiet"], { cwd: diff.path }).then(
+          run("git", ["diff", "--cached", "--quiet", "--", ...files], { cwd: diff.path }).then(
             () => false,
             () => true,
           ),
         );
-        if (staged) yield* sh("git", ["commit", "-m", "Address PR review comments"], diff.path);
+        if (staged) yield* sh("git", ["commit", "-m", "Address PR review comments", "--", ...files], diff.path);
         yield* sh("git", ["push", "origin", `HEAD:${head}`], diff.path);
       }),
     );
