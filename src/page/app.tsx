@@ -1439,7 +1439,7 @@ const DragHandle = ({ handleRef, name }: { handleRef?: RefFn; name: string }) =>
     </Button>
   );
 
-function PrChip({ p }: { p: PrNode }) {
+function PrChip({ p, className }: { p: PrNode; className?: string }) {
   return (
     <Badge
       variant="quiet"
@@ -1450,6 +1450,7 @@ function PrChip({ p }: { p: PrNode }) {
         "duration-300 motion-reduce:transition-none",
         p.state === "merged" && "text-pr-merged",
         p.state === "open" && !p.draft && "border-status-working-fg text-status-working-fg",
+        className,
       )}
       asChild
     >
@@ -1520,7 +1521,7 @@ function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
   const tags = [d.tags.join(", "), d.pinned && "Pinned in T3"].filter(Boolean).join(" · ");
   const last = useLastMessage(t.id, t.updatedAt);
   return (
-    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 py-1 pl-[156px] text-xs max-[720px]:pl-7">
+    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 py-1 pl-[156px] text-xs max-narrow:pl-7">
       <Line label="Status">{statusTip(t, now)}</Line>
       {d.request && <Line label="Request">{d.request}</Line>}
       {d.error && (
@@ -1596,13 +1597,13 @@ function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
 function StatusCell({ t, now }: { t: ThreadNode; now: number }) {
   const time = needsYou(t.status) && t.since ? ago(t.since, now) : null;
   return (
-    <span className="flex flex-none flex-col items-center justify-center gap-px in-data-[status-text=off]:w-[30px]">
+    <span className="flex flex-none flex-col items-center justify-center gap-px in-data-[status-text=off]:w-[30px] max-slim:w-[30px]">
       <StatusIcon t={t} now={now} />
       {time && (
         <span
           className={cn(
             STATUS[t.status].shape,
-            "hidden font-mono text-[10px] leading-[11px] font-semibold whitespace-nowrap tabular-nums in-data-[status-text=off]:inline",
+            "hidden font-mono text-[10px] leading-[11px] font-semibold whitespace-nowrap tabular-nums in-data-[status-text=off]:inline max-slim:inline",
           )}
         >
           {time}
@@ -1619,7 +1620,7 @@ function PhraseCell({ t, now }: { t: ThreadNode; now: number }) {
     <span
       className={cn(
         STATUS[t.status].shape,
-        "flex-none text-[12px] font-medium whitespace-nowrap in-data-[status-text=off]:hidden",
+        "flex-none text-[12px] font-medium whitespace-nowrap in-data-[status-text=off]:hidden max-slim:hidden",
       )}
     >
       {t.phrase}
@@ -1841,7 +1842,7 @@ function ThreadRow({
         style={{ viewTransitionName: vtName("t", t.id), borderLeftColor: project && projectHex(project.label) }}
       >
         <div
-          className="thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5 max-[720px]:flex-wrap"
+          className="thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5 max-phone:flex-wrap"
           data-status={t.status}
           data-thread={t.id}
         >
@@ -1894,11 +1895,11 @@ function ThreadRow({
             <Badge
               variant="quiet"
               size="chip"
-              className={cn("flex-none max-[720px]:border-transparent", !projectNames && "border-transparent")}
+              className={cn("flex-none max-narrow:border-transparent", !projectNames && "border-transparent")}
               title={projectNames ? t.t3Project.label : undefined}
             >
               <ProjectTip name={t.t3Project.label} />
-              {projectNames && <span className="max-[720px]:hidden">{t.t3Project.label}</span>}
+              {projectNames && <span className="max-narrow:hidden">{t.t3Project.label}</span>}
             </Badge>
           )}
           {review && <Eye className="size-3.5 flex-none text-review" aria-label="Review" />}
@@ -1908,15 +1909,16 @@ function ThreadRow({
                 "min-w-0 flex-1 break-words hover:underline",
                 t.status === "your-turn" ? "font-[650]" : "font-medium",
                 (t.status === "snoozed" || t.settled || dim) && "text-muted-foreground",
-                "max-[720px]:basis-full max-[720px]:pl-5",
+                "max-phone:order-last max-phone:basis-full max-phone:pl-5 min-phone:max-narrow:truncate",
               )}
+              title={t.title || undefined}
               href={t.href}
               data-stop={t.id}
             >
               {(chip ? stripKey(t.title, chip) : t.title) || t.id}
             </a>
           </CatchUpTitle>
-          <span className="ml-auto flex flex-none items-center gap-1.5 max-[720px]:ml-0 max-[720px]:basis-full max-[720px]:flex-wrap max-[720px]:pl-5">
+          <span className="ml-auto flex flex-none items-center gap-1.5">
             {t.input && (
               <Badge variant="quiet" size="chip">
                 Input
@@ -1945,18 +1947,19 @@ function ThreadRow({
                 </Badge>
               ))}
             <LabelPill t={t} />
-            {t.prs.slice(0, 2).map((p) => (
-              <PrChip key={p.n} p={p} />
+            {t.prs.slice(0, 2).map((p, i) => (
+              <PrChip key={p.n} p={p} className={cn(i > 0 && "max-slim:hidden")} />
             ))}
-            {t.prs.length > 2 && (
+            {t.prs.length > 1 && (
               <Button
                 variant="quiet"
                 size="chip"
-                className={cn(ROW_BUTTON, "w-auto")}
+                className={cn(ROW_BUTTON, "w-auto", t.prs.length === 2 && "hidden max-slim:inline-flex")}
                 title={`Show all ${t.prs.length} pull requests`}
                 onClick={() => show(t.id)}
               >
-                +{t.prs.length - 2}
+                <span className="max-slim:hidden">+{t.prs.length - 2}</span>
+                <span className="hidden max-slim:inline">+{t.prs.length - 1}</span>
               </Button>
             )}
             {time.by && <RowAge t={t} time={time} now={now} />}
@@ -2071,7 +2074,7 @@ const ProjectColumn = ({ b }: { b: Group }) => {
       title={names ? (b.repo ?? b.label) : undefined}
     >
       <ProjectTip name={b.label} />
-      {names && <span className="truncate text-xs text-muted-foreground max-[720px]:hidden">{b.label}</span>}
+      {names && <span className="truncate text-xs text-muted-foreground max-narrow:hidden">{b.label}</span>}
     </span>
   );
 };
@@ -2206,14 +2209,14 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
     <Collapsible asChild open={open} onOpenChange={() => toggle(b.id)}>
       <li ref={ref} className="my-px">
         <div
-          className="group/row relative flex h-7 min-w-0 items-center gap-2 rounded-[8px] px-2 hover:bg-accent max-[720px]:h-auto max-[720px]:min-h-7 max-[720px]:flex-wrap"
+          className="group/row relative flex h-7 min-w-0 items-center gap-2 rounded-[8px] px-2 hover:bg-accent max-narrow:h-auto max-narrow:min-h-7 max-narrow:flex-wrap pointer-coarse:h-auto"
           title={tip}
           data-waiting={!open && waits(b) ? "" : undefined}
         >
           <DragHandle handleRef={handleRef} name={b.label} />
           <CollapsibleTrigger
             data-stop={b.id}
-            className="flex min-w-0 items-center gap-2 select-none after:absolute after:inset-0 max-[720px]:min-h-11"
+            className="flex min-w-0 items-center gap-2 select-none after:absolute after:inset-0 pointer-coarse:min-h-11"
           >
             <Chevron open={open} />
             {b.kind === "review" && <Eye className="size-3.5 flex-none text-review" aria-hidden />}
@@ -2353,7 +2356,7 @@ function PileButton({
     <button
       type="button"
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full text-muted-foreground hover:text-foreground max-[720px]:min-h-11",
+        "inline-flex items-center gap-1.5 rounded-full text-muted-foreground hover:text-foreground pointer-coarse:min-h-11",
         rail && "relative -ml-6 self-stretch pl-6",
       )}
       aria-label={label}
@@ -2482,7 +2485,7 @@ function StackRail({
           ) : (
             <CollapsibleTrigger
               data-stop={`rail:${id}`}
-              className="flex items-center gap-1 text-muted-foreground select-none after:absolute after:inset-0 max-[720px]:min-h-11"
+              className="flex items-center gap-1 text-muted-foreground select-none after:absolute after:inset-0 pointer-coarse:min-h-11"
               aria-label={[`PR stack · ${prCount} PRs`, tip].filter(Boolean).join(", ")}
               title={`PR stack · ${prCount} PRs`}
             >
@@ -2555,7 +2558,7 @@ function StackRail({
               {hidden.length > 0 && (
                 <button
                   type="button"
-                  className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground max-[720px]:min-h-11"
+                  className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
                   aria-expanded={showOther}
                   onClick={() => setShowOther(!showOther)}
                 >
@@ -2566,7 +2569,7 @@ function StackRail({
               {number && (
                 <button
                   type="button"
-                  className="rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground max-[720px]:min-h-11"
+                  className="rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
                   title="Copy stack number"
                   onClick={copy}
                 >
@@ -2699,7 +2702,7 @@ function FlatRow({
             aria-expanded={i.open}
             data-stop={`sec:${i.key}`}
             onClick={() => toggleSection(i.key)}
-            className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-xs font-semibold text-muted-foreground select-none hover:bg-accent max-[720px]:min-h-11"
+            className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-xs font-semibold text-muted-foreground select-none hover:bg-accent pointer-coarse:min-h-11"
           >
             <Chevron open={i.open} />
             {i.label}
@@ -2740,7 +2743,7 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
       <Collapsible asChild open={open} onOpenChange={() => toggle(b.id)}>
         <div>
           <div
-            className="group/row sticky top-0 z-20 flex h-8 min-w-0 items-center gap-1.5 bg-card px-2 max-[720px]:h-auto max-[720px]:min-h-8"
+            className="group/row sticky top-0 z-20 flex h-8 min-w-0 items-center gap-1.5 bg-card px-2 pointer-coarse:h-auto pointer-coarse:min-h-8"
             title={reviewsTip}
             data-waiting={!open && waits(b) ? "" : undefined}
           >
@@ -3631,7 +3634,7 @@ function App() {
         <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
         {lookDoneButton}
         <div className="ml-auto flex items-center gap-1">
-          <div className="min-[720px]:hidden">
+          <div className="min-narrow:hidden">
             <ViewMenu
               sortBy={sortBy}
               setSortBy={pickSort}
@@ -3645,7 +3648,7 @@ function App() {
               fold={fold}
             />
           </div>
-          <div className="flex items-center gap-1 max-[720px]:hidden">
+          <div className="flex items-center gap-1 max-narrow:hidden">
             {projects && <FoldAll inner={inner} closed={foldClosed} fold={fold} />}
             <SortMenu sortBy={sortBy} setSortBy={pickSort} />
             <LayoutToggle layout={layout} setLayout={pickLayout} />

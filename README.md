@@ -25,6 +25,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Pins.** Pin a thread, group, PR stack, Reviews or project, so that it stays at the top of its list in every sort. Use the pin button on the row, or press `p` on the focused row. A drag works inside the pinned part or inside the unpinned part. Unpin an item and it goes back to its old place. The browser saves the pins.
 - **Live.** Changes arrive as T3 streams them. No polling, no reload.
 - **Row toolbar.** Each row has a `⋯` button. Point at it, or click it, to open a toolbar with Settle, Send and Workflow. The row does not move when the toolbar opens.
+- **Narrow windows.** In a narrow window each row stays on one line. The title shortens, and its full text shows when you point at it. Less important parts hide first: the status phrase and extra PR chips, then the age. Below 480 px the title goes to its own line. On a touch screen, buttons get a 44 px target at every width.
 - **Stream recovery.** When live updates stop, a banner tells you that the rows can be out of date and shows the time of the last update. The page reconnects by itself. Click **Reconnect now** to try at once.
 
 ### Know what needs you

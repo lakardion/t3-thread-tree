@@ -3,6 +3,14 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Width tiers for every surface. Use `max-<name>:` and `min-<name>:`, never a raw width. */
+@theme {
+  --breakpoint-narrow: 45rem;
+  --breakpoint-slim: 40rem;
+  --breakpoint-tight: 35rem;
+  --breakpoint-phone: 30rem;
+}
+
 :root {
   --background: oklch(0.985 0.004 250);
   --foreground: oklch(0.22 0.02 262);
@@ -324,7 +332,7 @@
 [data-key-hints] [data-row]:focus-visible > .key-hint[data-hint="row"] {
   display: inline-flex;
 }
-@media (max-width: 720px) {
+@variant max-narrow {
   .key-hint[data-hint="header"] {
     display: none !important;
   }

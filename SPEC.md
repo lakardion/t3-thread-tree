@@ -887,7 +887,7 @@ Pin comes first. Then the thread items, then the group items.
 ### Touch and narrow width
 
 - On a coarse pointer `⋯`, the pinned mark and the Open link take the 44px hit size. A tap opens the menu. Menu items are 44px high. Key hints and the `Kbd` keys of the items do not show.
-- At 720px and below a thread row wraps as before: the title line, then the cluster with the age, `⋯` and the end slot. The pinned mark stays on the title line. On header rows the name truncates, and the Open link and the pinned mark stay after it.
+- Below 720px a thread row stays on one line and sheds parts by width (DESIGN-SPEC.md › Narrow screens). Below 480px the title moves to its own line, and the cluster with `⋯` and the end slot stays on line 1. The pinned mark stays on the title line. On header rows the name truncates, and the Open link and the pinned mark stay after it.
 - The menu is at most the page width less 16px on each side. A submenu with no room at the side opens over the menu.
 
 ## Live updates
