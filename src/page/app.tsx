@@ -175,7 +175,7 @@ import {
   type Freeze,
   type Orders,
 } from "./order.ts";
-import { PinButton, Pins } from "./pin-button.tsx";
+import { PinButton, PinMenuItem, PinSwitcher, Pins } from "./pin-button.tsx";
 import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
 import {
   flag,
@@ -1745,7 +1745,7 @@ const BAR_GRACE_MS = 180;
  * The row's actions in a toolbar that the `⋯` button opens, so hover never changes the row layout.
  * A mouse hover or a click opens it, a tap opens it on touch. The toolbar renders in a portal, outside the row's stacking context.
  */
-function RowActions({ t, projectPath }: { t: ThreadNode; projectPath?: string }) {
+function RowActions({ t, projectPath, pinId }: { t: ThreadNode; projectPath?: string; pinId?: string }) {
   const sendTo = useContext(SendTo);
   const [open, setOpen] = useState(false);
   const byKey = useRef(false);
@@ -1822,6 +1822,7 @@ function RowActions({ t, projectPath }: { t: ThreadNode; projectPath?: string })
           }}
           className="z-50 flex items-center gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none"
         >
+          {pinId && <PinMenuItem id={pinId} name={t.title || t.id} className={ROW_BUTTON} />}
           <SettleButton key={String(t.settled)} t={t} />
           {sendTo && (
             <CliGate t3cli={sendTo.t3cli}>
@@ -2035,7 +2036,7 @@ function ThreadRow({
               </Tooltip>
             )}
             {pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />)}
-            <RowActions t={t} projectPath={projectPath} />
+            <RowActions t={t} projectPath={projectPath} pinId={!inStack && !nested ? pinIdOf(t) : undefined} />
             {end ?? (
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="icon" className={cn(ROW_BUTTON, "group")} aria-label="Details">
@@ -3940,6 +3941,7 @@ function App() {
           onOpenChange={() => setGraphScope(null)}
         />
       )}
+      <PinSwitcher />
       <SendDialog
         fixed
         open={sendTo.open}
