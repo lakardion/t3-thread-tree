@@ -18,6 +18,7 @@ const ctx = (c: Partial<KeyContext> = {}): KeyContext => ({
   panel: false,
   overlay: null,
   stop: null,
+  toast: false,
   ...c,
 });
 
@@ -226,5 +227,64 @@ describe("menu key", () => {
     expect(pageKey(ev("m"), ctx({ stop: "thread", overlay: "dialog" }))).toBeNull();
     expect(pageKey(ev("m", { metaKey: true }), ctx({ stop: "thread" }))).toBeNull();
     expect(pageKey(ev("m", { repeat: true }), ctx({ stop: "thread" }))).toBeNull();
+  });
+});
+
+describe("settle key", () => {
+  test("e settles on a thread stop, and does nothing on a header or with no stop", () => {
+    expect(pageKey(ev("e"), ctx({ stop: "thread" }))).toBe("settle");
+    expect(pageKey(ev("e"), ctx({ stop: "header" }))).toBeNull();
+    expect(pageKey(ev("e"), ctx())).toBeNull();
+  });
+  test("does nothing in a field, with the panel or an overlay, with a modifier or on repeat", () => {
+    for (const c of [{ field: true }, { panel: true }, { overlay: "dialog" as const }])
+      expect(pageKey(ev("e"), ctx({ stop: "thread", ...c }))).toBeNull();
+    expect(pageKey(ev("e", { metaKey: true }), ctx({ stop: "thread" }))).toBeNull();
+    expect(pageKey(ev("e", { repeat: true }), ctx({ stop: "thread" }))).toBeNull();
+  });
+});
+
+describe("undo key", () => {
+  test("Cmd+Z on mac and Ctrl+Z elsewhere undo while the toast shows", () => {
+    expect(pageKey(ev("z", { metaKey: true }), ctx({ toast: true }))).toBe("undo");
+    expect(pageKey(ev("z", { ctrlKey: true }), ctx({ mac: false, toast: true }))).toBe("undo");
+  });
+  test("does nothing with no toast", () => {
+    expect(pageKey(ev("z", { metaKey: true }), ctx())).toBeNull();
+  });
+  test("does nothing in a field, with an overlay or the panel open", () => {
+    for (const c of [{ field: true }, { overlay: "dialog" as const }, { overlay: "find" as const }, { panel: true }])
+      expect(pageKey(ev("z", { metaKey: true }), ctx({ toast: true, ...c }))).toBeNull();
+  });
+  test("ignores the other platform key, extra modifiers and a plain z", () => {
+    expect(pageKey(ev("z", { ctrlKey: true }), ctx({ toast: true }))).toBeNull();
+    expect(pageKey(ev("z", { metaKey: true }), ctx({ mac: false, toast: true }))).toBeNull();
+    expect(pageKey(ev("z", { metaKey: true, shiftKey: true }), ctx({ toast: true }))).toBeNull();
+    expect(pageKey(ev("z"), ctx({ toast: true }))).toBeNull();
+  });
+});
+
+describe("Settings key", () => {
+  test(", opens the panel and closes it", () => {
+    expect(pageKey(ev(","), ctx())).toBe("settings");
+    expect(pageKey(ev(","), ctx({ panel: true }))).toBe("settings");
+  });
+  test("does nothing in a field, with an overlay, a modifier or on repeat", () => {
+    expect(pageKey(ev(","), ctx({ field: true }))).toBeNull();
+    expect(pageKey(ev(","), ctx({ panel: true, field: true }))).toBeNull();
+    expect(pageKey(ev(","), ctx({ overlay: "dialog" }))).toBeNull();
+    expect(pageKey(ev(",", { metaKey: true }), ctx())).toBeNull();
+    expect(pageKey(ev(",", { repeat: true }), ctx())).toBeNull();
+  });
+});
+
+describe("Looks done key", () => {
+  test("d opens Looks done, with or without a stop", () => {
+    expect(pageKey(ev("d"), ctx())).toBe("looksDone");
+    expect(pageKey(ev("d"), ctx({ stop: "thread" }))).toBe("looksDone");
+  });
+  test("does nothing in a field, with the panel or an overlay", () => {
+    for (const c of [{ field: true }, { panel: true }, { overlay: "dialog" as const }])
+      expect(pageKey(ev("d"), ctx(c))).toBeNull();
   });
 });

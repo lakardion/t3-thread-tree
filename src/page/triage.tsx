@@ -655,7 +655,13 @@ export function TriageCard({
 
   if (!narrow)
     return (
-      <section ref={setBox} aria-label="Triage" data-overlay="" className="sticky top-0 z-30 mb-3 bg-background">
+      <section
+        ref={setBox}
+        aria-label="Triage"
+        data-overlay=""
+        data-triage=""
+        className="sticky top-0 z-30 mb-3 bg-background"
+      >
         <div data-triage-body="" className="rounded-lg border bg-card p-3 shadow-sm">
           {body}
         </div>
@@ -670,6 +676,7 @@ export function TriageCard({
           aria-label="Triage"
           aria-describedby={undefined}
           data-triage-drawer=""
+          data-triage=""
           data-overlay=""
           onEscapeKeyDown={(e) => e.preventDefault()}
           className="fixed inset-x-2 bottom-2 z-40 flex max-h-[60dvh] flex-col rounded-xl border bg-card shadow-[0_-8px_24px_rgb(0_0_0/0.18)] outline-none"

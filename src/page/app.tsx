@@ -103,7 +103,7 @@ import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
 import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
-import { FindDialog, FIND_KEY, MAC } from "./find.tsx";
+import { FindDialog, FIND_KEY, MAC, UNDO_KEY } from "./find.tsx";
 import {
   ago,
   agoAt,
@@ -201,11 +201,13 @@ import {
   ROW_BUTTON,
   RowMenu,
   SendTo,
+  Settles,
   StartItem,
   ThreadMenu,
 } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
+import { postSettle } from "./send.ts";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
 import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
 import { foldClicks, foldTarget, nextStop, refocusIndex, stopsIn } from "./stops.ts";
@@ -858,9 +860,13 @@ function SettingsButton({
       size="icon-sm"
       aria-expanded={open}
       aria-label={note ? `Settings, ${note}` : "Settings"}
-      title="Settings"
+      aria-keyshortcuts=","
+      title="Settings (,)"
       onClick={toggle}
     >
+      <Hint surface="header" className="-top-2 -right-2">
+        ,
+      </Hint>
       {running ? (
         <svg
           viewBox="0 0 16 16"
@@ -1694,6 +1700,7 @@ function ThreadRow({
           className="thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5 max-phone:flex-wrap"
           data-status={t.status}
           data-thread={t.id}
+          data-settled={t.settled ? "" : undefined}
         >
           {handle ?? (!inStack && !nested && <DragHandle handleRef={handleRef} name={t.title || t.id} />)}
           {fold}
@@ -1712,6 +1719,9 @@ function ThreadRow({
                 <Kbd>s</Kbd> Send
               </span>
             )}
+            <span className="flex items-center gap-1">
+              <Kbd>e</Kbd> {t.settled ? "Unsettle" : "Settle"}
+            </span>
             {myPin && pinsCtx && (
               <span className="flex items-center gap-1">
                 <Kbd>p</Kbd> Pin
@@ -2705,12 +2715,16 @@ const KEYS: [keys: string, action: string][] = [
   ["o", "Details or fold"],
   ["l h", "Expand, collapse"],
   ["s", "Send"],
+  ["e", "Settle"],
   ["p", "Pin"],
   ["g", "Group PR graph"],
   ["m", "Row menu"],
   ["G", "PR graph"],
   ["n", "Open next"],
   ["t", "Triage"],
+  ["d", "Looks done"],
+  [",", "Settings"],
+  [UNDO_KEY, "Undo settle"],
   [FIND_KEY, "Find"],
 ];
 
@@ -3261,10 +3275,64 @@ function App() {
       layout === "flat" ? (v.flat ?? []).flatMap(itemIds) : v.projects.flatMap(allThreads).map((t) => t.id)
     ).join();
   };
-  const latest = useRef({ full, view, rows, projects: tree?.projects ?? [], connecting, t3cli });
-  useEffect(() => {
-    latest.current = { full, view, rows, projects: tree?.projects ?? [], connecting, t3cli };
+  const latest = useRef({
+    full,
+    view,
+    rows,
+    projects: tree?.projects ?? [],
+    connecting,
+    t3cli,
+    looksDone: lookDone.length,
+    live,
   });
+  useEffect(() => {
+    latest.current = {
+      full,
+      view,
+      rows,
+      projects: tree?.projects ?? [],
+      connecting,
+      t3cli,
+      looksDone: lookDone.length,
+      live,
+    };
+  });
+  /** A thread that left the Settled list: revealed and focused once its row is in the tree. */
+  const pendingReveal = useRef<string | null>(null);
+  const revealRef = useRef(reveal);
+  useEffect(() => {
+    revealRef.current = reveal;
+  });
+  const [settles] = useState(() => {
+    const show = () => {
+      const id = pendingReveal.current;
+      if (!id || !latest.current.live.has(id)) return;
+      pendingReveal.current = null;
+      requestAnimationFrame(
+        () =>
+          void revealRef
+            .current(id)
+            .then(
+              (ok) =>
+                ok &&
+                listRef.current
+                  ?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`)
+                  ?.focus({ preventScroll: true }),
+            ),
+      );
+    };
+    return {
+      settled: (id: string) => setUndoIds((u) => (u?.includes(id) ? u : [...(u ?? []), id])),
+      unsettled: (id: string) => {
+        pendingReveal.current = id;
+        show();
+      },
+      show,
+    };
+  });
+  useEffect(() => {
+    if (tree) settles.show();
+  }, [tree, settles]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof HTMLElement ? e.target : null;
@@ -3272,6 +3340,7 @@ function App() {
       const action = pageKey(e, {
         stop: active?.matches("[data-stop]") ? (active.closest(".thread-row") ? "thread" : "header") : null,
         mac: MAC,
+        toast: !!document.querySelector("[data-undo-settle]"),
         field: !!el?.closest("input, textarea, [contenteditable]:not([contenteditable=false])"),
         panel: settingsOpenRef.current,
         overlay: document.querySelector("[data-find]")
@@ -3282,10 +3351,25 @@ function App() {
               ? "menu"
               : null,
       });
-      if (action === null || (triageRef.current && action !== "find")) return;
+      if (action === null || (triageRef.current && action !== "find" && action !== "undo")) return;
       if (action === "find") {
         e.preventDefault();
         setFindOpen((o) => !o);
+      } else if (action === "undo") {
+        e.preventDefault();
+        document.querySelector<HTMLElement>("[data-undo-settle]")?.click();
+      } else if (action === "settings") {
+        e.preventDefault();
+        if (settingsOpenRef.current) closeSettings();
+        else openSettings();
+      } else if (action === "looksDone") {
+        if (latest.current.looksDone > 0) setDoneOpen(true);
+      } else if (action === "settle") {
+        const row = active?.closest<HTMLElement>(".thread-row");
+        const id = row?.dataset.thread;
+        if (!id) return;
+        const unsettle = row.hasAttribute("data-settled");
+        void postSettle(id, !unsettle).then((r) => r.ok && (unsettle ? settles.unsettled(id) : settles.settled(id)));
       } else if (action === "next") openNextRef.current();
       else if (action === "triage") setTriage(true);
       else if (action === "down" || action === "up") {
@@ -3325,7 +3409,7 @@ function App() {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [listRef]);
+  }, [listRef, openSettings, closeSettings, settles]);
   useEffect(() => {
     const root = listRef.current;
     if (!root) return;
@@ -3590,166 +3674,168 @@ function App() {
         className={cn("min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
       >
         <Reveal value={reveal}>
-          {lost && (
-            <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
-              <AlertDescription className="flex flex-wrap items-center gap-x-2">
-                Live updates stopped: the rows can be out of date. Reconnecting… Last update{" "}
-                {lost.last ? hhmm(lost.last) : "never"}.
-                <Button variant="link" size="sm" className="h-auto p-0" onClick={() => reconnect.current()}>
-                  Reconnect now
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          {tree?.conn === "down" && (
-            <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
-              <AlertDescription>
-                T3 not running: last update {tree.lastUpdate ? hhmm(tree.lastUpdate) : "never"}
-              </AlertDescription>
-            </Alert>
-          )}
-          {(tree?.conn === "no-token" || tree?.conn === "unauthorized") && (
-            <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
-              <AlertDescription className="flex flex-wrap items-center gap-x-2">
-                {tree.conn === "no-token" ? "No T3 token is set." : "T3 rejected the token."}
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0"
-                  onClick={() => {
-                    setTokenOpen(true);
-                    setSettingsOpen(true);
-                  }}
-                >
-                  Set the token
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          {linearOn && tree?.linearKey === "rejected" && (
-            <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
-              <AlertDescription className="flex flex-wrap items-center gap-x-2">
-                Linear rejected the API key.
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0"
-                  onClick={() => {
-                    setLinearOpen(true);
-                    setSettingsOpen(true);
-                  }}
-                >
-                  Set the key
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          <DragDropProvider plugins={plugins} onDragStart={dragStart} onDragEnd={dragEnd}>
-            {triage && (
-              <TriageCard
-                queue={queue}
-                live={triageLive}
-                now={now}
-                t3cli={t3cli}
-                close={() => setTriage(false)}
-                endExtra={lookDoneButton}
-              />
+          <Settles value={settles}>
+            {lost && (
+              <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
+                <AlertDescription className="flex flex-wrap items-center gap-x-2">
+                  Live updates stopped: the rows can be out of date. Reconnecting… Last update{" "}
+                  {lost.last ? hhmm(lost.last) : "never"}.
+                  <Button variant="link" size="sm" className="h-auto p-0" onClick={() => reconnect.current()}>
+                    Reconnect now
+                  </Button>
+                </AlertDescription>
+              </Alert>
             )}
-            <Details value={details}>
-              <NeedsOnly value={needsOnly}>
-                <ProjectNames value={projectNames}>
-                  <Linear value={linear}>
-                    <Watched value={labels}>
-                      <Lists value={sortBy === "updated" ? NO_LISTS : view.lists}>
-                        <Now value={now}>
-                          <div
-                            className={cn(
-                              !connecting && tree.conn !== "up" && "grayscale",
-                              projects?.length === 0 && "flex flex-1 flex-col",
-                            )}
-                            data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
-                            data-status-text={statusText ? undefined : "off"}
-                          >
-                            {projects?.length === 0 && (
-                              <EmptyList
-                                kind={emptyKind(full.projects, snoozed, needsOnly)}
-                                showAll={() => setNeedsOnly(false)}
-                                showSnoozed={() => setSnoozed(true)}
-                              />
-                            )}
-                            {projects && projects.length > 0 ? (
-                              <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
-                                <ul className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
-                                  <SendTo value={sendToApi}>
-                                    <OpenGraph value={openGraphFrom}>
-                                      <WorkflowStarter value={workflowStarter}>
-                                        <Folds value={{ closed, toggle, fold }}>
-                                          <ShowSnoozed value={snoozed}>
-                                            <Pins value={pinApi}>
-                                              {layout === "flat" ? (
-                                                <Presence key="flat" items={view.flat ?? []} keyOf={(i) => i.id}>
-                                                  {(i) => (
-                                                    <FlatRow
-                                                      i={i}
-                                                      corners={edgeCorners(view.flat ?? [], i)}
-                                                      linear={flatMode === "linear"}
-                                                      section={sectionOf(view.flat ?? [], i)}
-                                                      closed={closed}
-                                                      toggle={toggle}
-                                                      fold={fold}
-                                                      toggleSection={toggleSection}
-                                                    />
-                                                  )}
-                                                </Presence>
-                                              ) : (
-                                                <Presence key="tree" items={projects} keyOf={(p) => p.id}>
-                                                  {(p) => (
-                                                    <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
-                                                  )}
-                                                </Presence>
-                                              )}
-                                            </Pins>
-                                          </ShowSnoozed>
-                                        </Folds>
-                                      </WorkflowStarter>
-                                    </OpenGraph>
-                                  </SendTo>
-                                </ul>
-                              </Card>
-                            ) : projects === undefined ? (
-                              <>
-                                <p className="mb-2 text-sm text-muted-foreground" role="status">
-                                  Connecting to T3…
-                                </p>
-                                <Card
-                                  className="gap-0 rounded-[12px] py-0 shadow-none"
-                                  aria-busy="true"
-                                  aria-label="Loading threads"
-                                >
-                                  <CardContent className="flex flex-col gap-0.5 p-1.5">
-                                    {[0, 1, 2].map((i) => (
-                                      <Skeleton key={i} className="h-9 rounded-[8px] motion-reduce:animate-none" />
-                                    ))}
-                                  </CardContent>
+            {tree?.conn === "down" && (
+              <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
+                <AlertDescription>
+                  T3 not running: last update {tree.lastUpdate ? hhmm(tree.lastUpdate) : "never"}
+                </AlertDescription>
+              </Alert>
+            )}
+            {(tree?.conn === "no-token" || tree?.conn === "unauthorized") && (
+              <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
+                <AlertDescription className="flex flex-wrap items-center gap-x-2">
+                  {tree.conn === "no-token" ? "No T3 token is set." : "T3 rejected the token."}
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    onClick={() => {
+                      setTokenOpen(true);
+                      setSettingsOpen(true);
+                    }}
+                  >
+                    Set the token
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {linearOn && tree?.linearKey === "rejected" && (
+              <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
+                <AlertDescription className="flex flex-wrap items-center gap-x-2">
+                  Linear rejected the API key.
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    onClick={() => {
+                      setLinearOpen(true);
+                      setSettingsOpen(true);
+                    }}
+                  >
+                    Set the key
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            <DragDropProvider plugins={plugins} onDragStart={dragStart} onDragEnd={dragEnd}>
+              {triage && (
+                <TriageCard
+                  queue={queue}
+                  live={triageLive}
+                  now={now}
+                  t3cli={t3cli}
+                  close={() => setTriage(false)}
+                  endExtra={lookDoneButton}
+                />
+              )}
+              <Details value={details}>
+                <NeedsOnly value={needsOnly}>
+                  <ProjectNames value={projectNames}>
+                    <Linear value={linear}>
+                      <Watched value={labels}>
+                        <Lists value={sortBy === "updated" ? NO_LISTS : view.lists}>
+                          <Now value={now}>
+                            <div
+                              className={cn(
+                                !connecting && tree.conn !== "up" && "grayscale",
+                                projects?.length === 0 && "flex flex-1 flex-col",
+                              )}
+                              data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
+                              data-status-text={statusText ? undefined : "off"}
+                            >
+                              {projects?.length === 0 && (
+                                <EmptyList
+                                  kind={emptyKind(full.projects, snoozed, needsOnly)}
+                                  showAll={() => setNeedsOnly(false)}
+                                  showSnoozed={() => setSnoozed(true)}
+                                />
+                              )}
+                              {projects && projects.length > 0 ? (
+                                <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
+                                  <ul className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
+                                    <SendTo value={sendToApi}>
+                                      <OpenGraph value={openGraphFrom}>
+                                        <WorkflowStarter value={workflowStarter}>
+                                          <Folds value={{ closed, toggle, fold }}>
+                                            <ShowSnoozed value={snoozed}>
+                                              <Pins value={pinApi}>
+                                                {layout === "flat" ? (
+                                                  <Presence key="flat" items={view.flat ?? []} keyOf={(i) => i.id}>
+                                                    {(i) => (
+                                                      <FlatRow
+                                                        i={i}
+                                                        corners={edgeCorners(view.flat ?? [], i)}
+                                                        linear={flatMode === "linear"}
+                                                        section={sectionOf(view.flat ?? [], i)}
+                                                        closed={closed}
+                                                        toggle={toggle}
+                                                        fold={fold}
+                                                        toggleSection={toggleSection}
+                                                      />
+                                                    )}
+                                                  </Presence>
+                                                ) : (
+                                                  <Presence key="tree" items={projects} keyOf={(p) => p.id}>
+                                                    {(p) => (
+                                                      <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
+                                                    )}
+                                                  </Presence>
+                                                )}
+                                              </Pins>
+                                            </ShowSnoozed>
+                                          </Folds>
+                                        </WorkflowStarter>
+                                      </OpenGraph>
+                                    </SendTo>
+                                  </ul>
                                 </Card>
-                              </>
-                            ) : null}
-                            {settled && projects && (
-                              <SendTo value={sendToApi}>
-                                <WorkflowStarter value={workflowStarter}>
-                                  <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
-                                </WorkflowStarter>
-                              </SendTo>
-                            )}
-                          </div>
-                        </Now>
-                      </Lists>
-                    </Watched>
-                  </Linear>
-                </ProjectNames>
-              </NeedsOnly>
-            </Details>
-          </DragDropProvider>
+                              ) : projects === undefined ? (
+                                <>
+                                  <p className="mb-2 text-sm text-muted-foreground" role="status">
+                                    Connecting to T3…
+                                  </p>
+                                  <Card
+                                    className="gap-0 rounded-[12px] py-0 shadow-none"
+                                    aria-busy="true"
+                                    aria-label="Loading threads"
+                                  >
+                                    <CardContent className="flex flex-col gap-0.5 p-1.5">
+                                      {[0, 1, 2].map((i) => (
+                                        <Skeleton key={i} className="h-9 rounded-[8px] motion-reduce:animate-none" />
+                                      ))}
+                                    </CardContent>
+                                  </Card>
+                                </>
+                              ) : null}
+                              {settled && projects && (
+                                <SendTo value={sendToApi}>
+                                  <WorkflowStarter value={workflowStarter}>
+                                    <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
+                                  </WorkflowStarter>
+                                </SendTo>
+                              )}
+                            </div>
+                          </Now>
+                        </Lists>
+                      </Watched>
+                    </Linear>
+                  </ProjectNames>
+                </NeedsOnly>
+              </Details>
+            </DragDropProvider>
+          </Settles>
         </Reveal>
       </div>
       {settingsOpen && (
@@ -3830,7 +3916,14 @@ function App() {
           onClose={() => setWfStarted(null)}
         />
       )}
-      {undoIds && <UndoToast key={undoIds.join()} ids={undoIds} onClose={() => setUndoIds(null)} />}
+      {undoIds && (
+        <UndoToast
+          key={undoIds.join()}
+          ids={undoIds}
+          onUndone={(ids) => settles.unsettled(ids.at(-1)!)}
+          onClose={() => setUndoIds(null)}
+        />
+      )}
       {graphScope && (
         <PrGraphDialog
           projects={tree?.projects ?? []}
