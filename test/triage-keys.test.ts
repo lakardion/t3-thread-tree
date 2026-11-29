@@ -1,17 +1,20 @@
 import { expect, test } from "bun:test";
 
-import { skipsCard } from "../src/page/triage-keys.tsx";
+import { PAUSE_KEYS, skipsCard } from "../src/page/triage-keys.tsx";
 
-test("Space and Enter on a focused control outside the card do not reach the card", () => {
-  expect(skipsCard(" ", { control: true, inCard: false })).toBe(true);
-  expect(skipsCard("Enter", { control: true, inCard: false })).toBe(true);
+test("Space and Enter on a focused control do not reach the card, inside or outside it", () => {
+  expect(skipsCard(" ", { control: true })).toBe(true);
+  expect(skipsCard("Enter", { control: true })).toBe(true);
 });
 
-test("Space with focus on the body or in the card reaches the card", () => {
-  expect(skipsCard(" ", { control: false, inCard: false })).toBe(false);
-  expect(skipsCard(" ", { control: true, inCard: true })).toBe(false);
+test("Space with no control focused reaches the card", () => {
+  expect(skipsCard(" ", { control: false })).toBe(false);
 });
 
-test("letters reach the card from a control outside it", () => {
-  expect(skipsCard("j", { control: true, inCard: false })).toBe(false);
+test("letters reach the card from a focused control", () => {
+  expect(skipsCard("j", { control: true })).toBe(false);
+});
+
+test("the Settings panel pauses the Triage keys", () => {
+  expect(PAUSE_KEYS.split(", ")).toContain("[data-settings]");
 });
