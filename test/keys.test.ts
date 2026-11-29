@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   findEnter,
   graphKey,
+  keyPlace,
   pageKey,
   type GraphKeyContext,
   type KeyContext,
@@ -328,5 +329,47 @@ describe("findEnter", () => {
 
   test("another key is ignored", () => {
     expect(findEnter(ev("a"), on)).toBeNull();
+  });
+});
+
+describe("key list key", () => {
+  const q = (mods: Partial<KeyEvent> = {}) => ev("?", { shiftKey: true, ...mods });
+  test("? opens the key list on the page, on a stop, and over Find, the PR graph and the list itself", () => {
+    for (const c of [{}, { stop: "thread" as const }, { stop: "header" as const }, { overlay: "find" as const }])
+      expect(pageKey(q(), ctx(c))).toBe("keys");
+    expect(pageKey(q(), ctx({ overlay: "graph" }))).toBe("keys");
+    expect(pageKey(q(), ctx({ overlay: "keys" }))).toBe("keys");
+    expect(pageKey(q({ shiftKey: false }), ctx())).toBe("keys");
+  });
+  test("closes the list over the Settings panel, and does not open it from the panel", () => {
+    expect(pageKey(q(), ctx({ panel: true, overlay: "keys" }))).toBe("keys");
+    expect(pageKey(q(), ctx({ panel: true }))).toBeNull();
+  });
+  test("does nothing in a field, with Cmd, Ctrl or Alt, on repeat, when handled, or with another overlay", () => {
+    expect(pageKey(q(), ctx({ field: true }))).toBeNull();
+    expect(pageKey(q({ metaKey: true }), ctx())).toBeNull();
+    expect(pageKey(q({ ctrlKey: true }), ctx())).toBeNull();
+    expect(pageKey(q({ altKey: true }), ctx())).toBeNull();
+    expect(pageKey(q({ repeat: true }), ctx())).toBeNull();
+    expect(pageKey(q({ defaultPrevented: true }), ctx())).toBeNull();
+    expect(pageKey(q(), ctx({ overlay: "dialog" }))).toBeNull();
+    expect(pageKey(q(), ctx({ overlay: "menu" }))).toBeNull();
+  });
+  test("the PR graph keys pass it through", () => {
+    expect(graphKey(q(), { field: false, menu: false, card: true })).toBeNull();
+  });
+});
+
+describe("keyPlace", () => {
+  const at = (a: Partial<Parameters<typeof keyPlace>[0]> = {}) =>
+    keyPlace({ overlay: null, triage: false, stop: null, ...a });
+  test("picks the open overlay, then Triage, then the focused stop, else the page", () => {
+    expect(at()).toBe("page");
+    expect(at({ stop: "thread" })).toBe("row");
+    expect(at({ stop: "header" })).toBe("header");
+    expect(at({ triage: true, stop: "thread" })).toBe("triage");
+    expect(at({ overlay: "find", triage: true })).toBe("find");
+    expect(at({ overlay: "graph", stop: "header" })).toBe("graph");
+    expect(at({ overlay: "dialog" })).toBe("page");
   });
 });

@@ -11,8 +11,8 @@ export type KeyContext = {
   field: boolean;
   /** The View panel is open. */
   panel: boolean;
-  /** The overlay that is open: Find, another dialog, or a menu or listbox. */
-  overlay: "find" | "dialog" | "menu" | null;
+  /** The overlay that is open: the key list, Find, the PR graph, another dialog, or a menu or listbox. */
+  overlay: "keys" | "find" | "graph" | "dialog" | "menu" | null;
   /** The kind of the target stop (the hovered row, else the focused stop): a thread row, a fold header, or none. */
   stop: "thread" | "header" | null;
   /** The "Settled N · Undo" toast shows. */
@@ -41,6 +41,7 @@ export function pageKey(
   | "undo"
   | "settings"
   | "looksDone"
+  | "keys"
   | null {
   if (
     e.key.toLowerCase() === "k" &&
@@ -56,6 +57,19 @@ export function pageKey(
     (ctx.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
   )
     return ctx.toast && !e.defaultPrevented && !ctx.field && !ctx.panel && !ctx.overlay ? "undo" : null;
+  /** The `?` character, so it takes Shift. Opens and closes the key list, also over Find and the PR graph. */
+  if (e.key === "?")
+    return e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.repeat ||
+      e.defaultPrevented ||
+      ctx.field ||
+      ctx.overlay === "dialog" ||
+      ctx.overlay === "menu" ||
+      (ctx.panel && ctx.overlay !== "keys")
+      ? null
+      : "keys";
   /** Shift with `g`, so Caps Lock alone does not open it. */
   const graphAll = e.shiftKey && e.key.toLowerCase() === "g" && !e.metaKey && !e.ctrlKey && !e.altKey;
   if (!graphAll && (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)) return null;
@@ -80,6 +94,16 @@ export function pageKey(
   if (e.key === "n") return "next";
   if (e.key === "d") return "looksDone";
   return e.key === "t" ? "triage" : null;
+}
+
+/** A place of the key list: a group of keys that act there. */
+export type KeyPlace = "page" | "row" | "header" | "triage" | "find" | "graph" | "upNext" | "app";
+
+/** The place the user is in when the key list opens: an open Find or PR graph, else Triage, else the focused stop. */
+export function keyPlace(at: { overlay: KeyContext["overlay"]; triage: boolean; stop: KeyContext["stop"] }): KeyPlace {
+  if (at.overlay === "find" || at.overlay === "graph") return at.overlay;
+  if (at.triage) return "triage";
+  return at.stop === "thread" ? "row" : at.stop === "header" ? "header" : "page";
 }
 
 export type GraphKeyContext = {

@@ -103,7 +103,7 @@ import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
 import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
-import { FindDialog, FIND_KEY, MAC, UNDO_KEY } from "./find.tsx";
+import { FindDialog, FIND_KEY, MAC } from "./find.tsx";
 import {
   ago,
   agoAt,
@@ -128,7 +128,8 @@ import { GroupingSection } from "./grouping.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
 import { Hint, useKeyHints } from "./key-hints.tsx";
-import { pageKey } from "./keys.ts";
+import { KeyListDialog, PAGE_KEYS } from "./key-list.tsx";
+import { keyPlace, pageKey, type KeyContext, type KeyPlace } from "./keys.ts";
 import { liveStream, type LiveState } from "./live.ts";
 import { SetupDialog } from "./local-setup-dialog.tsx";
 import { looksDone, parseSkip, pruneSkip, SKIP_KEY, type Skip } from "./looks-done.ts";
@@ -1117,6 +1118,8 @@ type PanelProps = LinearProps &
     catchUpOn: boolean | undefined;
     setPick: (c: ModelPick) => void;
     setCatchUp: (on: boolean) => void;
+    /** Opens the key list. */
+    openKeys: () => void;
   };
 
 /** View options and settings, beside the list so a change shows at once. */
@@ -1128,6 +1131,8 @@ function SettingsPanel(p: PanelProps) {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
     const onClick = (e: MouseEvent) => {
       const target = e.target;
+      /** The key list opens from the panel, over it. */
+      if (target instanceof Element && target.closest("[data-key-list]")) return;
       if (target instanceof Node && !panelRef.current?.contains(target) && !buttonRef.current?.contains(target)) {
         close();
       }
@@ -1269,9 +1274,11 @@ function SettingsPanel(p: PanelProps) {
           <Fold label="Status icons" value={<span className="sr-only">Legend</span>} tone="info">
             <Legend />
           </Fold>
-          <Fold label="Keys" value={<span className="sr-only">Shortcuts</span>} tone="info">
-            <Keys />
-          </Fold>
+          <Row label="Keys">
+            <Button variant="outline" size="sm" onClick={p.openKeys}>
+              Show all keys <Kbd size="sm">?</Kbd>
+            </Button>
+          </Row>
         </SettingsGroup>
         <WorkflowSettings
           workflows={p.workflows}
@@ -2712,71 +2719,6 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
   );
 }
 
-const GRAPH_KEYS: [keys: string, action: string][] = [
-  ["j k ↑ ↓", "Move"],
-  ["h l ← →", "Base, child"],
-  ["Enter", "Open thread"],
-  ["p", "Open PR"],
-  ["a A", "Next, previous anomaly"],
-  ["s", "Scope"],
-  ["r", "Refresh"],
-];
-
-const KEYS: [keys: string, action: string][] = [
-  ["j k ↑ ↓", "Move"],
-  ["Enter", "Open"],
-  ["o", "Details or fold"],
-  ["l h", "Expand, collapse"],
-  ["s", "Send"],
-  ["e", "Settle"],
-  ["p", "Pin"],
-  ["g", "Group PR graph"],
-  ["m", "Row menu"],
-  ["G", "PR graph"],
-  ["n", "Open next"],
-  ["t", "Triage"],
-  ["d", "Looks done"],
-  [",", "Settings"],
-  [UNDO_KEY, "Undo settle"],
-  [FIND_KEY, "Find"],
-];
-
-const UP_NEXT_KEYS: [keys: string, action: string][] = [
-  ["⌥⌘U", "Show or focus"],
-  ["j k", "Move"],
-  ["↵", "Open"],
-  ["n", "Open next"],
-  ["esc", "Hide"],
-];
-
-const KeyList = ({ keys }: { keys: [keys: string, action: string][] }) => (
-  <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-xs">
-    {keys.map(([k, action]) => (
-      <Fragment key={action}>
-        <dt>
-          <Kbd>{k}</Kbd>
-        </dt>
-        <dd className="m-0 text-muted-foreground">{action}</dd>
-      </Fragment>
-    ))}
-  </dl>
-);
-
-/** The page keys, the PR graph keys, and in the desktop app the Up next window keys. */
-const Keys = () => (
-  <>
-    <KeyList keys={KEYS} />
-    <p className="mt-3 mb-1.5 text-xs font-medium">PR graph</p>
-    <KeyList keys={GRAPH_KEYS} />
-    {window.desktopBridge && (
-      <>
-        <p className="mt-3 mb-1.5 text-xs font-medium">Up next window</p>
-        <KeyList keys={UP_NEXT_KEYS} />
-      </>
-    )}
-  </>
-);
-
 /** The page keys as one bar over the page while the user holds Alt/Option. */
 const HoldLegend = () => (
   <div
@@ -2784,7 +2726,7 @@ const HoldLegend = () => (
     data-hint="legend"
     className="key-hint right-4 bottom-4 left-4 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-popover/95 px-3 py-2 text-[11px] text-muted-foreground shadow-md backdrop-blur"
   >
-    {KEYS.map(([keys, action]) => (
+    {PAGE_KEYS.map(([keys, action]) => (
       <span key={action} className="flex items-center gap-1">
         <Kbd>{keys}</Kbd> {action}
       </span>
@@ -3039,6 +2981,8 @@ function App() {
   const [doneOpen, setDoneOpen] = useState(false);
   const [undoIds, setUndoIds] = useState<string[] | null>(null);
   const [findOpen, setFindOpen] = useState(false);
+  /** The key list, and the place it opened in. */
+  const [keyList, setKeyList] = useState<{ open: boolean; here: KeyPlace }>({ open: false, here: "page" });
   const [triage, setTriage] = useState(false);
   const triageRef = useRef(triage);
   /** The page setting wins over the server's `.env` config. */
@@ -3356,22 +3300,40 @@ function App() {
       const picked = hover.target(document.activeElement, field);
       /** A hovered row that left or went inert gives no target. */
       const active = picked?.isConnected && !picked.closest("[inert]") ? picked : document.activeElement;
+      const focusStop: KeyContext["stop"] = active?.matches("[data-stop]")
+        ? active.closest(".thread-row")
+          ? "thread"
+          : "header"
+        : null;
+      const overlay: KeyContext["overlay"] = document.querySelector("[data-key-list]")
+        ? "keys"
+        : document.querySelector("[data-find]")
+          ? "find"
+          : document.querySelector("[data-pr-graph]")
+            ? "graph"
+            : document.querySelector("[role=dialog]:not([data-triage-drawer]), [role=alertdialog]")
+              ? "dialog"
+              : document.querySelector("[role=menu], [role=listbox]")
+                ? "menu"
+                : null;
       const action = pageKey(e, {
-        stop: active?.matches("[data-stop]") ? (active.closest(".thread-row") ? "thread" : "header") : null,
+        stop: focusStop,
         mac: MAC,
         toast: !!document.querySelector("[data-undo-settle]"),
-        field,
+        /** The empty Find input is no field for `?`: a query never starts with it. */
+        field: field && !(e.key === "?" && el instanceof HTMLInputElement && !el.value && el.closest("[data-find]")),
         panel: settingsOpenRef.current,
-        overlay: document.querySelector("[data-find]")
-          ? "find"
-          : document.querySelector("[role=dialog]:not([data-triage-drawer]), [role=alertdialog]")
-            ? "dialog"
-            : document.querySelector("[role=menu], [role=listbox]")
-              ? "menu"
-              : null,
+        overlay,
       });
-      if (action === null || (triageRef.current && action !== "find" && action !== "undo")) return;
-      if (action === "find") {
+      if (action === null || (triageRef.current && action !== "find" && action !== "undo" && action !== "keys")) return;
+      if (action === "keys") {
+        e.preventDefault();
+        setKeyList((k) =>
+          overlay === "keys"
+            ? { ...k, open: false }
+            : { open: true, here: keyPlace({ overlay, triage: triageRef.current, stop: focusStop }) },
+        );
+      } else if (action === "find") {
         e.preventDefault();
         setFindOpen((o) => !o);
       } else if (action === "undo") {
@@ -3933,6 +3895,7 @@ function App() {
           catchUpOn={catchUpOn}
           setPick={pickCli}
           setCatchUp={setCatchUp}
+          openKeys={() => setKeyList({ open: true, here: "page" })}
         />
       )}
       <FindDialog
@@ -4002,6 +3965,11 @@ function App() {
         live={live}
         message=""
         onOpenChange={(open) => setSendTo((s) => ({ ...s, open }))}
+      />
+      <KeyListDialog
+        open={keyList.open}
+        here={keyList.here}
+        onOpenChange={(open) => setKeyList((k) => ({ ...k, open }))}
       />
       {!triage && !findOpen && !settingsOpen && <HoldLegend />}
     </TooltipProvider>

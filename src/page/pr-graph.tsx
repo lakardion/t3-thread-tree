@@ -902,6 +902,7 @@ export function PrGraphDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
+        data-pr-graph=""
         onOpenAutoFocus={(e) => {
           if (focusCard(startCard("open"))) {
             e.preventDefault();
