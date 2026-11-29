@@ -218,10 +218,6 @@ The update changes saved state in these ways. The page writes no other migration
 - **Pins.** A pin of a map whose map thread is the root keeps its `map:<key>` id. A pin of a map that now nests in a larger group sleeps, because that group pins by its root id.
 - **Hand marks.** The server no longer reads `~/.config/t3-thread-tree/map-threads` and leaves the file on disk. `MAP_THREADS_FILE` and `POST /map-threads` go, and the "Mark as map thread" button goes. A thread that the user marked shows as the root of a plain Lineage group when it launched threads.
 
-### README
-
-In the build change, replace "Map groups" in "What you get" with "Lineage groups": threads that an agent launched sit in one group under the thread that started them, with a count and a fold. A group that works on one Wayfinder map has an amber rail and the map name. When the first thread is settled, a header keeps its place. Remove the hand mark and its file.
-
 ### Left out
 
 - Map progress (tickets closed, frontier count). The app reads no ticket file. Only the PR graph reads `map.md` (see "PR graph").
@@ -1238,10 +1234,6 @@ Tickets 02 and 05 each run one smoke test against the real T3, with `bun start`:
 2. Send: `POST /t3/send` to that new thread. Expect `200`, and the message shows in the thread in T3 Code.
 3. Clean up: archive the smoke thread in T3 Code.
 
-### README
-
-[Ticket 02](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/send-message/tickets/02-send-endpoints.md) adds `T3_BIN` to Setup in `README.md` and the demo knobs to Run.
-
 ## Suggested replies
 
 Source: wayfinder map `suggested-replies` in the wiki (`t3-thread-tree/issues/suggested-replies/`). Ticket 01 mines the replies, ticket 02 fixes the pool, ticket 04 fixes the place and the click, and ticket 06 picks cue rules over the Local model.
@@ -1439,7 +1431,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 - **electron-builder** packages the app into `release/`, `arm64`, with the sidecar and the Apple model helper through `extraResources` (`dist/sidecar/server` → `server`, `dist/sidecar/apple-model` → `apple-model`). `desktop:dmg` and `desktop:install` run `build:apple-helper` after `build:sidecar`. Product name "T3 Thread Tree".
 - **Signing:** ad-hoc (`codesign -s -`), with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` for the sidecar. No Developer ID, no notarization.
-- **Install paths** (all in the README):
+- **Install paths:**
   - `.dmg` from GitHub Releases. The first open needs System Settings › Privacy & Security › "Open Anyway", or `xattr -dr com.apple.quarantine "/Applications/T3 Thread Tree.app"`.
   - From source: `bun run desktop:install` builds the sidecar, bundles main and preload, runs electron-builder `--dir`, signs ad-hoc and copies the `.app` to `/Applications`.
   - Browser: `bun start`, as today.
@@ -1456,10 +1448,6 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 - `bun run check` keeps its name. It also formats, lints, typechecks and tests `src/desktop/`.
 - CI also runs `bun run build:sidecar` on ubuntu (cross-compile to `bun-darwin-arm64`). CI does not package the app.
-
-### README
-
-Each build ticket updates the README for its own part: the "What you get" entry, and Requirements, Setup, Run and "How it works" when they change. Ticket 13 adds the install paths.
 
 ## Workflows
 
