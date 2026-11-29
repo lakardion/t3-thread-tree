@@ -8,19 +8,19 @@ export const Cap = ({ children }: { children: string }) => (
   </Hint>
 );
 
-/** Open overlays that pause the Triage keys. The Triage drawer is a dialog too, but not one of them. */
+/** Open overlays that pause the Triage keys: Find, the Settings panel, a dialog, a menu. The Triage drawer is a dialog too, but not one of them. */
 export const PAUSE_KEYS =
-  "[data-find], [role=dialog]:not([data-triage-drawer]), [role=alertdialog], [role=menu], [role=listbox]";
+  "[data-find], [data-settings], [role=dialog]:not([data-triage-drawer]), [role=alertdialog], [role=menu], [role=listbox]";
 
 /** The controls that Space and Enter press. */
 const CONTROL =
   "button, a[href], summary, select, [role=button], [role=link], [role=checkbox], [role=switch], [role=radio], [role=tab], [role=combobox], [role=menuitem], [role=option]";
 
-/** True when Space or Enter belongs to the focused control: one outside the Triage card. */
-export const skipsCard = (key: string, focus: { control: boolean; inCard: boolean }) =>
-  (key === " " || key === "Enter") && focus.control && !focus.inCard;
+/** True when Space or Enter belongs to the focused control, inside or outside the Triage card. */
+export const skipsCard = (key: string, focus: { control: boolean }) =>
+  (key === " " || key === "Enter") && focus.control;
 
-/** Runs `on` for each plain key press while mounted. Pauses with a dialog, menu or Find open, and with a modifier down. Leaves Space and Enter to a control outside the card. */
+/** Runs `on` for each plain key press while mounted. Pauses with Find, the Settings panel, a dialog or a menu open, and with a modifier down. Leaves Space and Enter to a focused control. */
 export function useTriageKeys(on: (e: KeyboardEvent, inField: boolean) => void) {
   const latest = useRef(on);
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useTriageKeys(on: (e: KeyboardEvent, inField: boolean) => void) 
         e.target instanceof HTMLElement &&
         !!e.target.closest("input, textarea, [contenteditable]:not([contenteditable=false])");
       const a = document.activeElement;
-      if (skipsCard(e.key, { control: !!a?.matches(CONTROL), inCard: !!a?.closest("[data-triage]") })) return;
+      if (skipsCard(e.key, { control: !!a?.matches(CONTROL) })) return;
       latest.current(e, inField);
     };
     addEventListener("keydown", onKey);
