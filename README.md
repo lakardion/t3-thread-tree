@@ -58,7 +58,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Suggested replies:** the send dialog offers reply chips, such as `commit push`, from the last agent message.
 - **Looks done:** finds threads that look finished and settles them in one step, with undo. The eye button on a row shows the last message of the thread in the same dialog, with Markdown formatting, so you can examine the thread before you settle it.
 - **Views:** Tree or Flat, group by T3 project, Linear project or status, and drag rows into your own order. "Collapse all" and "Expand all" fold every group in the tree, and every Lineage group and Linear section in the flat view.
-- **Find and keys:** Cmd+K searches all threads. Hold Alt/Option to see the keys next to the controls, and a bar with the other keys. Settings lists all keys. When you close a dialog, Triage or Settings, focus goes back to where you were.
+- **Find and keys:** Cmd+K searches all threads. Press `e` on a row to settle it, and Cmd+Z or Undo to bring it back to its place in the tree. `,` opens Settings, and `d` opens Looks done. Hold Alt/Option to see the keys next to the controls, and a bar with the other keys. Settings lists all keys. When you close a dialog, Triage or Settings, focus goes back to where you were.
 
 [SPEC.md](SPEC.md) gives the full rules for each feature.
 

@@ -38,6 +38,12 @@ import { useFit, WorkflowStarter } from "./workflow-start.tsx";
 /** Opens the send dialog for a thread. Null where rows cannot send. */
 export const SendTo = createContext<{ t3cli: CliStatus | null; open: (id: string) => void } | null>(null);
 
+/** Called after a thread settles or unsettles, for the Undo toast and the reveal. */
+export const Settles = createContext<{ settled: (id: string) => void; unsettled: (id: string) => void }>({
+  settled: () => {},
+  unsettled: () => {},
+});
+
 /** Closes the Row menu that holds the item. */
 const MenuClose = createContext<() => void>(() => {});
 
@@ -248,12 +254,14 @@ function PinItem({ id, group }: { id: string; group: boolean }) {
 /** Mount it with `key={String(t.settled)}` so that an error clears when the state changes. */
 function SettleItem({ t }: { t: ThreadNode }) {
   const close = useContext(MenuClose);
+  const settles = useContext(Settles);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>();
   return (
     <MenuItem
       icon={busy ? <LoaderCircle className="animate-spin" /> : t.settled ? <Undo2 /> : <CircleCheckBig />}
       label={t.settled ? "Unsettle" : "Settle"}
+      kbd="e"
       off={busy}
       danger={!!err}
       note={err}
@@ -263,8 +271,10 @@ function SettleItem({ t }: { t: ThreadNode }) {
         setErr(undefined);
         const r = await postSettle(t.id, !t.settled);
         setBusy(false);
-        if (r.ok) close();
-        else setErr(r.err.error);
+        if (!r.ok) return setErr(r.err.error);
+        close();
+        if (t.settled) settles.unsettled(t.id);
+        else settles.settled(t.id);
       }}
     />
   );

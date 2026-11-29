@@ -15,6 +15,8 @@ export type KeyContext = {
   overlay: "find" | "dialog" | "menu" | null;
   /** The kind of the focused stop: a thread row, a fold header, or none. */
   stop: "thread" | "header" | null;
+  /** The "Settled N · Undo" toast shows. */
+  toast: boolean;
 };
 
 /** The action of a key press, or null when the page does nothing. */
@@ -35,6 +37,10 @@ export function pageKey(
   | "graph"
   | "menu"
   | "graphAll"
+  | "settle"
+  | "undo"
+  | "settings"
+  | "looksDone"
   | null {
   if (
     e.key.toLowerCase() === "k" &&
@@ -43,11 +49,20 @@ export function pageKey(
     (ctx.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
   )
     return ctx.overlay === "dialog" || ctx.overlay === "menu" ? null : "find";
+  if (
+    e.key.toLowerCase() === "z" &&
+    !e.altKey &&
+    !e.shiftKey &&
+    (ctx.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
+  )
+    return ctx.toast && !e.defaultPrevented && !ctx.field && !ctx.panel && !ctx.overlay ? "undo" : null;
   /** Shift with `g`, so Caps Lock alone does not open it. */
   const graphAll = e.shiftKey && e.key.toLowerCase() === "g" && !e.metaKey && !e.ctrlKey && !e.altKey;
   if (!graphAll && (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)) return null;
-  if (e.defaultPrevented) return null;
-  if (ctx.field || ctx.panel || ctx.overlay) return null;
+  if (e.defaultPrevented || ctx.field || ctx.overlay) return null;
+  /** Opens and closes the Settings panel, so it passes the panel guard. */
+  if (e.key === ",") return e.repeat ? null : "settings";
+  if (ctx.panel) return null;
   if (graphAll) return e.repeat ? null : "graphAll";
   /** Moves repeat; the arrows move only from a stop, else the page scrolls. */
   if (e.key === "j" || (ctx.stop && e.key === "ArrowDown")) return "down";
@@ -58,10 +73,12 @@ export function pageKey(
   if (ctx.stop && e.key === "l") return "expand";
   if (ctx.stop && e.key === "h") return "collapse";
   if (ctx.stop === "thread" && e.key === "s") return "send";
+  if (ctx.stop === "thread" && e.key === "e") return "settle";
   if (ctx.stop && e.key === "p") return "pin";
   if (ctx.stop && e.key === "g") return "graph";
   if (ctx.stop && e.key === "m") return "menu";
   if (e.key === "n") return "next";
+  if (e.key === "d") return "looksDone";
   return e.key === "t" ? "triage" : null;
 }
 

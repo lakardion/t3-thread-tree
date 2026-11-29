@@ -15,6 +15,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 import type { SendError } from "../shared/send.ts";
+import { MAC, UNDO_KEY } from "./find.tsx";
+import { Hint } from "./key-hints.tsx";
 import { reasonText, type Offer, type Skip } from "./looks-done.ts";
 import { Markdown } from "./markdown.tsx";
 import { ProjectIcon } from "./project-icon.tsx";
@@ -29,7 +31,17 @@ export function LooksDoneButton({ count, onOpen }: { count: number; onOpen: () =
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5" aria-label={`${count} look done`} onClick={onOpen}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          aria-label={`${count} look done`}
+          aria-keyshortcuts="d"
+          onClick={onOpen}
+        >
+          <Hint surface="header" className="-top-2 -right-2">
+            d
+          </Hint>
           <CircleCheckBig />
           <span className="max-compact:hidden">{count} look done</span>
           <span className="tabular-nums min-compact:hidden">{count}</span>
@@ -257,8 +269,16 @@ export function LooksDoneDialog({
   );
 }
 
-/** "Settled N · Undo" for 10 s. Undo unsettles the threads. */
-export function UndoToast({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+/** "Settled N · Undo" for 10 s. Undo unsettles the threads, then calls `onUndone` with them. */
+export function UndoToast({
+  ids,
+  onUndone,
+  onClose,
+}: {
+  ids: string[];
+  onUndone: (ids: string[]) => void;
+  onClose: () => void;
+}) {
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -282,7 +302,10 @@ export function UndoToast({ ids, onClose }: { ids: string[]; onClose: () => void
       }
     }
     setBusy(false);
-    if (failed.length === 0) return onClose();
+    if (failed.length === 0) {
+      onUndone(left);
+      return onClose();
+    }
     setLeft(failed);
     setError(message);
   };
@@ -292,8 +315,18 @@ export function UndoToast({ ids, onClose }: { ids: string[]; onClose: () => void
       className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
     >
       <span>{error ?? `Settled ${ids.length} ·`}</span>
-      <Button variant="ghost" size="xs" disabled={busy} onClick={() => void undo()}>
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={busy}
+        aria-keyshortcuts={MAC ? "Meta+Z" : "Control+Z"}
+        data-undo-settle=""
+        onClick={() => void undo()}
+      >
         Undo
+        <Hint surface="header" className="-top-2 -right-2">
+          {UNDO_KEY}
+        </Hint>
       </Button>
     </div>
   );

@@ -22,6 +22,7 @@ import { fits } from "./workflow-start.ts";
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 export const FIND_KEY = MAC ? "⌘K" : "Ctrl+K";
 export const SEND_KEY = MAC ? "⌘↵" : "Ctrl+↵";
+export const UNDO_KEY = MAC ? "⌘Z" : "Ctrl+Z";
 
 /** The most threads that the empty query lists. */
 const RECENT_MAX = 8;
