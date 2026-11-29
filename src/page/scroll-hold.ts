@@ -9,11 +9,12 @@ export type Hold = { top: number; height: number; room: number };
  * the distance to the scroll end.
  */
 export function holdStep(s: Hold, top: number, height: number, view: number, armed: boolean): Hold {
-  if (armed && top < s.top && s.top + view > height) {
-    const missing = s.top + view - height;
+  /** Whole pixels only: a sub-pixel scroll offset the browser rounds would otherwise hold and trim on every frame. */
+  if (armed && s.top - top >= 1 && s.top + view - height >= 1) {
+    const missing = Math.ceil(s.top + view - height);
     return { top: s.top, height: height + missing, room: s.room + missing };
   }
-  const trim = Math.min(s.room, Math.max(0, height - (top + view)));
+  const trim = Math.min(s.room, Math.max(0, Math.floor(height - (top + view))));
   return { top, height: height - trim, room: s.room - trim };
 }
 

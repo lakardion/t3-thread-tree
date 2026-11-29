@@ -45,6 +45,17 @@ describe("holdStep", () => {
     expect(holdStep(held, 500, 1000, 500, true)).toEqual(held);
   });
 
+  test("a sub-pixel rounding of the scroll offset neither holds nor trims", () => {
+    const held = { top: 672.5, height: 1573, room: 310 };
+    const rounded = holdStep(held, 672, 1572, 900, true);
+    expect(rounded.room).toBe(310);
+    expect(holdStep(rounded, 672.5, 1573, 900, true).room).toBe(310);
+  });
+
+  test("a fractional clamp holds whole pixels", () => {
+    expect(holdStep({ top: 500.5, height: 1000.5, room: 0 }, 400, 900, 500, true).room).toBe(101);
+  });
+
   test("growth into room shrinks the room by the growth", () => {
     expect(holdStep({ top: 500, height: 1000, room: 100 }, 500, 1040, 500, true).room).toBe(60);
   });
