@@ -3418,9 +3418,15 @@ function App() {
   useEffect(() => {
     const root = listRef.current;
     if (!root) return;
+    /** What had focus when focus left the list. Focus that comes back to it is a restore, which keeps the hover target. */
+    let away: EventTarget | null = null;
     const onIn = (e: FocusEvent) => {
-      hover.clear();
       const t = e.target;
+      if (!(t instanceof Node && root.contains(t))) away ??= e.relatedTarget;
+      else {
+        if (t !== away) hover.clear();
+        away = null;
+      }
       last.current =
         t instanceof HTMLElement && t.matches("[data-stop]")
           ? { id: t.dataset.stop!, index: stopsIn(root).indexOf(t) }
@@ -3433,6 +3439,7 @@ function App() {
       const xy = `${e.clientX},${e.clientY}`;
       if (e.pointerType === "touch" || xy === lastXY) return;
       lastXY = xy;
+      if (triageRef.current || settingsOpenRef.current) return hover.clear();
       const t = e.target instanceof Element ? e.target : null;
       const row = t?.closest(".thread-row, .map-head");
       hover.hover(
@@ -3441,7 +3448,12 @@ function App() {
           : t?.closest("[data-stop]")) ?? null,
       );
     };
-    const unhover = () => hover.clear();
+    /** An overlay that opens under a still mouse also fires a leave; only a leave out of the list box clears. */
+    const unhover = (e: PointerEvent) => {
+      const r = root.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) hover.clear();
+    };
+    const onTab = (e: KeyboardEvent) => e.key === "Tab" && hover.clear();
     /** Keeps focus on the same stop, or on the stop at its old index when it left, as the tree updates. */
     const mo = new MutationObserver(() => {
       const l = last.current;
@@ -3466,7 +3478,9 @@ function App() {
     document.addEventListener("pointerdown", clear, true);
     root.addEventListener("pointermove", onMove);
     root.addEventListener("pointerleave", unhover);
+    document.addEventListener("keydown", onTab, true);
     return () => {
+      document.removeEventListener("keydown", onTab, true);
       root.removeEventListener("pointermove", onMove);
       root.removeEventListener("pointerleave", unhover);
       hover.clear();

@@ -275,9 +275,13 @@
       transparent 45%
     );
   }
-  .thread-row:hover,
+  .thread-row:hover {
+    background: var(--accent);
+  }
+  /** The target of the row keys under the mouse: a thin inset border, not the 2px focus ring. */
   .group\/row:has([data-key-target]) {
     background: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--muted-foreground) 45%, transparent);
   }
 
   .chip-stack {
