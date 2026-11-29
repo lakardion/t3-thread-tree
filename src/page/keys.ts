@@ -13,7 +13,7 @@ export type KeyContext = {
   panel: boolean;
   /** The overlay that is open: Find, another dialog, or a menu or listbox. */
   overlay: "find" | "dialog" | "menu" | null;
-  /** The kind of the focused stop: a thread row, a fold header, or none. */
+  /** The kind of the target stop (the hovered row, else the focused stop): a thread row, a fold header, or none. */
   stop: "thread" | "header" | null;
   /** The "Settled N · Undo" toast shows. */
   toast: boolean;

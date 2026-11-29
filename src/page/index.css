@@ -278,6 +278,11 @@
   .thread-row:hover {
     background: var(--accent);
   }
+  /** The target of the row keys under the mouse: a thin inset border, not the 2px focus ring. */
+  .group\/row:has([data-key-target]) {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+  }
 
   .chip-stack {
     background: linear-gradient(135deg, color-mix(in oklch, var(--primary) 10%, var(--card)), var(--card));
@@ -328,8 +333,10 @@
 }
 [data-key-hints] .key-hint:not([data-hint="row"], [data-hint="card"]),
 [data-key-hints] [data-pr]:focus .key-hint[data-hint="card"],
-[data-key-hints] .thread-row:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
-[data-key-hints] .map-head:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
+[data-key-hints]:not(:has([data-key-target])) .thread-row:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
+[data-key-hints]:not(:has([data-key-target])) .map-head:has([data-stop]:focus-visible) .key-hint[data-hint="row"],
+[data-key-hints] .thread-row:has([data-key-target]) .key-hint[data-hint="row"],
+[data-key-hints] .map-head:has([data-key-target]) .key-hint[data-hint="row"],
 [data-key-hints] [data-row]:focus-visible > .key-hint[data-hint="row"] {
   display: inline-flex;
 }
