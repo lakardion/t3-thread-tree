@@ -13,6 +13,7 @@ import type { Workflow } from "../shared/workflow-start.ts";
 import { ago, agoAt } from "./format.ts";
 import { graphActionMatches } from "./graph-scope.ts";
 import { IconState } from "./icon-state.tsx";
+import { InstallFind } from "./install-offer.prototype.tsx";
 import { findEnter } from "./keys.ts";
 import { needsYou } from "./needs-you.ts";
 import { StatusIcon } from "./status-icon.tsx";
@@ -117,6 +118,7 @@ function StartGroup({
   if (!workflows) return null;
   const list = workflows.filter((w) => fits(w, { kind: "none" }));
   const shown = list.filter((w) => w.name.toLowerCase().includes(text.toLowerCase()));
+  if (list.length === 0) return <InstallFind base={noWorkflowsText(workflowsEnabled)} />;
   if (shown.length === 0)
     return (
       <IconState icon={<WorkflowIcon className="size-6" aria-hidden />}>

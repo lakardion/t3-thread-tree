@@ -127,6 +127,7 @@ import {
 import { GroupingSection } from "./grouping.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
+import { InstallProtoBar } from "./install-offer.prototype.tsx";
 import { Hint, useKeyHints } from "./key-hints.tsx";
 import { KeyListDialog, PAGE_KEYS } from "./key-list.tsx";
 import { keyPlace, pageKey, type KeyContext, type KeyPlace } from "./keys.ts";
@@ -3902,6 +3903,7 @@ function App() {
           openKeys={() => setKeyList({ open: true, here: "page" })}
         />
       )}
+      <InstallProtoBar />
       <FindDialog
         open={findOpen}
         setOpen={setFindOpen}

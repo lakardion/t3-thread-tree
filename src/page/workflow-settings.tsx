@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 import type { CliStatus, SendError, StoreValue } from "../shared/send.ts";
 import type { Setting, Workflow } from "../shared/workflow-start.ts";
+import { InstallSettings } from "./install-offer.prototype.tsx";
 import { postSetting } from "./send.ts";
 import { Fold, HINT, SettingsGroup } from "./settings-ui.tsx";
 
@@ -223,6 +224,7 @@ export function WorkflowSettings({
 
   return (
     <SettingsGroup title="Workflows">
+      <InstallSettings />
       {empty !== null || loadError ? (
         <p className={cn(HINT, "m-0 flex gap-1.5 px-3 py-2.5")}>
           {scanError && <TriangleAlert className="size-3.5 shrink-0 text-status-needs-input-fg" />}
