@@ -160,7 +160,7 @@ export function MapGroup({
                 className="flex min-w-0 items-center gap-2 text-left select-none after:absolute after:inset-0 pointer-coarse:min-h-11"
               >
                 <Chevron open={open} />
-                <Icon className={cn("size-3.5 flex-none", tone)} aria-label={iconLabel} />
+                <span className="sr-only">{iconLabel}</span>
                 <span className="truncate font-semibold">{info.name}</span>
                 <HeadNote parts={[tip]} />
               </button>
