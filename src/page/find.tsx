@@ -13,6 +13,7 @@ import type { Workflow } from "../shared/workflow-start.ts";
 import { ago, agoAt } from "./format.ts";
 import { graphActionMatches } from "./graph-scope.ts";
 import { IconState } from "./icon-state.tsx";
+import { findEnter } from "./keys.ts";
 import { needsYou } from "./needs-you.ts";
 import { StatusIcon } from "./status-icon.tsx";
 import { byNewest, lastRunOf } from "./view.ts";
@@ -89,6 +90,7 @@ function Row({ h, now, canShow, open, show }: RowProps) {
 type BodyProps = {
   list: Hit[];
   canShow: (id: string) => boolean;
+  enterShows: boolean;
   now: number;
   open: (h: Hit) => void;
   show: (id: string) => void;
@@ -136,7 +138,7 @@ function StartGroup({
 }
 
 /** The search and the results. It mounts with the dialog, so the query and the settled search reset on close. */
-function FindBody({ list, canShow, now, open, show, workflows, start, openGraph }: BodyProps) {
+function FindBody({ list, canShow, enterShows, now, open, show, workflows, start, openGraph }: BodyProps) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState("");
   const [settledMode, setSettledMode] = useState(false);
@@ -168,11 +170,15 @@ function FindBody({ list, canShow, now, open, show, workflows, start, openGraph 
   const byValue = new Map([...active, ...settled].map((h) => [h.t.id, h]));
   const row = (h: Hit) => <Row key={h.t.id} h={h} now={now} canShow={canShow(h.t.id)} open={open} show={show} />;
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Enter" || !e.shiftKey) return;
+    if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
     /** cmdk skips its own select on a handled event. */
-    e.preventDefault();
+    if (e.shiftKey) e.preventDefault();
     const h = byValue.get(sel);
-    if (h && canShow(h.t.id)) show(h.t.id);
+    if (!h) return;
+    const action = findEnter(e, { mac: MAC, enterShows, canShow: canShow(h.t.id) });
+    if (action) e.preventDefault();
+    if (action === "show") show(h.t.id);
+    else if (action === "open") open(h);
   };
   return (
     <Command
@@ -252,13 +258,14 @@ function FindBody({ list, canShow, now, open, show, workflows, start, openGraph 
 
 /**
  * Finds any loaded thread. Enter or a click opens it. Shift+Enter or the row button closes the dialog and shows the
- * row in the tree.
+ * row in the tree. With `enterShows`, Enter shows the row and Cmd+Enter (Ctrl+Enter off macOS) opens the thread.
  */
 export function FindDialog({
   open,
   setOpen,
   list,
   canShow,
+  enterShows,
   reveal,
   now,
   workflows,
@@ -269,6 +276,7 @@ export function FindDialog({
   setOpen: (o: boolean) => void;
   list: Hit[];
   canShow: (id: string) => boolean;
+  enterShows: boolean;
   reveal: (id: string) => Promise<boolean>;
   now: number;
   workflows: Workflow[] | null;
@@ -296,6 +304,7 @@ export function FindDialog({
         <FindBody
           list={list}
           canShow={canShow}
+          enterShows={enterShows}
           now={now}
           workflows={workflows}
           start={(w) => {

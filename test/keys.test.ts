@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { graphKey, pageKey, type GraphKeyContext, type KeyContext, type KeyEvent } from "../src/page/keys.ts";
+import {
+  findEnter,
+  graphKey,
+  pageKey,
+  type GraphKeyContext,
+  type KeyContext,
+  type KeyEvent,
+} from "../src/page/keys.ts";
 
 const ev = (key: string, mods: Partial<KeyEvent> = {}): KeyEvent => ({
   key,
@@ -286,5 +293,40 @@ describe("Looks done key", () => {
   test("does nothing in a field, with the panel or an overlay", () => {
     for (const c of [{ field: true }, { panel: true }, { overlay: "dialog" as const }])
       expect(pageKey(ev("d"), ctx(c))).toBeNull();
+  });
+});
+
+describe("findEnter", () => {
+  const on = { mac: true, enterShows: true, canShow: true };
+  const off = { ...on, enterShows: false };
+
+  test("off: Enter and Cmd+Enter are left to cmdk", () => {
+    expect(findEnter(ev("Enter"), off)).toBeNull();
+    expect(findEnter(ev("Enter", { metaKey: true }), off)).toBeNull();
+  });
+
+  test("on: Enter shows, or is left to cmdk when it cannot show", () => {
+    expect(findEnter(ev("Enter"), on)).toBe("show");
+    expect(findEnter(ev("Enter"), { ...on, canShow: false })).toBeNull();
+  });
+
+  test("on: Cmd+Enter opens on mac, Ctrl+Enter off macOS, and the wrong modifier is a plain Enter", () => {
+    expect(findEnter(ev("Enter", { metaKey: true }), on)).toBe("open");
+    expect(findEnter(ev("Enter", { metaKey: true }), { ...on, canShow: false })).toBe("open");
+    expect(findEnter(ev("Enter", { ctrlKey: true }), { ...on, mac: false })).toBe("open");
+    expect(findEnter(ev("Enter", { ctrlKey: true }), on)).toBe("show");
+    expect(findEnter(ev("Enter", { metaKey: true, ctrlKey: true }), on)).toBe("show");
+    expect(findEnter(ev("Enter", { metaKey: true }), { ...on, mac: false })).toBe("show");
+  });
+
+  test("Shift+Enter shows when it can, in both modes, and wins over Cmd", () => {
+    expect(findEnter(ev("Enter", { shiftKey: true }), off)).toBe("show");
+    expect(findEnter(ev("Enter", { shiftKey: true }), on)).toBe("show");
+    expect(findEnter(ev("Enter", { shiftKey: true }), { ...on, canShow: false })).toBeNull();
+    expect(findEnter(ev("Enter", { shiftKey: true, metaKey: true }), on)).toBe("show");
+  });
+
+  test("another key is ignored", () => {
+    expect(findEnter(ev("a"), on)).toBeNull();
   });
 });
