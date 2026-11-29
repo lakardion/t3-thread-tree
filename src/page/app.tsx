@@ -176,6 +176,7 @@ import { PinnedMark, Pins } from "./pin-button.tsx";
 import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
 import {
   flag,
+  FIND_ENTER_SHOWS_KEY,
   forget,
   idSet,
   KEY_HINTS_KEY,
@@ -1091,6 +1092,8 @@ type PanelProps = LinearProps &
     setStatusText: (v: boolean) => void;
     keyHints: boolean;
     setKeyHints: (v: boolean) => void;
+    findEnterShows: boolean;
+    setFindEnterShows: (v: boolean) => void;
     projectNames: boolean;
     setProjectNames: (v: boolean) => void;
     canReset: boolean;
@@ -1181,6 +1184,16 @@ function SettingsPanel(p: PanelProps) {
           </Row>
           <Row label="Show key hints" htmlFor="key-hints">
             <Switch id="key-hints" checked={p.keyHints} onCheckedChange={p.setKeyHints} />
+          </Row>
+          <Row
+            label={
+              <span>
+                Enter in Find (<Kbd>{FIND_KEY}</Kbd>) shows the thread in the tree
+              </span>
+            }
+            htmlFor="find-enter-shows"
+          >
+            <Switch id="find-enter-shows" checked={p.findEnterShows} onCheckedChange={p.setFindEnterShows} />
           </Row>
           <Row label="Show project names in rows" htmlFor="project-names">
             <Switch id="project-names" checked={p.projectNames} onCheckedChange={p.setProjectNames} />
@@ -2993,6 +3006,7 @@ function App() {
   const [projectNames, setProjectNames] = usePref(PROJECT_NAMES_KEY, flag(true));
   const [statusText, setStatusText] = usePref(STATUS_TEXT_KEY, flag(true));
   const [keyHints, setKeyHints] = usePref(KEY_HINTS_KEY, flag(true));
+  const [findEnterShows, setFindEnterShows] = usePref(FIND_ENTER_SHOWS_KEY, flag(false));
   const [needsOnly, setNeedsOnly] = usePref(FILTER_KEY, NEEDS_ONLY);
   const [theme, setTheme] = usePref(THEME_KEY, oneOf(THEMES, "system"));
   const [sortBy, setSortBy] = usePref(SORT_KEY, oneOf<SortBy>(["manual", "updated"], "manual"));
@@ -3897,6 +3911,8 @@ function App() {
           setStatusText={setStatusText}
           keyHints={keyHints}
           setKeyHints={setKeyHints}
+          findEnterShows={findEnterShows}
+          setFindEnterShows={setFindEnterShows}
           projectNames={projectNames}
           setProjectNames={setProjectNames}
           canReset={Object.keys(orders).length + Object.keys(linearOrders).length > 0}
@@ -3924,6 +3940,7 @@ function App() {
         setOpen={setFindOpen}
         list={hits(full.projects)}
         canShow={(id) => inView.has(id)}
+        enterShows={findEnterShows}
         reveal={reveal}
         now={now}
         workflows={tree?.workflows ?? null}

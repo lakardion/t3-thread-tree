@@ -24,6 +24,9 @@ export const forget = (k: string) => {
 /** The "Show key hints" switch, read by the main page and the Up next window. */
 export const KEY_HINTS_KEY = "thread-tree:key-hints";
 
+/** The "Enter in Find shows the thread in the tree" switch. */
+export const FIND_ENTER_SHOWS_KEY = "thread-tree:find-enter-shows";
+
 /** How a pref reads from and writes to its stored text. `parse` gets `null` when nothing is stored. */
 export type Codec<T> = { parse: (raw: string | null) => T; format: (v: T) => string };
 

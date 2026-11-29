@@ -123,3 +123,14 @@ export function graphKey(e: KeyEvent, ctx: GraphKeyContext): GraphAction | null 
   if (e.key === "s") return "scope";
   return e.key === "r" ? "refresh" : null;
 }
+
+/** The Find action of an Enter press on a thread result, or null to leave it to cmdk, which opens the thread. */
+export function findEnter(
+  e: KeyEvent,
+  o: { mac: boolean; enterShows: boolean; canShow: boolean },
+): "open" | "show" | null {
+  if (e.key !== "Enter") return null;
+  if (e.shiftKey) return o.canShow ? "show" : null;
+  if (o.enterShows && (o.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return "open";
+  return o.enterShows && o.canShow ? "show" : null;
+}
