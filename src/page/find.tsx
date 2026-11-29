@@ -168,7 +168,9 @@ function FindBody({ list, canShow, enterShows, now, open, show, workflows, start
   const settled = settledMode && query && settledHits.q === query ? settledHits.hits : [];
   const offerSettled = query !== "" && !settledMode;
   const byValue = new Map([...active, ...settled].map((h) => [h.t.id, h]));
-  const row = (h: Hit) => <Row key={h.t.id} h={h} now={now} canShow={canShow(h.t.id)} open={open} show={show} />;
+  const row = (h: Hit) => (
+    <Row key={h.t.id} h={h} now={now} canShow={!enterShows && canShow(h.t.id)} open={open} show={show} />
+  );
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
     /** cmdk skips its own select on a handled event. */
