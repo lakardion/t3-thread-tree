@@ -1,4 +1,4 @@
-import { ExternalLink, Map as MapIcon, Network } from "lucide-react";
+import { ExternalLink, Map as MapIcon, MessageSquare, Network } from "lucide-react";
 import { useContext, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { rowPin } from "./row-menu.ts";
-import { Chevron, OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
+import { Chevron, END_SLOT, OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 import { folds } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
@@ -126,9 +126,16 @@ export function MapGroup({
         ]
       : []),
   ];
-  const countText = (
-    <span className="flex-none text-[11px] text-muted-foreground tabular-nums" title="Members">
-      {count}
+  const countLabel = count === 1 ? "1 thread" : `${count} threads`;
+  const memberCount = open ? null : (
+    <span role="img" aria-label={countLabel} title={countLabel} className="relative flex">
+      <MessageSquare className="size-3.5 text-muted-foreground" aria-hidden />
+      <span
+        aria-hidden
+        className="absolute -top-1.5 -right-2 min-w-3.5 rounded-full bg-muted px-0.5 text-center text-[9px] leading-3.5 font-medium text-foreground tabular-nums"
+      >
+        {count}
+      </span>
     </span>
   );
 
@@ -187,13 +194,10 @@ export function MapGroup({
                   </span>
                 )}
               </span>
-              <RowMenu
-                stop={t.id}
-                className={cn(ROW_BUTTON, "relative z-10 ml-auto")}
-                pin={pin ? { id: pin.id } : undefined}
-                graph={scope}
-              />
-              {countText}
+              <span className="relative z-10 ml-auto flex flex-none items-center gap-1.5">
+                <RowMenu stop={t.id} className={ROW_BUTTON} pin={pin ? { id: pin.id } : undefined} graph={scope} />
+                <span className={END_SLOT}>{memberCount}</span>
+              </span>
             </div>
           ) : (
             <ul className="m-0 min-w-0 list-none p-0">
@@ -221,7 +225,7 @@ export function MapGroup({
                     <Chevron open={open} />
                   </Button>
                 }
-                end={countText}
+                end={<span className={END_SLOT}>{memberCount}</span>}
               />
             </ul>
           )}

@@ -45,6 +45,9 @@ const MenuClose = createContext<() => void>(() => {});
 export const ROW_BUTTON =
   "size-5 rounded-[6px] motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
+/** The end slot of a row: as wide as a row button, so that every `⋯` lines up. */
+export const END_SLOT = "flex w-5 flex-none items-center justify-center pointer-coarse:min-w-11";
+
 /** The fold chevron: points right when closed, down when open. */
 export const Chevron = ({ open }: { open: boolean }) => (
   <ChevronRight
