@@ -1,7 +1,22 @@
-import { ArrowRight, CheckCheck, CircleCheckBig, ExternalLink, Inbox, LoaderCircle, Moon, Send, X } from "lucide-react";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowRight,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  CircleCheckBig,
+  ExternalLink,
+  Inbox,
+  LoaderCircle,
+  MessageSquareText,
+  Moon,
+  Send,
+  X,
+} from "lucide-react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Drawer as DrawerPrimitive } from "vaul";
 
 import { Button } from "@/components/ui/button";
+import { Drawer, DrawerPortal, DrawerTitle } from "@/components/ui/drawer";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,7 +40,7 @@ import { Hint } from "./key-hints.tsx";
 import { hasCatchUpLine } from "./needs-you.ts";
 import { CONTROLS } from "./opener-focus.ts";
 import { Reveal } from "./reveal.tsx";
-import { RunCard } from "./run-card.tsx";
+import { RunCard, RunIcon } from "./run-card.tsx";
 import { CliGate, LastMessage, SendErrorAlert, useLastMessage } from "./send-dialog.tsx";
 import { postSend, postSettle, postSnooze, type Result } from "./send.ts";
 import { STATUS, StatusIcon } from "./status-icon.tsx";
@@ -112,10 +127,43 @@ type CardProps = {
   onSkip: () => void;
   onFinish: (outcome: Outcome) => void;
   close: () => void;
+  /** Set in the narrow drawer: the card turns compact and gets a fold button. */
+  fold?: () => void;
 };
 
+/** The 44 px touch target of the small icon buttons of the drawer. */
+const TOUCH = "pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+
+/** An icon action with its label in a tooltip and its key as a key hint. */
+function IconAction({
+  label,
+  cap,
+  onClick,
+  children,
+}: {
+  label: string;
+  cap: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" className={TOUCH} aria-label={label} onClick={onClick}>
+          {children}
+          <Cap>{cap}</Cap>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label} · {cap}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** One card. Keyed by thread, so each thread starts with an empty draft and no error. */
-function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFinish, close }: CardProps) {
+function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFinish, close, fold }: CardProps) {
+  const compact = !!fold;
   const [draft, setDraft] = useState("");
   const [more, setMore] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -181,25 +229,39 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
   });
 
   const since = t.since ? ago(t.since, now) : "";
+  const snoozeMenu = (
+    <DropdownMenuContent align="start">
+      {snoozeTimes(new Date(now)).map(({ label, at }) => (
+        <DropdownMenuItem key={label} onSelect={() => snooze(at)}>
+          {label}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  );
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2 text-xs">
+    <div className={cn("flex flex-col", compact ? "gap-1.5" : "gap-2.5")}>
+      <div className="flex min-w-0 items-center gap-2 text-xs">
         <StatusIcon t={t} now={now} />
-        <span className={cn(STATUS[t.status].shape, "font-semibold")}>
+        <span className={cn(STATUS[t.status].shape, "font-semibold whitespace-nowrap")}>
           {SECTIONS.find(([, , statuses]) => statuses.includes(t.status))?.[1]}
         </span>
-        <span className="text-muted-foreground">· {t.phrase}</span>
+        <span className={cn("text-muted-foreground", compact && "min-w-0 truncate")}>· {t.phrase}</span>
         {since && <span className={cn(STATUS[t.status].shape, "tabular-nums")}>{since}</span>}
-        <span className="ml-auto text-muted-foreground tabular-nums">
-          {pos} of {total}
+        <span className="ml-auto whitespace-nowrap text-muted-foreground tabular-nums">
+          {compact ? `${pos}/${total}` : `${pos} of ${total}`}
           {fresh > 0 && <span className="ml-1 text-status-needs-input">+{fresh} new</span>}
         </span>
+        {fold && (
+          <Button variant="ghost" size="icon-xs" className={TOUCH} aria-label="Fold the card" onClick={fold}>
+            <ChevronUp />
+          </Button>
+        )}
         <Button variant="ghost" size="icon-xs" aria-label="Close Triage" onClick={close}>
           <X />
           <Cap>esc</Cap>
         </Button>
       </div>
-      <a href={t.href} className="text-sm font-semibold break-words hover:underline">
+      <a href={t.href} className={cn("text-sm font-semibold break-words hover:underline", compact && "line-clamp-2")}>
         {t.key && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{t.key}</span>}
         {(t.key ? stripKey(t.title, t.key) : t.title) || t.id}
       </a>
@@ -213,13 +275,15 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
       ) : (
         <>
           <CatchUpText t={t} />
-          <button
-            type="button"
-            className="self-start text-xs text-muted-foreground hover:underline"
-            onClick={() => setMore((m) => !m)}
-          >
-            {more ? "Hide" : "Show"} last message <Cap>space</Cap>
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              className="self-start text-xs text-muted-foreground hover:underline"
+              onClick={() => setMore((m) => !m)}
+            >
+              {more ? "Hide" : "Show"} last message <Cap>space</Cap>
+            </button>
+          )}
           {more && <Last t={t} />}
           <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
             {approval ? (
@@ -254,7 +318,7 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                     ref={field}
                     aria-label="Reply"
                     placeholder="Reply…"
-                    rows={2}
+                    rows={compact ? 1 : 2}
                     className="max-h-40 min-h-9 flex-1 resize-none"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -266,36 +330,68 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
                     }}
                   />
                   <CliGate t3cli={t3cli}>
-                    <Button size="sm" disabled={!canSend} onClick={send}>
-                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />} Send <Cap>{SEND_KEY}</Cap>
+                    <Button size={compact ? "icon" : "sm"} aria-label="Send" disabled={!canSend} onClick={send}>
+                      {busy ? <LoaderCircle className="animate-spin" /> : <Send />}
+                      {!compact && "Send"}
+                      <Cap>{SEND_KEY}</Cap>
                     </Button>
                   </CliGate>
                 </div>
               </>
             )}
             {err && <SendErrorAlert err={err} />}
-            <div className="flex flex-wrap items-center gap-1">
-              <Button variant="ghost" size="xs" onClick={settle}>
-                <CircleCheckBig /> Settle <Cap>e</Cap>
-              </Button>
-              <DropdownMenu open={menu} onOpenChange={setMenu}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="xs">
-                    <Moon /> Snooze <Cap>z</Cap>
+            <div className={cn("flex items-center gap-1", !compact && "flex-wrap")}>
+              {compact ? (
+                <>
+                  <IconAction label="Settle" cap="e" onClick={settle}>
+                    <CircleCheckBig />
+                  </IconAction>
+                  <DropdownMenu open={menu} onOpenChange={setMenu}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon-xs" className={TOUCH} aria-label="Snooze">
+                            <Moon />
+                            <Cap>z</Cap>
+                          </Button>
+                        </DropdownMenuTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent>Snooze · z</TooltipContent>
+                    </Tooltip>
+                    {snoozeMenu}
+                  </DropdownMenu>
+                  {!approval && (
+                    <IconAction label="Open in T3" cap="o" onClick={open}>
+                      <ExternalLink />
+                    </IconAction>
+                  )}
+                  <IconAction
+                    label={more ? "Hide last message" : "Show last message"}
+                    cap="space"
+                    onClick={() => setMore((m) => !m)}
+                  >
+                    <MessageSquareText />
+                  </IconAction>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" size="xs" onClick={settle}>
+                    <CircleCheckBig /> Settle <Cap>e</Cap>
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {snoozeTimes(new Date(now)).map(({ label, at }) => (
-                    <DropdownMenuItem key={label} onSelect={() => snooze(at)}>
-                      {label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {!approval && (
-                <Button variant="ghost" size="xs" onClick={open}>
-                  <ExternalLink /> Open in T3 <Cap>o</Cap>
-                </Button>
+                  <DropdownMenu open={menu} onOpenChange={setMenu}>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="xs">
+                        <Moon /> Snooze <Cap>z</Cap>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    {snoozeMenu}
+                  </DropdownMenu>
+                  {!approval && (
+                    <Button variant="ghost" size="xs" onClick={open}>
+                      <ExternalLink /> Open in T3 <Cap>o</Cap>
+                    </Button>
+                  )}
+                </>
               )}
               <Button variant="ghost" size="xs" className="ml-auto" onClick={onSkip}>
                 Skip <Cap>j →</Cap> <ArrowRight />
@@ -354,10 +450,76 @@ function End({
   );
 }
 
-/** The sticky card at the top of the list. It mounts on open, so each open starts a new round. */
 /** The accessible name of a control: its `aria-label`, else its text. */
 const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
 
+/** The narrow tier of the page, `max-narrow:` in CSS: below 720 px. */
+const NARROW = "(width < 45rem)";
+const onNarrow = (fn: () => void) => {
+  const m = matchMedia(NARROW);
+  m.addEventListener("change", fn);
+  return () => m.removeEventListener("change", fn);
+};
+const useNarrow = () => useSyncExternalStore(onNarrow, () => matchMedia(NARROW).matches);
+
+/** The folded drawer: one line with the icon, the title, the place in the queue and the controls. */
+function Strip({
+  t,
+  pos,
+  total,
+  now,
+  unfold,
+  onSkip,
+  close,
+}: {
+  t?: ThreadNode | RunItem;
+  pos: number;
+  total: number;
+  now: number;
+  unfold: () => void;
+  onSkip: () => void;
+  close: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 px-3 pb-2 text-xs">
+      {t && (isRun(t) ? <RunIcon r={t} /> : <StatusIcon t={t} now={now} />)}
+      <button
+        type="button"
+        className="min-w-0 flex-1 truncate text-left text-sm font-semibold hover:underline"
+        onClick={unfold}
+      >
+        {!t ? (
+          "Nothing waits"
+        ) : isRun(t) ? (
+          t.title
+        ) : (
+          <>
+            {t.key && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{t.key}</span>}
+            {(t.key ? stripKey(t.title, t.key) : t.title) || t.id}
+          </>
+        )}
+      </button>
+      {t && (
+        <span className="text-muted-foreground tabular-nums">
+          {pos}/{total}
+        </span>
+      )}
+      <Button variant="ghost" size="icon-xs" className={TOUCH} aria-label="Show the card" onClick={unfold}>
+        <ChevronDown />
+      </Button>
+      {t && (
+        <Button variant="ghost" size="icon-xs" className={TOUCH} aria-label="Skip" onClick={onSkip}>
+          <ArrowRight />
+        </Button>
+      )}
+      <Button variant="ghost" size="icon-xs" className={TOUCH} aria-label="Close Triage" onClick={close}>
+        <X />
+      </Button>
+    </div>
+  );
+}
+
+/** The Triage card: sticky at the top of the list, or a bottom drawer below 720 px. It mounts on open, so each open starts a new round. */
 export function TriageCard({
   queue,
   live,
@@ -393,73 +555,150 @@ export function TriageCard({
     /** `reveal` flushes a render, which React forbids inside an effect. */
     if (id && !onRun) queueMicrotask(() => void revealRef.current(id));
   }, [card.id, onRun]);
-  const sectionRef = useRef<HTMLElement>(null);
+  /** The sticky section or the drawer. State, not a ref: the portal mounts the drawer after the first effects run. */
+  const [box, setBox] = useState<HTMLElement | null>(null);
   /** The accessible name of the control that had focus last, to focus its match on the next card. */
   const lastName = useRef<string | null>(null);
   useEffect(() => {
-    const s = sectionRef.current;
     const onIn = (e: FocusEvent) => e.target instanceof Element && (lastName.current = nameOf(e.target));
-    s?.addEventListener("focusin", onIn);
-    return () => s?.removeEventListener("focusin", onIn);
-  }, []);
+    box?.addEventListener("focusin", onIn);
+    return () => box?.removeEventListener("focusin", onIn);
+  }, [box]);
   /** The card the focus rule last ran for; undefined before the first. */
   const shownKey = useRef<string | null>(undefined);
   const cardKey = card.id && t ? t.id : null;
   /** Open focuses the first control. A new card focuses the control with the last name, if focus fell to `<body>`. */
   useEffect(() => {
-    if (shownKey.current === cardKey) return;
+    const s = box?.querySelector("[data-triage-body]");
+    if (!s || shownKey.current === cardKey) return;
     const first = shownKey.current === undefined;
     shownKey.current = cardKey;
-    const s = sectionRef.current;
-    if (!s || (!first && document.activeElement !== document.body)) return;
+    if (!first && document.activeElement !== document.body) return;
     const controls = [...s.querySelectorAll<HTMLElement>(CONTROLS)];
     (controls.find((c) => !first && nameOf(c) === lastName.current) ?? controls[0])?.focus();
   });
 
+  const narrow = useNarrow();
+  const [folded, setFolded] = useState(false);
+  /** A swipe that ends on the handle also clicks it; that click must not undo the fold. */
+  const dragged = useRef(false);
+  const upcoming = narrow ? [] : card.upcoming.map((id) => live.get(id)?.title || id);
+  const fold = narrow ? () => setFolded(true) : undefined;
+
+  /** The list scroller ends above the drawer, so a revealed row lands where it shows. */
+  useEffect(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-list-scroller]");
+    const drawer = narrow ? box : null;
+    if (!drawer || !scroller) return;
+    const set = () => {
+      scroller.style.paddingBottom = scroller.style.scrollPaddingBottom = `${drawer.offsetHeight + 12}px`;
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(drawer);
+    return () => {
+      ro.disconnect();
+      scroller.style.paddingBottom = scroller.style.scrollPaddingBottom = "";
+    };
+  }, [narrow, box]);
+
+  /** Folded, `r` unfolds the drawer and puts the cursor in the reply. */
+  useTriageKeys((e, inField) => {
+    if (!folded || inField || e.key !== "r") return;
+    e.preventDefault();
+    setFolded(false);
+    requestAnimationFrame(() => box?.querySelector<HTMLElement>("textarea")?.focus());
+  });
+
+  const body =
+    card.id && t ? (
+      isRun(t) ? (
+        <RunCard
+          key={t.id}
+          r={t}
+          gone={card.gone}
+          pos={card.pos}
+          total={card.total}
+          fresh={card.fresh}
+          now={now}
+          upcoming={upcoming}
+          onSkip={() => setRound((r) => skip(r, t.id))}
+          onFinish={(o) => setRound((r) => finish(r, t.id, o))}
+          close={close}
+        />
+      ) : (
+        <Card
+          key={t.id}
+          t={t}
+          gone={card.gone}
+          pos={card.pos}
+          total={card.total}
+          fresh={card.fresh}
+          now={now}
+          t3cli={t3cli}
+          upcoming={upcoming}
+          fold={fold}
+          onSkip={() => setRound((r) => skip(r, t.id))}
+          onFinish={(o) => setRound((r) => finish(r, t.id, o))}
+          close={close}
+        />
+      )
+    ) : (
+      <End
+        done={round.done}
+        skippedLeft={card.skippedLeft}
+        onRestart={() => setRound(restart)}
+        close={close}
+        extra={endExtra}
+      />
+    );
+
+  if (!narrow)
+    return (
+      <section ref={setBox} aria-label="Triage" data-overlay="" className="sticky top-0 z-30 mb-3 bg-background">
+        <div data-triage-body="" className="rounded-lg border bg-card p-3 shadow-sm">
+          {body}
+        </div>
+      </section>
+    );
+  /** Non-modal: the tree still scrolls and takes clicks. A swipe down folds the drawer; it never closes Triage. */
   return (
-    <section ref={sectionRef} aria-label="Triage" data-overlay="" className="sticky top-0 z-30 mb-3 bg-background">
-      <div className="rounded-lg border bg-card p-3 shadow-sm">
-        {card.id && t ? (
-          isRun(t) ? (
-            <RunCard
-              key={t.id}
-              r={t}
-              gone={card.gone}
-              pos={card.pos}
-              total={card.total}
-              fresh={card.fresh}
-              now={now}
-              upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
-              onSkip={() => setRound((r) => skip(r, t.id))}
-              onFinish={(o) => setRound((r) => finish(r, t.id, o))}
-              close={close}
-            />
-          ) : (
-            <Card
-              key={t.id}
-              t={t}
-              gone={card.gone}
-              pos={card.pos}
-              total={card.total}
-              fresh={card.fresh}
-              now={now}
-              t3cli={t3cli}
-              upcoming={card.upcoming.map((id) => live.get(id)?.title || id)}
-              onSkip={() => setRound((r) => skip(r, t.id))}
-              onFinish={(o) => setRound((r) => finish(r, t.id, o))}
-              close={close}
-            />
-          )
-        ) : (
-          <End
-            done={round.done}
-            skippedLeft={card.skippedLeft}
-            onRestart={() => setRound(restart)}
-            close={close}
-            extra={endExtra}
+    <Drawer open modal={false} onOpenChange={(o) => !o && setFolded(true)} onDrag={() => (dragged.current = true)}>
+      <DrawerPortal>
+        <DrawerPrimitive.Content
+          ref={setBox}
+          aria-label="Triage"
+          aria-describedby={undefined}
+          data-triage-drawer=""
+          data-overlay=""
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          className="fixed inset-x-2 bottom-2 z-40 flex max-h-[60dvh] flex-col rounded-xl border bg-card shadow-[0_-8px_24px_rgb(0_0_0/0.18)] outline-none"
+        >
+          <button
+            type="button"
+            aria-label={folded ? "Show the card" : "Fold the card"}
+            className="mx-auto my-2 h-1.5 w-12 shrink-0 rounded-full bg-muted-foreground/40"
+            onPointerDown={() => (dragged.current = false)}
+            onClick={() => !dragged.current && setFolded(!folded)}
           />
-        )}
-      </div>
-    </section>
+          <DrawerTitle className="sr-only">Triage</DrawerTitle>
+          {folded && (
+            <Strip
+              t={card.id ? t : undefined}
+              pos={card.pos}
+              total={card.total}
+              now={now}
+              unfold={() => setFolded(false)}
+              onSkip={() => t && setRound((r) => skip(r, t.id))}
+              close={close}
+            />
+          )}
+          {/** Folded, the card stays mounted, so its draft and keys stay. */}
+          <div data-triage-body="" className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-3", folded && "hidden")}>
+            {body}
+          </div>
+        </DrawerPrimitive.Content>
+      </DrawerPortal>
+    </Drawer>
   );
 }

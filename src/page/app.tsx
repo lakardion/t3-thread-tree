@@ -3256,7 +3256,7 @@ function App() {
         panel: settingsOpenRef.current,
         overlay: document.querySelector("[data-find]")
           ? "find"
-          : document.querySelector("[role=dialog], [role=alertdialog]")
+          : document.querySelector("[role=dialog]:not([data-triage-drawer]), [role=alertdialog]")
             ? "dialog"
             : document.querySelector("[role=menu], [role=listbox]")
               ? "menu"
@@ -3564,7 +3564,11 @@ function App() {
           />
         </div>
       </header>
-      <div ref={listRef} className={cn("min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}>
+      <div
+        ref={listRef}
+        data-list-scroller=""
+        className={cn("min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
+      >
         <Reveal value={reveal}>
           {lost && (
             <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">

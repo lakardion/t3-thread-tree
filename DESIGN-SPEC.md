@@ -529,7 +529,13 @@ The card sits at the top of the list, inside the list scroller, before the tree.
 - **Action row:** ghost `xs` buttons. Their keys are key hints: they show only while the user holds Alt/Option. "Skip" sits at the end.
 - **Next line:** one truncated line under a top border.
 - **End:** a centered check icon, "Nothing waits", the counts, and the buttons.
-- **390 px:** the rows wrap and the card keeps its width. The tree row that the card shows stays visible under it.
+- **Below 720 px (`max-narrow:`):** the card is a bottom drawer (shadcn `Drawer`, vaul), not a sticky card. It floats `inset-x-2 bottom-2`, with `rounded-xl border bg-card` and a soft upward shadow. A grab handle sits at the top. It is non-modal: no overlay, no focus trap, and the tree still scrolls and takes clicks. From 720 px up the card stays as above.
+- **Drawer height:** as tall as the card, at most `60dvh`; the content scrolls inside. The reply box and the actions always show. No snap points.
+- **Fold:** a swipe down, a click on the handle or the `ChevronUp` button folds the drawer to a one-line strip: the status icon, the key and title (truncated, a button that unfolds), `pos/total`, `ChevronDown`, a Skip arrow and close. The End card folds to "Nothing waits". `r` unfolds the drawer and focuses the reply. The folded card stays mounted, so the draft and the keys stay. A swipe never closes Triage; close stays the X button, `Esc` and `t`.
+- **Compact card in the drawer:** `gap-1.5`, the phrase truncates, "N of M" becomes `N/M`, the title clamps to 2 lines. The reply box is 1 row and grows; Send is an icon button (`size="icon"`, label "Send") on the same line. Settle, Snooze, Open in T3 and "Show last message" are ghost `icon-xs` buttons with a tooltip and an aria-label; their key hints stay. Skip keeps its text. The run card keeps its layout. No card shows the "Next:" line.
+- **Revealed row:** the list scroller gets `padding-bottom` and `scroll-padding-bottom` equal to the drawer height + 12 px, kept current with a `ResizeObserver`, so the row the card shows lands above the drawer.
+- **Keys:** vaul gives the drawer `role=dialog`. The drawer has `data-triage-drawer`, and the Triage keys and the page keys do not pause for it.
+- **Phone:** the same drawer. On a coarse pointer, its icon buttons have a 44 px target.
 
 ### Up next second line
 
@@ -587,6 +593,7 @@ The modal of SPEC.md › "PR graph". Variant A of the prototype of map `map-pr-g
 | Raw status, exact time                               | `Tooltip`                      | Installed |
 | Banner                                               | `Alert`                        | Installed |
 | Key cap (Keys legend, key hints)                     | `Kbd`                          | Installed |
+| Triage card below 720 px                             | `Drawer`                       | Installed |
 
 Add components with the shadcn CLI. Status icons, washes, edges and the stack rail are plain Tailwind classes and the CSS in this spec.
 
@@ -718,4 +725,4 @@ export type Group = {
 - Reduced motion: no animation runs.
 - `PUSH=1 bun run demo` shows each change transition.
 - A thread with absent optional fields shows no empty line, chip or mark.
-- Triage card: it is sticky over the project headers, wraps at 390 px, and shows the same in light and dark mode.
+- Triage card: it is sticky over the project headers from 720 px up, it is a bottom drawer below 720 px, and it shows the same in light and dark mode.
