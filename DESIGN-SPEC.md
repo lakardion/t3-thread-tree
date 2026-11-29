@@ -576,6 +576,16 @@ The modal of SPEC.md › "PR graph". Variant A of the prototype of map `map-pr-g
 - **Lists.** A fold under the graph, closed at first, with the counts in its button. Open, two columns, each with its own scroll, together at most 30% of the dialog height. One column on a phone. 12 px text, `#N` as a link button. At All, the line "N threads with no PR. Pick a project to list them." is 12 px `--muted-foreground`.
 - **Themes.** Only theme tokens, so light and dark both work.
 
+### Key list
+
+The `?` dialog of SPEC.md › UI › Key list. Variant A of the prototype of map `keyboard-navigation` (ticket 06).
+
+- **Dialog.** The app `Dialog`, `sm:max-w-3xl`, at most 90dvh high, and it scrolls when the groups do not fit. At 720 px and below it is full screen with no radius and no border, as Find is.
+- **Header.** The default `DialogTitle` "Keys" and `DialogDescription` "Every key, by place. Where you are comes first.", with no class overrides.
+- **Groups.** CSS columns: 1, 2 at `sm`, 3 at `lg`, with a 12 px gap. A group does not break across columns. Each group is a `<section>` with 8 px padding and a 12 px `font-semibold` heading, then a `dl` in two columns: the key caps (`Kbd` size `sm`, one cap for each space-separated key) and the action in 12 px `--muted-foreground`. Rows are dense (2 px row gap), so all eight groups fit at 1280×800 with no scroll.
+- **Here.** The group of the current place comes first, on `--accent` at 60% with a 1 px `--ring` ring at 30%, radius 6 px. A `Badge` "Here" of size `chip` follows its heading.
+- **Themes.** Only theme tokens, so light and dark both work.
+
 ### Typography and focus
 
 - Sans: `Inter` when installed, else `system-ui`. Mono: `ui-monospace, "SF Mono", Menlo`.
