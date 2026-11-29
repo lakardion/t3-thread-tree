@@ -581,9 +581,9 @@ The modal of SPEC.md › "PR graph". Variant A of the prototype of map `map-pr-g
 The `?` dialog of SPEC.md › UI › Key list. Variant A of the prototype of map `keyboard-navigation` (ticket 06).
 
 - **Dialog.** The app `Dialog`, `sm:max-w-3xl`, at most 90dvh high, and it scrolls when the groups do not fit. At 720 px and below it is full screen with no radius and no border, as Find is.
-- **Header.** "Keys" in `text-base`, and the line "Every key, by place. Where you are comes first." in 12 px `--muted-foreground`.
+- **Header.** The default `DialogTitle` "Keys" and `DialogDescription` "Every key, by place. Where you are comes first.", with no class overrides.
 - **Groups.** CSS columns: 1, 2 at `sm`, 3 at `lg`, with a 12 px gap. A group does not break across columns. Each group is a `<section>` with 8 px padding and a 12 px `font-semibold` heading, then a `dl` in two columns: the key caps (`Kbd` size `sm`, one cap for each space-separated key) and the action in 12 px `--muted-foreground`. Rows are dense (2 px row gap), so all eight groups fit at 1280×800 with no scroll.
-- **Here.** The group of the current place comes first, on `--accent` at 60% with a 1 px `--ring` ring at 30%, radius 6 px. A small `Badge` "Here" (10 px) follows its heading.
+- **Here.** The group of the current place comes first, on `--accent` at 60% with a 1 px `--ring` ring at 30%, radius 6 px. A `Badge` "Here" of size `chip` follows its heading.
 - **Themes.** Only theme tokens, so light and dark both work.
 
 ### Typography and focus

@@ -148,8 +148,8 @@ export function KeyListDialog({
         className="max-h-[90dvh] gap-3 overflow-y-auto max-narrow:top-0 max-narrow:left-0 max-narrow:h-dvh max-narrow:max-h-none max-narrow:max-w-none! max-narrow:translate-x-0 max-narrow:translate-y-0 max-narrow:rounded-none max-narrow:border-0 sm:max-w-3xl"
       >
         <div className="grid gap-1">
-          <DialogTitle className="text-base">Keys</DialogTitle>
-          <DialogDescription className="text-xs">Every key, by place. Where you are comes first.</DialogDescription>
+          <DialogTitle>Keys</DialogTitle>
+          <DialogDescription>Every key, by place. Where you are comes first.</DialogDescription>
         </div>
         <div className="columns-1 gap-3 space-y-1 sm:columns-2 lg:columns-3">
           {orderedGroups(here, !!window.desktopBridge).map((g) => (
@@ -163,7 +163,7 @@ export function KeyListDialog({
             >
               <h3 className="m-0 mb-1.5 flex items-center gap-2 text-xs font-semibold">
                 {g.label}
-                {g.place === here && <Badge className="h-4 px-1.5 text-[10px]">Here</Badge>}
+                {g.place === here && <Badge size="chip">Here</Badge>}
               </h3>
               <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 text-xs">
                 {g.keys.map(([keys, action]) => (
