@@ -58,7 +58,7 @@ In the app, open Settings (the cog), open **T3 token**, paste the token and save
 
 - **Catch-up:** log in to the `claude` or `codex` CLI, or set up a [local model](docs/local-model.md) or the [Apple model](docs/apple-model.md). Then turn it on in Settings › Catch-up.
 - **Linear:** link issue keys and group by Linear project. See [Linear setup](docs/linear.md).
-- **Workflows:** install the repo workflows and add your own steps. See [Workflows setup](docs/workflows.md).
+- **Workflows:** install the repo workflows from the app and add your own steps. See [Workflows setup](docs/workflows.md).
 
 > [!NOTE]
 > The Apple model and a local model keep thread text on your Mac. Claude and Codex send it to their provider.

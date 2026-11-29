@@ -14,7 +14,20 @@ Start a workflow from the Row menu of a row or a PR stack, from the Looks done l
 
 Settings › Workflows has one fold for each workflow that reads settings from the T3 store. Edit the values, then click Save. "Use default" clears a value.
 
-## Install
+## Install in the app
+
+1. In T3 Code, turn on Settings › Labs › Workflows.
+2. In T3 Thread Tree, open Settings › Workflows and click Install. You can also click Install in Cmd+K, after you type `>`, when no workflow shows.
+
+The app links its own copy of the workflows into `~/.t3/workflows/` (or `T3CODE_WORKFLOWS`). T3 lists them in a moment.
+
+The app never changes a link to a checkout. Settings shows the path of that checkout. To switch to the app copy, remove the link `t3-thread-tree` yourself, then click Install.
+
+After an app update, the app updates the install at its start. Restart T3 Code to load the updated workflows.
+
+## Install from a checkout
+
+Use this to work on the workflows. It changes what the app shows only when you install from the checkout.
 
 1. In T3 Code, turn on Settings › Labs › Workflows.
 2. Clone the repo and run `bun install`.
@@ -26,7 +39,7 @@ Settings › Workflows has one fold for each workflow that reads settings from t
 
 The command links `workflows/` as the subfolder `t3-thread-tree` of `~/.t3/workflows/` (or of `T3CODE_WORKFLOWS`). Then it writes one small top-level file per repo workflow, which T3 loads. It does not change your own files.
 
-## Update
+## Update a checkout
 
 After a pull, run `bun run workflows:install` again. It adds new workflows and removes the files of deleted ones. Then restart the T3 server: T3 reloads only the top-level files, not the subfolder. This holds for `t3-thread-tree/lib/` too.
 

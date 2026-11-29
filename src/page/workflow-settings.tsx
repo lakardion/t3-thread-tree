@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 
 import type { CliStatus, SendError, StoreValue } from "../shared/send.ts";
 import type { Setting, Workflow } from "../shared/workflow-start.ts";
+import type { InstallState } from "../shared/workflows-install.ts";
+import { InstallRows, offerShown } from "./install-offer.tsx";
 import { postSetting } from "./send.ts";
 import { Fold, HINT, SettingsGroup } from "./settings-ui.tsx";
 
@@ -191,12 +193,14 @@ function WorkflowForm({
 export function WorkflowSettings({
   workflows,
   workflowsEnabled,
+  install,
   scanError,
   scopeHint,
   t3cli,
 }: {
   workflows: Workflow[] | null | undefined;
   workflowsEnabled: boolean | null | undefined;
+  install: InstallState | null | undefined;
   scanError: string | null | undefined;
   scopeHint: string;
   t3cli: CliStatus | null;
@@ -214,7 +218,9 @@ export function WorkflowSettings({
   const empty = scanError
     ? `Workflow settings are not available: the app cannot read the workflow files (${scanError}).${scopeHint}`
     : !workflows?.length
-      ? noWorkflowsText(workflowsEnabled)
+      ? workflowsEnabled === false && offerShown(install)
+        ? null
+        : noWorkflowsText(workflowsEnabled)
       : !withSettings.length
         ? "No workflow reads settings yet."
         : off
@@ -223,6 +229,7 @@ export function WorkflowSettings({
 
   return (
     <SettingsGroup title="Workflows">
+      <InstallRows install={install} enabled={workflowsEnabled} />
       {empty !== null || loadError ? (
         <p className={cn(HINT, "m-0 flex gap-1.5 px-3 py-2.5")}>
           {scanError && <TriangleAlert className="size-3.5 shrink-0 text-status-needs-input-fg" />}

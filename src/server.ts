@@ -17,6 +17,7 @@ import {
 } from "./server/build-tree.ts";
 import { catchUpService } from "./server/catch-up.ts";
 import { findRoutes } from "./server/find.ts";
+import { install, installRoutes, readInstall, startRefresh, workflowsDir } from "./server/install.ts";
 import { labelStore } from "./server/labels.ts";
 import { lastMessageRoutes } from "./server/last-message.ts";
 import { mayBeLaunched, needsScan, openLineage } from "./server/lineage.ts";
@@ -55,6 +56,7 @@ import type { RuleId } from "./shared/rules.ts";
 import type { RunItem } from "./shared/runs.ts";
 import { allRuns, allThreads, parseLabels, parseLinear, type Conn, type Tree } from "./shared/tree.ts";
 import type { Field, Setting } from "./shared/workflow-start.ts";
+import type { InstallState } from "./shared/workflows-install.ts";
 
 const threads = new Map<string, Thread>();
 const projects = new Map<string, Project>();
@@ -74,6 +76,28 @@ const readWorkflowsEnabled = (): boolean | null => {
     return null;
   }
 };
+/** The folder of the packaged server. It holds `workflows/` only in the packaged app. */
+const resources = dirname(process.execPath);
+const installDir = workflowsDir(process.env);
+const versionFile = process.env.WORKFLOWS_VERSION_FILE;
+const appVersion = process.env.APP_VERSION;
+let installKept: string[] = [];
+let installUpdated: string | null = null;
+const readWorkflowsInstall = (): InstallState => {
+  const state = readInstall(resources, installDir);
+  return state.kind === "bundle" ? { ...state, kept: installKept, updated: installUpdated } : state;
+};
+/** Keeps a bundle install current at each start of the packaged app. A failure is logged and never stops the server. */
+if (versionFile && appVersion) {
+  try {
+    const r = startRefresh({ resources, dir: installDir, versionFile, version: appVersion });
+    installKept = r.kept;
+    installUpdated = r.updated;
+  } catch (e) {
+    console.log(`thread tree: could not update the repo workflows: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+let workflowsInstall = readWorkflowsInstall();
 let readingFiles = false;
 let latestSnapshot: RunsSnapshot | null = null;
 let scannedRevision: number | null | undefined;
@@ -183,6 +207,7 @@ const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = []
   workflows: runsSnapshot && launchList(runsSnapshot.workflows ?? [], fieldScan, settingScan),
   workflowScan: scanError,
   workflowsEnabled,
+  workflowsInstall,
   t3Origin: runsOrigin ?? null,
   projects: (wantsLinear ? buildLinearTree : buildTree)(
     {
@@ -361,6 +386,7 @@ const shell = connectShell({
     runsSnapshot = snapshot;
     runsOrigin = origin;
     workflowsEnabled = readWorkflowsEnabled();
+    workflowsInstall = readWorkflowsInstall();
     syncScan(snapshot);
     changed();
   },
@@ -547,6 +573,18 @@ const server = Bun.serve({
       changed();
     }),
     ...workflowRoutes({ call: (tag, payload) => shell.workflow(tag, payload) }),
+    ...installRoutes({
+      versionFile,
+      version: appVersion,
+      log,
+      run: () => {
+        const r = install(resources, installDir);
+        if (!("error" in r)) installKept = r.kept;
+        workflowsInstall = readWorkflowsInstall();
+        changed();
+        return r;
+      },
+    }),
     ...settleRoutes({ dispatch: (c) => shell.dispatch(c), hasThread: (id) => threads.get(id)?.gone === false }),
     ...findRoutes(() => treeFor(true).projects),
     ...settledRoutes({

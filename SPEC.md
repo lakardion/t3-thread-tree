@@ -503,6 +503,44 @@ Settings has a group "Workflows", after the Setup group. It edits the **Workflow
 
 `digest` has the settings `time` (String), `limit` (Number), `weekends` (Boolean) and `extra-prompt`. `review-pr` has `rules`, a `Schema.Struct` (read-only). The stub CLI keeps the store in memory, with `time` set. `WF_SCAN=off` gives the scan error row. `WF_LIST=none` gives no workflows. `T3CLI=0` gives the disabled state.
 
+## Repo workflows install
+
+The app installs the **Repo workflows** into the T3 workflows folder. The folder is `$T3CODE_WORKFLOWS` or `~/.t3/workflows`. The link is `<folder>/t3-thread-tree`. The code is in `src/server/install.ts`. It uses `installWorkflows` of `scripts/install-workflows.ts`. `bun run workflows:install` uses it too.
+
+### State
+
+The tree has `workflowsInstall`, read on each workflows snapshot and after a click. It is null until the server has read it.
+
+- `none`: no link, or the link is not a symlink, or the folder is a file.
+- `bundle` + `count`, `kept`, `updated`: the link points into a path that ends in `.app/Contents/Resources/workflows`. `count` is the number of repo workflows that a top-level file of the folder loads. A dead link of an old bundle counts 0. The server reads the link text. It never follows the link.
+- `checkout` + `path`: the link points anywhere else. The app never changes it.
+- `unavailable` + `reason`: `not-packaged` when `workflows/` is not next to the server binary (the dev server and the demo), or `translocated` when that path contains `/AppTranslocation/`.
+
+`kept` holds the lines of the last install that name the user's own files and importer lines (`kept your file: …`, `kept … it imports …`). The `up to date:` lines are dropped. So a current install has an empty `kept`. `updated` is the app version that a start updated the install to, else null.
+
+### Install
+
+- `POST /workflows/install`. JSON only: another content type gets `415`. The page sends `{}`. It answers `200 { written, kept }` or `409 { error }`, then pushes a new tree. `written` names the entry files that did not exist before. `kept` is the filtered list above. It holds only the user's own files and importer lines.
+- A `409` has one sentence. `unavailable` gives "Install works only in the macOS app." or "Move T3 Thread Tree to Applications, then open it again.". A `checkout` link gives "Installed from <path>. Run `bun run workflows:install` to change it.". A link that is not a symlink, or a folder that is a file, gives the message of `installWorkflows`.
+- A click may create the first install. It stores the app version. A failed store is logged and the answer stays `200`.
+
+### Start refresh
+
+- The desktop app gives the server `APP_VERSION` and `WORKFLOWS_VERSION_FILE` (`workflows-version` in the user data folder). Without them, nothing runs.
+- At each start, the server installs again, but only when the state is `bundle`. It adds new entry files and removes old ones. It points the link at the running bundle. It never creates a first install. It never changes a `checkout` link. A failure is logged and does not stop the server.
+- When the stored version differs from `APP_VERSION`, the state has `updated`, and the server stores the new version.
+
+### Look
+
+- **Settings › Workflows.** The first row is "Repo workflows". It is hidden when the state is `unavailable`. `none`: "Not installed" and an Install button. While the call runs, the button is off and says "Installing". A `409` shows its `error` in the destructive color, and the button says "Try again". After a `200` the button is idle again, and the next snapshot sets the row. `bundle`: "Kept <lines>" (each line without its leading "kept ", joined with ", ") or "Installed", and a check with "<count> installed". `checkout`: the path in `code` and a check with "From checkout".
+- **Labs off.** When `workflowsEnabled` is false, a second row "Workflows are off" says "Turn on Workflows in T3 Code: Settings → Labs" and has an "Open T3 Code" button. The button is a link to `t3code://`. It brings T3 Code to the front. The "No-workflows text" row does not show then. The app never writes the T3 settings.
+- **Find.** The empty state shows when no workflow is found (an empty list, not "No workflow matches"). It keeps the "No-workflows text". It adds the Install button, and "Open T3 Code" when Labs is off. A `409` shows its `error` under the text. After a `200` it shows a check and "Installed <n> workflows. T3 lists them in a moment.", with `n` from `written`. `checkout`, `unavailable` and an unknown state show text only.
+- **Restart toast.** When `updated` is set and the user did not dismiss that version, a toast says "Restart T3 Code to load the updated workflows." It has the shape of the settle toast and a ghost "Dismiss" button. It stays until dismissed. The page stores the dismissed version in `localStorage`.
+
+### Demo stub
+
+`WF_INSTALL=none|bundle|checkout|unavailable|updated` sets the state. The default is `bundle`. `updated` also shows the toast. The stub route waits 900 ms, then sets `bundle`. `WF_INSTALL_FAIL=1` makes it answer `409`. `WF_LABS=off` turns Workflows off in Labs. `WF_LIST=none` shows the empty state of Find.
+
 ## Wrap-up workflow
 
 `workflows/wrap-up.ts` is the **Wrap-up** workflow. The pure rules are in `workflows/lib/wrap-up.ts`. The payload is `{ threadIds }`, a non-empty list, so the **Looks done** "Start a workflow" button lists it. It has the setting `settings/wrap-up/extra-prompt`.
@@ -1430,7 +1468,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 ### Package, sign and install
 
-- **electron-builder** packages the app into `release/`, `arm64`, with the sidecar and the Apple model helper through `extraResources` (`dist/sidecar/server` → `server`, `dist/sidecar/apple-model` → `apple-model`). `desktop:dmg` and `desktop:install` run `build:apple-helper` after `build:sidecar`. Product name "T3 Thread Tree".
+- **electron-builder** packages the app into `release/`, `arm64`, with the sidecar and the Apple model helper through `extraResources` (`dist/sidecar/server` → `server`, `dist/sidecar/apple-model` → `apple-model`, `workflows` → `workflows` without test files). `desktop:dmg` and `desktop:install` run `build:apple-helper` after `build:sidecar`. Product name "T3 Thread Tree".
 - **Signing:** ad-hoc (`codesign -s -`), with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` for the sidecar. No Developer ID, no notarization.
 - **Install paths:**
   - `.dmg` from GitHub Releases. The first open needs System Settings › Privacy & Security › "Open Anyway", or `xattr -dr com.apple.quarantine "/Applications/T3 Thread Tree.app"`.
