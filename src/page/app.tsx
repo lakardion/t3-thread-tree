@@ -80,6 +80,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+import appIconLight from "../../assets/icon-light.svg" with { type: "text" };
 import appIcon from "../../assets/icon.svg" with { type: "text" };
 import retoucheConfig from "../../retouche.config.ts";
 import type { UpdateState } from "../shared/desktop.ts";
@@ -3588,10 +3589,16 @@ function App() {
         <h1 className="m-0 flex text-[15px] font-semibold text-foreground">
           <span className="max-narrow:hidden">Thread tree</span>
           <img
+            src={`data:image/svg+xml,${encodeURIComponent(appIconLight)}`}
+            alt="Thread tree"
+            title="Thread tree"
+            className="hidden size-6 max-narrow:block max-narrow:dark:hidden"
+          />
+          <img
             src={`data:image/svg+xml,${encodeURIComponent(appIcon)}`}
             alt="Thread tree"
             title="Thread tree"
-            className="hidden size-6 max-narrow:block"
+            className="hidden size-6 max-narrow:dark:block"
           />
         </h1>
         <ToggleGroup

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/icon.svg" alt="T3 thread tree app icon" width="128" height="128"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="assets/icon-light.svg"><img src="assets/icon.svg" alt="T3 thread tree app icon" width="128" height="128"></picture></p>
 
 # T3 thread tree
 

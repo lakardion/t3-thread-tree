@@ -339,7 +339,7 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 - **Narrow screens, header.** The header fits one row from 468 px up. The widths are the `compact` (840 px) and `narrow` (720 px) breakpoints (see "Narrow screens").
   - **840 px and up:** the title, the "All / Needs you" filter, Triage and look-done with labels, the toolbar (fold all, sort, Tree / Flat, group), PR graph and Settings.
   - **Below 840 px (`max-compact:`):** the toolbar becomes the "Sort and layout" menu (sort, layout, group by, collapse all). Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
-  - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg`, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
+  - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg` in dark mode and `assets/icon-light.svg` in light mode, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
   - The filter keeps "All" and "Needs you" with the count at all widths.
   - The header stays outside the scrolling list, so it is always visible.
   - Below 468 px (phone), the header can wrap to 2 rows.
