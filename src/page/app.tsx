@@ -193,7 +193,17 @@ import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
-import { Chevron, MenuItem, OPEN_LINK, ROW_BUTTON, RowMenu, SendTo, StartItem, ThreadMenu } from "./row-menu.tsx";
+import {
+  Chevron,
+  END_SLOT,
+  MenuItem,
+  OPEN_LINK,
+  ROW_BUTTON,
+  RowMenu,
+  SendTo,
+  StartItem,
+  ThreadMenu,
+} from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
@@ -2085,14 +2095,17 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
             </span>
           )}
           {!open && <ClosedSummary b={b} />}
-          <RowMenu
-            stop={b.id}
-            className={cn(ROW_BUTTON, "relative z-10 ml-auto")}
-            pin={rowPin(b.kind === "milestone" ? "milestone" : "header", b.id)}
-          >
-            {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
-            {groupHref && <LinearItem href={groupHref} />}
-          </RowMenu>
+          <span className="relative z-10 ml-auto flex flex-none items-center gap-1.5">
+            <RowMenu
+              stop={b.id}
+              className={ROW_BUTTON}
+              pin={rowPin(b.kind === "milestone" ? "milestone" : "header", b.id)}
+            >
+              {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
+              {groupHref && <LinearItem href={groupHref} />}
+            </RowMenu>
+            <span className={END_SLOT} />
+          </span>
         </div>
         <CollapsibleContent asChild>
           <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5")}>
@@ -2420,10 +2433,13 @@ function StackRail({
                 #{number}
               </button>
             )}
-            <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)}>
-              {/** RowMenu counts its children, and StartItem renders null when no workflow fits. */}
-              {start && fit.length > 0 && <StartItem point={start} project={projectPath} />}
-            </RowMenu>
+            <span className="flex flex-none items-center gap-1.5">
+              <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)}>
+                {/** RowMenu counts its children, and StartItem renders null when no workflow fits. */}
+                {start && fit.length > 0 && <StartItem point={start} project={projectPath} />}
+              </RowMenu>
+              <span className={END_SLOT} />
+            </span>
           </span>
           {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         </div>
@@ -2591,7 +2607,7 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
       <Collapsible asChild open={open} onOpenChange={() => toggle(b.id)}>
         <div>
           <div
-            className="group/row sticky top-0 z-20 flex h-8 min-w-0 items-center gap-1.5 bg-card px-2 pointer-coarse:h-auto pointer-coarse:min-h-8"
+            className="group/row sticky top-0 z-20 flex h-8 min-w-0 items-center gap-1.5 bg-card pr-3 pl-2 pointer-coarse:h-auto pointer-coarse:min-h-8"
             title={reviewsTip}
             data-waiting={!open && waits(b) ? "" : undefined}
           >
@@ -2627,10 +2643,13 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
               </span>
             )}
             {!open && <ClosedSummary b={b} />}
-            <RowMenu stop={b.id} className={cn(ROW_BUTTON, "relative z-10 ml-auto")} pin={rowPin("header", b.id)}>
-              {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
-              {b.linear?.url && <LinearItem href={b.linear.url} />}
-            </RowMenu>
+            <span className="relative z-10 ml-auto flex flex-none items-center gap-1.5">
+              <RowMenu stop={b.id} className={ROW_BUTTON} pin={rowPin("header", b.id)}>
+                {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
+                {b.linear?.url && <LinearItem href={b.linear.url} />}
+              </RowMenu>
+              <span className={END_SLOT} />
+            </span>
           </div>
           <div className="min-w-0 px-1 pb-1">
             <CollapsibleContent asChild>

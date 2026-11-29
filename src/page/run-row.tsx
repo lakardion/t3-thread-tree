@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { RunInfo, RunStep, ThreadNode } from "../shared/tree.ts";
 import { agoAt, phraseWith } from "./format.ts";
 import { PinnedMark, Pins } from "./pin-button.tsx";
-import { Chevron, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
+import { Chevron, END_SLOT, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 
 const LOOK: Record<RunInfo["state"], { icon: LucideIcon; color: string }> = {
   running: { icon: LoaderCircle, color: "text-status-working" },
@@ -75,7 +75,7 @@ export function RunRow({
     <Collapsible asChild open={open}>
       <li ref={liRef} className={cn("my-px", liClass)} style={liStyle}>
         <div
-          className="thread-row group/row relative flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] border border-status-plan/30 bg-status-plan/5 px-2 py-1 text-[13px] leading-5"
+          className="thread-row group/row relative flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] border border-status-plan/30 bg-status-plan/5 py-1 pr-[7px] pl-2 text-[13px] leading-5"
           data-status={t.status}
           data-thread={t.id}
         >
@@ -133,7 +133,10 @@ export function RunRow({
               </>
             )}
           </span>
-          <RowMenu stop={t.id} className={cn(ROW_BUTTON, "flex-none")} pin={pin || undefined} />
+          <span className="flex flex-none items-center gap-1.5">
+            <RowMenu stop={t.id} className={cn(ROW_BUTTON, "flex-none")} pin={pin || undefined} />
+            <span className={END_SLOT} />
+          </span>
         </div>
         <CollapsibleContent asChild>
           <ul className="m-0 ml-3 list-none border-l-2 border-status-plan/30 p-0">
