@@ -2,6 +2,18 @@
 
 The repo holds general T3 Code workflows in `workflows/`. They need only T3, git and `gh`.
 
+## The workflows
+
+- **land-stack** lands a PR stack from the bottom, one PR at a time, with squash merges. It asks you only when a PR needs you. It needs the [`gh stack`](https://github.com/github/gh-stack) extension.
+- **review-pr** reviews a PR in a worktree, against the docs of the repo and the issues of the PR. Then it asks you once. If you choose Post, it posts one review as a comment, with inline comments. It never approves and never requests changes. The `checks` setting adds rules: text, a file path or a skill name. A linked environment cannot read a local path.
+- **pr-comments** checks each open review comment of a PR with a critic agent, fixes the valid ones in a new worktree, and asks you before it pushes. It writes reply drafts and posts nothing.
+- **morning-catch-up** runs at 09:00 on weekdays, T3 server time. One Run question lists the threads that look done, the threads that wait and the paused runs. Your answer settles or snoozes them. Its agent steps need the repo checkout to be a T3 project.
+- **wrap-up** settles the threads that you check in the Looks done list. Then it asks you once and removes the worktree and local branch of each thread whose PR merged. A thread with uncommitted changes, an open or closed PR, or new commits keeps its worktree and branch.
+
+Start a workflow from the Row menu of a row or a PR stack, from the Looks done list, or type `>` in Cmd+K.
+
+Settings › Workflows has one fold for each workflow that reads settings from the T3 store. Edit the values, then click Save. "Use default" clears a value.
+
 ## Install
 
 1. In T3 Code, turn on Settings › Labs › Workflows.
@@ -20,7 +32,31 @@ After a pull, run `bun run workflows:install` again. It adds new workflows and r
 
 ## Add your own steps
 
-To add your own steps to a repo workflow, replace its top-level file with your own file. Import the repo workflow from `./t3-thread-tree/<name>.ts`, `invoke` it, and export both definitions. The command then writes no file for that workflow.
+Two ways let you add steps to a repo workflow.
+
+**The extra prompt.** A workflow that has an `extra-prompt` setting shows it in Settings › Workflows. Write text there. The workflow runs one last agent step with that text in each run. Click "Use default" to remove it.
+
+**A private workflow file.** Replace the top-level file of the repo workflow with your own file. Import the repo workflow from `./t3-thread-tree/<name>.ts`, `invoke` it, and export both definitions. The command then writes no file for that workflow. Do not keep both files: T3 holds back a workflow that two files define.
+
+```ts
+import landStack from "./t3-thread-tree/land-stack.ts";
+const { workflow, invoke, step, stop } = T3;
+
+const withWiki = workflow(
+  "land-stack-wiki",
+  { version: 1, payload: landStack.payload },
+  Effect.fn(function* (payload) {
+    const ended = yield* invoke("land", landStack, payload);
+    if (ended.outcome !== "completed") return yield* stop(`land-stack ${ended.outcome}`);
+    yield* step("wiki-log", { returns: Schema.Void }, writeWikiLog(ended.value));
+  }),
+);
+
+/* Export the repo definition too: a reload of this file does not run the cached import again. */
+export default [landStack, withWiki];
+```
+
+`writeWikiLog` is your own helper. The child run shows under the parent run. When you edit the repo file, restart T3 Code.
 
 ## Change the time of a workflow
 
