@@ -195,7 +195,7 @@ import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
-import { MenuItem, ROW_BUTTON, RowMenu, SendTo, StartItem, ThreadMenu } from "./row-menu.tsx";
+import { MenuItem, OPEN_LINK, ROW_BUTTON, RowMenu, SendTo, StartItem, ThreadMenu } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
@@ -2070,12 +2070,6 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
             >
               {b.label}
             </span>
-            {b.linear && (
-              <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
-                {b.linear.date && `${shortDate(b.linear.date)} · `}
-                {allThreads(b).length}
-              </span>
-            )}
             <HeadNote parts={[!open && closedText(allThreads(b)), tip]} />
           </CollapsibleTrigger>
           {groupHref && (
@@ -2085,12 +2079,18 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
               rel="noreferrer"
               aria-label={`Open ${b.label} in Linear`}
               title="Open in Linear"
-              className="relative z-10 flex-none text-muted-foreground hover:text-foreground"
+              className={OPEN_LINK}
             >
               <ExternalLink className="size-3" aria-hidden />
             </a>
           )}
           <PinnedMark id={b.id} className={ROW_BUTTON} />
+          {b.linear && (
+            <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
+              {b.linear.date && `${shortDate(b.linear.date)} · `}
+              {allThreads(b).length}
+            </span>
+          )}
           {!open && <ClosedSummary b={b} />}
           <RowMenu
             stop={b.id}
@@ -2613,11 +2613,6 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
               <span className="min-w-0 truncate text-[13px] font-semibold" title={b.repo ?? b.label}>
                 {b.label}
               </span>
-              {b.linear && (
-                <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
-                  {allThreads(b).length}
-                </span>
-              )}
               <HeadNote parts={[b.repo !== b.label && b.repo, !open && closedText(allThreads(b)), reviewsTip]} />
             </CollapsibleTrigger>
             {b.linear?.url && (
@@ -2627,12 +2622,17 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
                 rel="noreferrer"
                 aria-label={`Open ${b.label} in Linear`}
                 title="Open in Linear"
-                className="relative z-10 flex-none text-muted-foreground hover:text-foreground"
+                className={OPEN_LINK}
               >
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             )}
             <PinnedMark id={b.id} className={ROW_BUTTON} />
+            {b.linear && (
+              <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
+                {allThreads(b).length}
+              </span>
+            )}
             {!open && <ClosedSummary b={b} />}
             <RowMenu stop={b.id} className={cn(ROW_BUTTON, "relative z-10 ml-auto")} pin={rowPin("header", b.id)}>
               {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}

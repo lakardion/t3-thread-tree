@@ -10,7 +10,7 @@ import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { rowPin } from "./row-menu.ts";
-import { ROW_BUTTON, RowMenu } from "./row-menu.tsx";
+import { OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 import { folds } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
@@ -158,6 +158,11 @@ export function MapGroup({
               <span className="truncate font-semibold">{info.name}</span>
               <HeadNote parts={[tip]} />
             </button>
+            {info.href && (
+              <a href={info.href} aria-label={link} title={link} className={OPEN_LINK}>
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            )}
             {pin && <PinnedMark id={pin.id} className={ROW_BUTTON} />}
             <span
               aria-hidden
@@ -183,23 +188,13 @@ export function MapGroup({
                 </span>
               )}
             </span>
-            {countText}
-            {info.href && (
-              <a
-                href={info.href}
-                aria-label={link}
-                title={link}
-                className="relative z-10 flex-none text-muted-foreground hover:text-foreground"
-              >
-                <ExternalLink className="size-3" aria-hidden />
-              </a>
-            )}
             <RowMenu
               stop={t.id}
-              className={cn(ROW_BUTTON, "relative z-10")}
+              className={cn(ROW_BUTTON, "relative z-10 ml-auto")}
               pin={pin ? { id: pin.id } : undefined}
               graph={scope}
             />
+            {countText}
           </div>
         ) : (
           <ul className="m-0 min-w-0 list-none p-0">
