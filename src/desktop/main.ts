@@ -112,6 +112,8 @@ function startServer(port: number, PATH: string, attempt: number) {
     PORT: String(port),
     T3_TOKEN_FILE: dataFile("token"),
     LINEAR_KEY_FILE: dataFile("linear-key"),
+    APP_VERSION: app.getVersion(),
+    WORKFLOWS_VERSION_FILE: dataFile("workflows-version"),
   };
   child = app.isPackaged
     ? spawn(join(process.resourcesPath, "server"), { cwd: app.getPath("userData"), env, stdio: "inherit" })

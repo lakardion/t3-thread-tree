@@ -76,6 +76,14 @@
       {
         "from": "dist/sidecar/apple-model",
         "to": "apple-model"
+      },
+      {
+        "from": "workflows",
+        "to": "workflows",
+        "filter": [
+          "**/*.ts",
+          "!**/*.test.ts"
+        ]
       }
     ],
     "mac": {

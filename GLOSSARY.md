@@ -238,6 +238,10 @@ _Avoid_: workflow option, workflow config, workflow variable
 A **Workflow setting** named `extra-prompt` that adds one last agent step to a **Run**. Its text is the prompt of that step.
 _Avoid_: custom prompt, suffix prompt
 
+**Repo workflows**:
+The **Workflows** in the `workflows/` folder of this repo. The app installs them into the T3 workflows folder. Settings › Workflows and Find name them "Repo workflows".
+_Avoid_: built-in workflows, bundled workflows
+
 **Wrap-up**:
 A **Workflow** that settles the checked **Looks done** threads and, after one **Run question**, removes the worktree and local branch of each thread whose PR merged.
 _Avoid_: cleanup, tidy-up, sweep

@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 import { find, type Hit } from "../shared/find.ts";
 import { CATCH_UP, isIn } from "../shared/status.ts";
 import type { Workflow } from "../shared/workflow-start.ts";
+import type { InstallState } from "../shared/workflows-install.ts";
 import { ago, agoAt } from "./format.ts";
 import { graphActionMatches } from "./graph-scope.ts";
 import { IconState } from "./icon-state.tsx";
+import { InstallFind } from "./install-offer.tsx";
 import { findEnter } from "./keys.ts";
 import { needsYou } from "./needs-you.ts";
 import { StatusIcon } from "./status-icon.tsx";
@@ -97,6 +99,7 @@ type BodyProps = {
   show: (id: string) => void;
   workflows: Workflow[] | null;
   workflowsEnabled: boolean | null;
+  install: InstallState | null;
   start: (w: Workflow) => void;
   openGraph: () => void;
 };
@@ -105,11 +108,13 @@ type BodyProps = {
 function StartGroup({
   workflows,
   workflowsEnabled,
+  install,
   text,
   start,
 }: {
   workflows: Workflow[] | null;
   workflowsEnabled: boolean | null;
+  install: InstallState | null;
   text: string;
   start: (w: Workflow) => void;
 }) {
@@ -118,10 +123,10 @@ function StartGroup({
   const list = workflows.filter((w) => fits(w, { kind: "none" }));
   const shown = list.filter((w) => w.name.toLowerCase().includes(text.toLowerCase()));
   if (shown.length === 0)
-    return (
-      <IconState icon={<WorkflowIcon className="size-6" aria-hidden />}>
-        {list.length === 0 ? noWorkflowsText(workflowsEnabled) : "No workflow matches"}
-      </IconState>
+    return list.length === 0 ? (
+      <InstallFind install={install} enabled={workflowsEnabled} text={noWorkflowsText(workflowsEnabled)} />
+    ) : (
+      <IconState icon={<WorkflowIcon className="size-6" aria-hidden />}>No workflow matches</IconState>
     );
   return (
     <CommandGroup heading="Start a workflow">
@@ -149,6 +154,7 @@ function FindBody({
   show,
   workflows,
   workflowsEnabled,
+  install,
   start,
   openGraph,
 }: BodyProps) {
@@ -209,6 +215,7 @@ function FindBody({
           <StartGroup
             workflows={workflows}
             workflowsEnabled={workflowsEnabled}
+            install={install}
             text={query.slice(1).trim()}
             start={start}
           />
@@ -292,6 +299,7 @@ export function FindDialog({
   now,
   workflows,
   workflowsEnabled,
+  install,
   start,
   openGraph,
 }: {
@@ -304,6 +312,7 @@ export function FindDialog({
   now: number;
   workflows: Workflow[] | null;
   workflowsEnabled: boolean | null;
+  install: InstallState | null;
   /** Called with the picked workflow. The dialog closes first. */
   start: (w: Workflow) => void;
   /** Called when the PR graph action is picked. The dialog closes first. */
@@ -332,6 +341,7 @@ export function FindDialog({
           now={now}
           workflows={workflows}
           workflowsEnabled={workflowsEnabled}
+          install={install}
           start={(w) => {
             setOpen(false);
             start(w);

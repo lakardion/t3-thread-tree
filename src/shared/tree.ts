@@ -2,6 +2,7 @@
 import type { ModelPick } from "./model.ts";
 import type { RunItem } from "./runs.ts";
 import type { Workflow } from "./workflow-start.ts";
+import type { InstallState } from "./workflows-install.ts";
 
 export type Status =
   | "needs-input"
@@ -200,6 +201,8 @@ export type Tree = {
   workflowScan: string | null;
   /** T3's Labs flag for Workflows. Null when the server cannot read it. */
   workflowsEnabled: boolean | null;
+  /** The install of the repo workflows. Null until the server has read it. */
+  workflowsInstall: InstallState | null;
   /** The T3 web origin. Null until the first workflows snapshot. */
   t3Origin: string | null;
 };

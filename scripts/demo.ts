@@ -18,6 +18,7 @@ import { parseScope, type GroupGraphPart, type PrGraphData } from "../src/shared
 import { prId } from "../src/shared/pr-graph.ts";
 import type { RuleId } from "../src/shared/rules.ts";
 import { type CatchUp, parseLabels, type LinearIssue } from "../src/shared/tree.ts";
+import type { InstallState } from "../src/shared/workflows-install.ts";
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -586,6 +587,18 @@ const extra = store.entry("settings/digest/extra-prompt", Schema.String)`,
 ];
 const settingScan = scanSettings(DEFINITION);
 const SCAN_ERROR = "The authenticated token is missing required scope: filesystem:read";
+/**
+ * The install of the repo workflows. `WF_INSTALL=none|bundle|checkout|unavailable|updated` sets it; `updated` also
+ * shows the restart toast. `WF_LABS=off` turns Workflows off in T3 Labs. `WF_INSTALL_FAIL=1` makes an install fail.
+ */
+const INSTALLS: Record<string, InstallState> = {
+  none: { kind: "none" },
+  bundle: { kind: "bundle", count: 5, kept: [], updated: null },
+  checkout: { kind: "checkout", path: "~/repos/t3-thread-tree/workflows" },
+  unavailable: { kind: "unavailable", reason: "not-packaged" },
+  updated: { kind: "bundle", count: 5, kept: ["kept your file: review-pr.ts"], updated: "0.17.0" },
+};
+let workflowsInstall = INSTALLS[process.env.WF_INSTALL ?? ""] ?? INSTALLS.bundle;
 const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean) =>
   JSON.stringify({
     conn: process.env.CONN ?? "up",
@@ -604,6 +617,8 @@ const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean) =>
             process.env.WF_SCAN === "off" ? null : settingScan,
           ),
     workflowScan: process.env.WF_SCAN === "off" ? SCAN_ERROR : null,
+    workflowsEnabled: process.env.WF_LABS !== "off",
+    workflowsInstall,
     t3Origin: "http://127.0.0.1:3773",
   });
 
@@ -969,6 +984,19 @@ const server = Bun.serve({
         if (tag === "workflows.cancel" && process.env.CANCEL_SLOW === "1") throw new Error("timed out");
       },
     }),
+    "/workflows/install": {
+      POST: async () => {
+        await Bun.sleep(900);
+        if (process.env.WF_INSTALL_FAIL === "1")
+          return Response.json(
+            { error: "~/.t3/workflows/t3-thread-tree is not a symlink. Move it, then run again." },
+            { status: 409 },
+          );
+        workflowsInstall = INSTALLS.bundle;
+        pushes.forEach((push) => push());
+        return Response.json({ written: ["land-stack.ts", "review-pr.ts", "wrap-up.ts"], kept: [] });
+      },
+    },
     ...settledRoutes({
       page: (after, limit) => settledPage(projectsFor(true), new Map(threads.map((th) => [th.id, th])), after, limit),
     }),

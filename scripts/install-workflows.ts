@@ -14,9 +14,9 @@ import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
 /** The subfolder of the T3 workflows folder that links to the repo `workflows/`. T3 does not load a subfolder by itself. */
-const SUB = "t3-thread-tree";
+export const SUB = "t3-thread-tree";
 /** The file names that T3 loads as workflow files. */
-const WORKFLOW_FILE = /^[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)$/;
+export const WORKFLOW_FILE = /^[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)$/;
 
 export function entryFile(name: string): string {
   return `/** Installed by t3-thread-tree. Run \`bun run workflows:install\` to update. */\nexport { default } from "./${SUB}/${name}";\n`;

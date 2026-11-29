@@ -127,6 +127,7 @@ import {
 import { GroupingSection } from "./grouping.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
+import { RestartToast } from "./install-offer.tsx";
 import { Hint, useKeyHints } from "./key-hints.tsx";
 import { KeyListDialog, PAGE_KEYS } from "./key-list.tsx";
 import { keyPlace, pageKey, type KeyContext, type KeyPlace } from "./keys.ts";
@@ -1107,6 +1108,7 @@ type PanelProps = LinearProps &
     workflowScan: Tree["workflowScan"] | undefined;
     workflows: Tree["workflows"] | undefined;
     workflowsEnabled: Tree["workflowsEnabled"] | undefined;
+    workflowsInstall: Tree["workflowsInstall"] | undefined;
     /** Opens the T3 token fold. */
     tokenOpen: boolean;
     /** Opens the Linear links fold. */
@@ -1285,6 +1287,7 @@ function SettingsPanel(p: PanelProps) {
         <WorkflowSettings
           workflows={p.workflows}
           workflowsEnabled={p.workflowsEnabled}
+          install={p.workflowsInstall}
           scanError={p.workflowScan}
           scopeHint={
             p.workflowScan && SCOPE_ERROR.test(p.workflowScan) ? " Give the token the filesystem:read scope." : ""
@@ -3890,6 +3893,7 @@ function App() {
           workflowScan={tree?.workflowScan}
           workflows={tree?.workflows}
           workflowsEnabled={tree?.workflowsEnabled}
+          workflowsInstall={tree?.workflowsInstall}
           tokenOpen={tokenOpen}
           linearOpen={linearOpen}
           reloadModels={loadModels}
@@ -3912,6 +3916,7 @@ function App() {
         now={now}
         workflows={tree?.workflows ?? null}
         workflowsEnabled={tree?.workflowsEnabled ?? null}
+        install={tree?.workflowsInstall ?? null}
         start={(workflow) => workflowStarter.open({ workflow, point: { kind: "none" } })}
         openGraph={() => setGraphScope("all")}
       />
@@ -3941,6 +3946,7 @@ function App() {
           onClose={() => setWfStarted(null)}
         />
       )}
+      <RestartToast install={tree?.workflowsInstall} />
       {undoIds && (
         <UndoToast
           key={undoIds.join()}

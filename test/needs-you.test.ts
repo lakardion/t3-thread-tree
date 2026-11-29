@@ -262,6 +262,7 @@ describe("notifyEvents", () => {
     workflows: null,
     workflowScan: null,
     workflowsEnabled: null,
+    workflowsInstall: null,
     t3Origin: null,
   });
   const base = (...pairs: [string, Status][]): NotifyMemory => ({
@@ -605,6 +606,7 @@ describe("Catch-up on the payloads", () => {
       workflows: null,
       workflowScan: null,
       workflowsEnabled: null,
+      workflowsInstall: null,
       t3Origin: null,
     };
     const [e] = notifyEvents({ threads: new Map([["a", "working"]]), runs: null }, live).events;
@@ -637,6 +639,7 @@ describe("releaseHeld", () => {
     workflows: null,
     workflowScan: null,
     workflowsEnabled: null,
+    workflowsInstall: null,
     t3Origin: null,
   });
   const node = (over: Partial<ThreadNode> = {}) => ({ ...thread("a", "needs-input"), ...over });
