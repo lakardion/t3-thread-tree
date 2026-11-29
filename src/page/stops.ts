@@ -19,3 +19,15 @@ export function refocusIndex(ids: string[], last: { id: string; index: number })
   });
   return best >= 0 ? best : Math.min(last.index, ids.length - 1);
 }
+
+/** The fold button that the keys `o l h` act on: the focused fold, else the fold of the focused row (null when it has none), else the element itself, which is a header trigger. */
+export function foldTarget(active: HTMLElement): HTMLElement | null {
+  if (active.hasAttribute("data-fold")) return active;
+  const row = active.closest(".thread-row");
+  return row ? row.querySelector<HTMLElement>("[data-fold]") : active;
+}
+
+/** Whether a fold key clicks the fold: `toggle` always, `expand` when closed, `collapse` when open. */
+export function foldClicks(action: "toggle" | "expand" | "collapse", expanded: boolean): boolean {
+  return action === "toggle" || expanded === (action === "collapse");
+}

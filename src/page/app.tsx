@@ -15,8 +15,6 @@ import {
   ArrowDownUp,
   Check,
   CheckCheck,
-  ChevronDown,
-  ChevronRight,
   CircleArrowUp,
   Contrast,
   ExternalLink,
@@ -195,12 +193,12 @@ import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
-import { MenuItem, OPEN_LINK, ROW_BUTTON, RowMenu, SendTo, StartItem, ThreadMenu } from "./row-menu.tsx";
+import { Chevron, MenuItem, OPEN_LINK, ROW_BUTTON, RowMenu, SendTo, StartItem, ThreadMenu } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
 import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
-import { nextStop, refocusIndex, stopsIn } from "./stops.ts";
+import { foldClicks, foldTarget, nextStop, refocusIndex, stopsIn } from "./stops.ts";
 import { Swap, useChanges } from "./swap.tsx";
 import { TriageButton, TriageCard } from "./triage.tsx";
 import {
@@ -1633,6 +1631,7 @@ function ThreadRow({
   review,
   nested,
   end,
+  fold,
   handle,
   pin,
   graph,
@@ -1642,8 +1641,10 @@ function ThreadRow({
   block?: ThreadNode;
   chip?: string;
   sort?: Sort;
-  /** Replaces the details fold. A Map group puts its member count and fold here. */
+  /** Replaces the details fold. A Map group puts its member count here. */
   end?: ReactNode;
+  /** The fold of a Lineage root row, shown after the handle. */
+  fold?: ReactNode;
   /** Replaces the drag handle: the Map group owns the drag. */
   handle?: ReactNode;
   /** Replaces the row's own pin: the Map group or a key group of one thread owns it. False for none. */
@@ -1685,6 +1686,7 @@ function ThreadRow({
           data-thread={t.id}
         >
           {handle ?? (!inStack && !nested && <DragHandle handleRef={handleRef} name={t.title || t.id} />)}
+          {fold}
           <StatusCell t={t} now={now} />
           <PhraseCell t={t} now={now} />
           <span
@@ -1693,7 +1695,7 @@ function ThreadRow({
             className="key-hint -top-3 right-8 items-center gap-2 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
           >
             <span className="flex items-center gap-1">
-              <Kbd>o</Kbd> Details
+              <Kbd>o</Kbd> {fold ? "Fold" : "Details"}
             </span>
             {sendTo && sendTo.t3cli?.available !== false && (
               <span className="flex items-center gap-1">
@@ -1810,8 +1812,8 @@ function ThreadRow({
             <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} pin={myPin} graph={graph} />
             {end ?? (
               <CollapsibleTrigger asChild>
-                <Button variant="quiet" size="icon" className={cn(ROW_BUTTON, "group")} aria-label="Details">
-                  <ChevronDown className="size-3.5 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+                <Button variant="quiet" size="icon" className={ROW_BUTTON} aria-label="Details" data-fold>
+                  <Chevron open={open.has(t.id)} />
                 </Button>
               </CollapsibleTrigger>
             )}
@@ -1921,15 +1923,6 @@ const ProjectColumn = ({ b }: { b: Group }) => {
     </span>
   );
 };
-
-const Chevron = ({ open }: { open: boolean }) => (
-  <ChevronRight
-    className={cn(
-      "size-3.5 flex-none text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
-      open && "rotate-90",
-    )}
-  />
-);
 
 /** One status icon for each thread of a closed branch, in tree order. */
 const Icons = ({ b }: { b: Group }) => (
@@ -3274,10 +3267,8 @@ function App() {
         to.focus({ preventScroll: true });
         to.scrollIntoView({ block: "nearest" });
       } else if (action === "toggle" || action === "expand" || action === "collapse") {
-        const row = active?.closest(".thread-row");
-        const btn = row ? row.querySelector<HTMLElement>("[aria-label=Details], [data-fold]") : active;
-        const expanded = btn?.getAttribute("aria-expanded") === "true";
-        if (btn instanceof HTMLElement && (action === "toggle" || expanded === (action === "collapse"))) btn.click();
+        const btn = active instanceof HTMLElement ? foldTarget(active) : null;
+        if (btn && foldClicks(action, btn.getAttribute("aria-expanded") === "true")) btn.click();
       } else if (action === "pin") {
         const stop = active instanceof HTMLElement ? active.dataset.stop : undefined;
         if (stop) pinStop(rowStop(stop));

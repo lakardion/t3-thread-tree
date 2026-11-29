@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { nextStop, refocusIndex, stopsIn } from "../src/page/stops.ts";
+import { foldClicks, foldTarget, nextStop, refocusIndex, stopsIn } from "../src/page/stops.ts";
 
 type Fake = { id: string; skip?: boolean; hidden?: boolean };
 const root = (els: Fake[]) =>
@@ -40,5 +40,55 @@ describe("refocusIndex", () => {
   });
   test("is -1 with no stops", () => {
     expect(refocusIndex([], { id: "a", index: 0 })).toBe(-1);
+  });
+});
+
+describe("stopsIn fold stops", () => {
+  test("keeps a fold stop", () => {
+    expect(stopsIn(root([{ id: "fold:a" }])).map((s) => (s as unknown as Fake).id)).toEqual(["fold:a"]);
+  });
+});
+
+class FakeEl {
+  constructor(
+    public name: string,
+    public fold = false,
+    public row: { find: FakeEl | null } | null = null,
+  ) {}
+  hasAttribute = (a: string) => a === "data-fold" && this.fold;
+  closest = () => (this.row ? { querySelector: () => this.row!.find } : null);
+}
+const asEl = (e: FakeEl) => e as unknown as HTMLElement;
+
+describe("foldTarget", () => {
+  test("a fold stop returns itself", () => {
+    const f = new FakeEl("fold", true, { find: null });
+    expect(foldTarget(asEl(f))).toBe(f as unknown as HTMLElement);
+  });
+  test("a title stop returns the fold of its row", () => {
+    const fold = new FakeEl("fold", true);
+    const title = new FakeEl("title", false, { find: fold });
+    expect(foldTarget(asEl(title))).toBe(fold as unknown as HTMLElement);
+  });
+  test("a header trigger with no row returns itself", () => {
+    const head = new FakeEl("head");
+    expect(foldTarget(asEl(head))).toBe(head as unknown as HTMLElement);
+  });
+  test("a Lineage root title stop returns the group fold", () => {
+    const group = new FakeEl("group fold", true);
+    const title = new FakeEl("title", false, { find: group });
+    expect(foldTarget(asEl(title))).toBe(group as unknown as HTMLElement);
+  });
+  test("a row without a fold returns null", () => {
+    const title = new FakeEl("title", false, { find: null });
+    expect(foldTarget(asEl(title))).toBeNull();
+  });
+});
+
+describe("foldClicks", () => {
+  test("o clicks open and closed, l only closed, h only open", () => {
+    expect([foldClicks("toggle", true), foldClicks("toggle", false)]).toEqual([true, true]);
+    expect([foldClicks("expand", false), foldClicks("expand", true)]).toEqual([true, false]);
+    expect([foldClicks("collapse", true), foldClicks("collapse", false)]).toEqual([true, false]);
   });
 });

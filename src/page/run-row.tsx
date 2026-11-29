@@ -1,13 +1,15 @@
-import { Check, ChevronDown, CirclePause, LoaderCircle, Workflow, type LucideIcon } from "lucide-react";
-import { useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Check, CirclePause, LoaderCircle, Workflow, type LucideIcon } from "lucide-react";
+import { useContext, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
 import type { RunInfo, RunStep, ThreadNode } from "../shared/tree.ts";
 import { agoAt, phraseWith } from "./format.ts";
-import { PinnedMark } from "./pin-button.tsx";
-import { ROW_BUTTON, RowMenu } from "./row-menu.tsx";
+import { PinnedMark, Pins } from "./pin-button.tsx";
+import { Chevron, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 
 const LOOK: Record<RunInfo["state"], { icon: LucideIcon; color: string }> = {
   running: { icon: LoaderCircle, color: "text-status-working" },
@@ -66,75 +68,101 @@ export function RunRow({
   pin?: { id: string; group?: boolean } | false;
 }) {
   const [open, setOpen] = useState(true);
+  const pinsCtx = useContext(Pins);
   const run = t.run!;
   const { icon: Icon, color } = LOOK[run.state];
   return (
-    <li ref={liRef} className={cn("my-px", liClass)} style={liStyle}>
-      <div
-        className="thread-row group/row relative flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] border border-status-plan/30 bg-status-plan/5 px-2 py-1 text-[13px] leading-5"
-        data-status={t.status}
-        data-thread={t.id}
-      >
-        {handle}
-        <Icon className={cn("size-4 flex-none", color, run.state === "running" && "animate-spin")} />
-        {pin && <PinnedMark id={pin.id} className={cn(ROW_BUTTON, "flex-none")} />}
-        <a
-          className="min-w-0 flex-1 truncate font-semibold hover:underline"
-          href={t.href}
-          target="_blank"
-          rel="noreferrer"
-          data-stop={t.id}
+    <Collapsible asChild open={open}>
+      <li ref={liRef} className={cn("my-px", liClass)} style={liStyle}>
+        <div
+          className="thread-row group/row relative flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] border border-status-plan/30 bg-status-plan/5 px-2 py-1 text-[13px] leading-5"
+          data-status={t.status}
+          data-thread={t.id}
         >
-          {t.title}
-        </a>
-        <Strip steps={run.steps} />
-        <span className={cn("flex-none text-xs", color)} title={run.detail ?? undefined}>
-          {phraseWith(t, now)}
-        </span>
-        <span className="flex-none font-mono text-[11px] text-muted-foreground">{run.workflow}</span>
-        <span
-          className="flex-none font-mono text-[11px] text-muted-foreground tabular-nums"
-          title={`Last activity ${new Date(at).toLocaleString()}`}
-        >
-          {at > -Infinity && agoAt(at, now)}
-        </span>
-        <RowMenu stop={t.id} className={cn(ROW_BUTTON, "flex-none")} pin={pin || undefined} />
-        <Button
-          variant="quiet"
-          size="icon"
-          className="size-6 flex-none"
-          aria-label={open ? "Fold run" : "Unfold run"}
-          aria-expanded={open}
-          data-fold
-          onClick={() => setOpen(!open)}
-        >
-          <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
-        </Button>
-      </div>
-      {open && (
-        <ul className="m-0 ml-3 list-none border-l-2 border-status-plan/30 p-0">
-          {run.steps.map((s, i) => {
-            const c = t.children.find((x) => x.id === s.child);
-            return (
-              <li key={`${s.name}:${i}`} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start">
-                <span className="flex h-9 items-center gap-1.5 pl-2 text-[11px] text-muted-foreground">
-                  <span
-                    className={cn("-ml-[13px] size-2 flex-none rounded-full ring-2 ring-background", STEP_DOT[s.state])}
-                  />
-                  <span className="truncate font-mono">{s.name}</span>
+          {handle}
+          <Button
+            variant="quiet"
+            size="icon"
+            className={cn(ROW_BUTTON, "flex-none")}
+            aria-label={open ? "Fold run" : "Unfold run"}
+            aria-expanded={open}
+            data-fold
+            data-stop={`fold:${t.id}`}
+            onClick={() => setOpen(!open)}
+          >
+            <Chevron open={open} />
+          </Button>
+          <Icon className={cn("size-4 flex-none", color, run.state === "running" && "animate-spin")} />
+          {pin && <PinnedMark id={pin.id} className={cn(ROW_BUTTON, "flex-none")} />}
+          <a
+            className="min-w-0 flex-1 truncate font-semibold hover:underline"
+            href={t.href}
+            target="_blank"
+            rel="noreferrer"
+            data-stop={t.id}
+          >
+            {t.title}
+          </a>
+          <Strip steps={run.steps} />
+          <span className={cn("flex-none text-xs", color)} title={run.detail ?? undefined}>
+            {phraseWith(t, now)}
+          </span>
+          <span className="flex-none font-mono text-[11px] text-muted-foreground">{run.workflow}</span>
+          <span
+            className="flex-none font-mono text-[11px] text-muted-foreground tabular-nums"
+            title={`Last activity ${new Date(at).toLocaleString()}`}
+          >
+            {at > -Infinity && agoAt(at, now)}
+          </span>
+          <span
+            aria-hidden
+            data-hint="row"
+            className="key-hint -top-3 right-8 items-center gap-2 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
+          >
+            <span className="flex items-center gap-1">
+              <Kbd>o</Kbd> Fold
+            </span>
+            {pin && pinsCtx && (
+              <>
+                <span className="flex items-center gap-1">
+                  <Kbd>p</Kbd> Pin
                 </span>
-                {c ? (
-                  <ul className={cn("m-0 list-none p-0", c.run && "pt-1")}>
-                    <Row t={c} nested />
-                  </ul>
-                ) : (
-                  <span className="flex h-9 items-center text-xs text-muted-foreground/70">{STEP_WORD[s.state]}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </li>
+                <span className="flex items-center gap-1">
+                  <Kbd>m</Kbd> Menu
+                </span>
+              </>
+            )}
+          </span>
+          <RowMenu stop={t.id} className={cn(ROW_BUTTON, "flex-none")} pin={pin || undefined} />
+        </div>
+        <CollapsibleContent asChild>
+          <ul className="m-0 ml-3 list-none border-l-2 border-status-plan/30 p-0">
+            {run.steps.map((s, i) => {
+              const c = t.children.find((x) => x.id === s.child);
+              return (
+                <li key={`${s.name}:${i}`} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start">
+                  <span className="flex h-9 items-center gap-1.5 pl-2 text-[11px] text-muted-foreground">
+                    <span
+                      className={cn(
+                        "-ml-[13px] size-2 flex-none rounded-full ring-2 ring-background",
+                        STEP_DOT[s.state],
+                      )}
+                    />
+                    <span className="truncate font-mono">{s.name}</span>
+                  </span>
+                  {c ? (
+                    <ul className={cn("m-0 list-none p-0", c.run && "pt-1")}>
+                      <Row t={c} nested />
+                    </ul>
+                  ) : (
+                    <span className="flex h-9 items-center text-xs text-muted-foreground/70">{STEP_WORD[s.state]}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </CollapsibleContent>
+      </li>
+    </Collapsible>
   );
 }
