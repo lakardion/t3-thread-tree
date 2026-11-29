@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   closeFocus,
+  graphStop,
   openMenu,
   pinLabel,
   pinStop,
+  registerGraph,
   registerMenu,
   registerPin,
   rowPin,
@@ -96,6 +98,30 @@ describe("pin registry", () => {
     registerPin("s2", () => n++);
     old();
     expect(pinStop("s2")).toBe(true);
+    expect(n).toBe(1);
+  });
+});
+
+describe("graph registry", () => {
+  test("g on a head and on its fold stop opens the graph, and unregister forgets it", () => {
+    let n = 0;
+    const off = registerGraph("h1", () => n++);
+    expect(graphStop(rowStop("h1"))).toBe(true);
+    expect(graphStop(rowStop("fold:h1"))).toBe(true);
+    expect(n).toBe(2);
+    off();
+    expect(graphStop("h1")).toBe(false);
+    expect(n).toBe(2);
+  });
+  test("a head with no scope has no graph", () => {
+    expect(graphStop("none")).toBe(false);
+  });
+  test("a stale unregister keeps the newer opener", () => {
+    let n = 0;
+    const old = registerGraph("h2", () => {});
+    registerGraph("h2", () => n++);
+    old();
+    expect(graphStop("h2")).toBe(true);
     expect(n).toBe(1);
   });
 });

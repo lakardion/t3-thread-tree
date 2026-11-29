@@ -39,6 +39,7 @@ function registry() {
 
 const menus = registry();
 const pins = registry();
+const graphs = registry();
 
 /** Registers the opener of the menu of a stop. The returned function removes it only while it is still the stop's opener. */
 export const registerMenu = menus.register;
@@ -51,6 +52,12 @@ export const registerPin = pins.register;
 
 /** Toggles the pin of a stop. False when the stop has none. */
 export const pinStop = pins.run;
+
+/** Registers the PR graph opener of a stop. */
+export const registerGraph = graphs.register;
+
+/** Opens the PR graph of a stop. False when the stop has none. */
+export const graphStop = graphs.run;
 
 /** The row a stop acts for: the fold stop of a Lineage root row acts for its row. */
 export const rowStop = (stop: string): string => (stop.startsWith("fold:") ? stop.slice(5) : stop);

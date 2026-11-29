@@ -1,5 +1,5 @@
-import { CircleCheckBig, Ellipsis, LoaderCircle, Pin, Send, Undo2, Workflow } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleCheckBig, Ellipsis, GitBranch, LoaderCircle, Pin, Send, Undo2, Workflow } from "lucide-react";
+import { Children, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -7,6 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -18,7 +19,8 @@ import { cn } from "@/lib/utils";
 import type { CliStatus } from "../shared/send.ts";
 import type { ThreadNode } from "../shared/tree.ts";
 import { Pins } from "./pin-button.tsx";
-import { closeFocus, pinLabel, registerMenu, registerPin, tabNext } from "./row-menu.ts";
+import { OpenGraph } from "./pr-graph.tsx";
+import { closeFocus, pinLabel, registerGraph, registerMenu, registerPin, tabNext } from "./row-menu.ts";
 import { postSettle } from "./send.ts";
 import { prChoices, type StartPoint } from "./workflow-start.ts";
 import { useFit, WorkflowStarter } from "./workflow-start.tsx";
@@ -54,17 +56,26 @@ export function RowMenu({
   stop,
   className,
   pin,
+  graph,
+  thread,
   children,
 }: {
   stop: string;
   className?: string;
   pin?: { id: string; group?: boolean };
+  /** The PR graph scope of a group head. */
+  graph?: string | null;
+  /** The thread items of the row. */
+  thread?: ReactNode;
+  /** The other group items of the row. */
   children?: ReactNode;
 }) {
   const pins = useContext(Pins);
+  const openGraph = useContext(OpenGraph);
   const pinId = pin?.id;
   const canPin = !!pinId && !!pins;
-  const shown = canPin || !!children;
+  const group = !!graph || Children.toArray(children).length > 0;
+  const shown = canPin || !!thread || group;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const openedBy = useRef<"trigger" | "key">("trigger");
@@ -83,7 +94,9 @@ export function RowMenu({
     [stop, shown],
   );
   useEffect(() => (canPin ? registerPin(stop, () => pins.toggle(pinId)) : undefined), [stop, pinId, pins, canPin]);
+  useEffect(() => (graph ? registerGraph(stop, () => openGraph(graph, stop)) : undefined), [stop, graph, openGraph]);
   if (!shown) return null;
+  const headings = !!thread && group;
   return (
     <DropdownMenu
       modal={false}
@@ -132,6 +145,18 @@ export function RowMenu({
       >
         <MenuClose value={() => setOpen(false)}>
           {canPin && <PinItem id={pinId} group={!!pin.group} />}
+          {headings ? (
+            <>
+              {canPin && <DropdownMenuSeparator />}
+              <DropdownMenuLabel variant="meta">Thread</DropdownMenuLabel>
+              {thread}
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel variant="meta">Group</DropdownMenuLabel>
+            </>
+          ) : (
+            thread
+          )}
+          {graph && <MenuItem icon={<GitBranch />} label="PR graph" kbd="g" onPick={() => openGraph(graph, stop)} />}
           {children}
         </MenuClose>
       </DropdownMenuContent>
@@ -140,7 +165,7 @@ export function RowMenu({
 }
 
 /** One menu item. An `off` item stays focusable, is greyed and does nothing when picked. `note` is the muted line under the label. */
-function MenuItem({
+export function MenuItem({
   icon,
   label,
   kbd,
@@ -234,7 +259,7 @@ function SendItem({ t }: { t: ThreadNode }) {
   );
 }
 
-function StartItem({ point, project, forTitle }: { point: StartPoint; project?: string; forTitle?: string }) {
+export function StartItem({ point, project, forTitle }: { point: StartPoint; project?: string; forTitle?: string }) {
   const { t3cli, open } = useContext(WorkflowStarter);
   const fit = useFit(point);
   const [sub, setSub] = useState(false);
@@ -279,21 +304,31 @@ export function ThreadMenu({
   projectPath,
   className,
   pin,
+  graph,
 }: {
   t: ThreadNode;
   projectPath?: string;
   className?: string;
   pin?: { id: string; group?: boolean };
+  graph?: string | null;
 }) {
   return (
-    <RowMenu stop={t.id} className={className} pin={pin}>
-      <SettleItem key={String(t.settled)} t={t} />
-      <SendItem t={t} />
-      <StartItem
-        point={{ kind: "row", threadId: t.id, prs: prChoices(t.prs) }}
-        project={projectPath}
-        forTitle={t.title || t.id}
-      />
-    </RowMenu>
+    <RowMenu
+      stop={t.id}
+      className={className}
+      pin={pin}
+      graph={graph}
+      thread={
+        <>
+          <SettleItem key={String(t.settled)} t={t} />
+          <SendItem t={t} />
+          <StartItem
+            point={{ kind: "row", threadId: t.id, prs: prChoices(t.prs) }}
+            project={projectPath}
+            forTitle={t.title || t.id}
+          />
+        </>
+      }
+    />
   );
 }

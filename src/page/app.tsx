@@ -126,7 +126,6 @@ import {
   stopLabel,
   stripKey,
 } from "./format.ts";
-import { lineageScope } from "./graph-scope.ts";
 import { GroupingSection } from "./grouping.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
@@ -195,8 +194,8 @@ import { Presence, useMotion } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
-import { openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
-import { ROW_BUTTON, RowMenu, SendTo, ThreadMenu } from "./row-menu.tsx";
+import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
+import { MenuItem, ROW_BUTTON, RowMenu, SendTo, StartItem, ThreadMenu } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
@@ -233,7 +232,7 @@ import {
 } from "./view.ts";
 import { WorkflowSettings } from "./workflow-settings.tsx";
 import { stackPoint } from "./workflow-start.ts";
-import { WorkflowStarter, StartDialog, StartedToast, StartMenu, type StartRequest } from "./workflow-start.tsx";
+import { WorkflowStarter, StartDialog, StartedToast, useFit, type StartRequest } from "./workflow-start.tsx";
 
 /** The tab icon; its href follows the needs-you count. */
 const iconLink = document.head.appendChild(
@@ -1636,6 +1635,7 @@ function ThreadRow({
   end,
   handle,
   pin,
+  graph,
 }: {
   t: ThreadNode;
   /** The node whose block gives the row time. Defaults to the row. */
@@ -1648,6 +1648,8 @@ function ThreadRow({
   handle?: ReactNode;
   /** Replaces the row's own pin: the Map group or a key group of one thread owns it. False for none. */
   pin?: { id: string; group?: boolean } | false;
+  /** The PR graph scope of a group head. */
+  graph?: string | null;
   inStack?: boolean;
   /** The row sits on a run rail: no drag handle, but the stack badge stays. */
   nested?: boolean;
@@ -1703,7 +1705,7 @@ function ThreadRow({
                 <Kbd>p</Kbd> Pin
               </span>
             )}
-            {block && lineageScope(block) && (
+            {graph && (
               <span className="flex items-center gap-1">
                 <Kbd>g</Kbd> Graph
               </span>
@@ -1805,7 +1807,7 @@ function ThreadRow({
               </Button>
             )}
             {time.by && <RowAge t={t} time={time} now={now} />}
-            <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} pin={myPin} />
+            <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} pin={myPin} graph={graph} />
             {end ?? (
               <CollapsibleTrigger asChild>
                 <Button variant="quiet" size="icon" className={cn(ROW_BUTTON, "group")} aria-label="Details">
@@ -1970,38 +1972,41 @@ function ClosedSummary({ b }: { b: Group }) {
 
 type Fold = { closed: Set<string>; toggle: (id: string) => void; fold: (ids: string[], shut: boolean) => void };
 
-/** Opens `self` and all `inner` ids when one of them is closed, else closes all `inner` ids. Hidden with no `inner` ids. */
-function FoldAll({
-  inner,
-  self,
-  name,
-  closed,
-  fold,
-  className,
-}: { inner: string[]; self?: string; name?: string; className?: string } & Omit<Fold, "toggle">) {
+/** Closes all `inner` ids, or opens them when one is closed. Hidden with no `inner` ids. */
+function FoldAll({ inner, closed, fold }: { inner: string[] } & Omit<Fold, "toggle">) {
   if (inner.length === 0) return null;
-  const all = self ? [self, ...inner] : inner;
-  const shut = all.every((id) => !closed.has(id));
-  const label = `${shut ? "Collapse" : "Expand"} all${name ? ` in ${name}` : ""}`;
+  const shut = inner.every((id) => !closed.has(id));
+  const label = `${shut ? "Collapse" : "Expand"} all`;
   return (
-    <Button
-      variant="quiet"
-      size={name ? "icon" : "icon-sm"}
-      aria-label={label}
-      title={label}
-      className={className}
-      onClick={() => fold(shut ? inner : all, shut)}
-    >
-      <MorphIcon icon={shut ? ChevronsDownUp : ChevronsUpDown} size={name ? 14 : 16} reducedMotion="user" />
+    <Button variant="quiet" size="icon-sm" aria-label={label} title={label} onClick={() => fold(inner, shut)}>
+      <MorphIcon icon={shut ? ChevronsDownUp : ChevronsUpDown} size={16} reducedMotion="user" />
     </Button>
   );
 }
 
-/** The row variant of `FoldAll`: on top of the row trigger, shown on hover or focus. */
-const ROW_FOLD = cn(
-  ROW_BUTTON,
-  "relative z-10 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-);
+/** The Row menu item of `FoldAll`, for a group row with `inner` ids and `self` as its own id. */
+function FoldAllItem({ inner, self, closed, fold }: { inner: string[]; self: string } & Omit<Fold, "toggle">) {
+  const all = [self, ...inner];
+  const shut = all.every((id) => !closed.has(id));
+  return (
+    <MenuItem
+      icon={<MorphIcon icon={shut ? ChevronsDownUp : ChevronsUpDown} size={16} reducedMotion="user" />}
+      label={`${shut ? "Collapse" : "Expand"} all`}
+      onPick={() => fold(shut ? inner : all, shut)}
+    />
+  );
+}
+
+/** The Row menu item that opens a Linear page. */
+function LinearItem({ href }: { href: string }) {
+  return (
+    <MenuItem
+      icon={<ExternalLink />}
+      label="Open in Linear"
+      onPick={() => window.open(href, "_blank", "noopener,noreferrer")}
+    />
+  );
+}
 
 /** The subgroups of a branch: a PR stack run shows as a rail, any other group as a row. */
 function Groups({ b, closed, toggle, fold }: { b: Group } & Fold) {
@@ -2031,6 +2036,7 @@ function Groups({ b, closed, toggle, fold }: { b: Group } & Fold) {
 
 function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } & Fold) {
   const open = !closed.has(b.id);
+  const inner = foldIds(b);
   const one = folded(b);
   const linear = useContext(Linear);
   const lists = useContext(Lists);
@@ -2086,14 +2092,14 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
           )}
           <PinnedMark id={b.id} className={ROW_BUTTON} />
           {!open && <ClosedSummary b={b} />}
-          <span className="relative z-10 ml-auto flex items-center">
-            <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
-            <RowMenu
-              stop={b.id}
-              className={ROW_BUTTON}
-              pin={rowPin(b.kind === "milestone" ? "milestone" : "header", b.id)}
-            />
-          </span>
+          <RowMenu
+            stop={b.id}
+            className={cn(ROW_BUTTON, "relative z-10 ml-auto")}
+            pin={rowPin(b.kind === "milestone" ? "milestone" : "header", b.id)}
+          >
+            {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
+            {groupHref && <LinearItem href={groupHref} />}
+          </RowMenu>
         </div>
         <CollapsibleContent asChild>
           <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5")}>
@@ -2300,6 +2306,8 @@ function StackRail({
   const tip = headerTip(groupTime(run, useContext(ShowSnoozed)));
   const rowProject = useContext(RowProject);
   const projectPath = project?.path ?? rowProject;
+  const start = stackPoint(stops.flatMap((s) => s.p ?? []));
+  const fit = useFit(start);
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={open} onOpenChange={() => toggle(`rail:${id}`)}>
       <li
@@ -2397,37 +2405,33 @@ function StackRail({
               </span>
             )}
           </span>
-          <StartMenu
-            point={stackPoint(stops.flatMap((s) => s.p ?? []))}
-            project={projectPath}
-            className="relative z-10 size-6"
-          />
-          {(pinId || hidden.length > 0 || number) && (
-            <span className="relative z-10 ml-auto flex items-center gap-2">
-              {hidden.length > 0 && (
-                <button
-                  type="button"
-                  className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-                  aria-expanded={showOther}
-                  onClick={() => setShowOther(!showOther)}
-                >
-                  {showOther ? "Hide " : "+"}
-                  {hidden.length} other {hidden.length === 1 ? "thread" : "threads"}
-                </button>
-              )}
-              {number && (
-                <button
-                  type="button"
-                  className="rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-                  title="Copy stack number"
-                  onClick={copy}
-                >
-                  #{number}
-                </button>
-              )}
-              <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)} />
-            </span>
-          )}
+          <span className="relative z-10 ml-auto flex items-center gap-2">
+            {hidden.length > 0 && (
+              <button
+                type="button"
+                className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+                aria-expanded={showOther}
+                onClick={() => setShowOther(!showOther)}
+              >
+                {showOther ? "Hide " : "+"}
+                {hidden.length} other {hidden.length === 1 ? "thread" : "threads"}
+              </button>
+            )}
+            {number && (
+              <button
+                type="button"
+                className="rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+                title="Copy stack number"
+                onClick={copy}
+              >
+                #{number}
+              </button>
+            )}
+            <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)}>
+              {/** RowMenu counts its children, and StartItem renders null when no workflow fits. */}
+              {start && fit.length > 0 && <StartItem point={start} project={projectPath} />}
+            </RowMenu>
+          </span>
           {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         </div>
         {view.length > 0 && (
@@ -2568,6 +2572,7 @@ function FlatRow({
 /** A project as one block of the shared list: a one-line header, then its groups. */
 function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
   const open = !closed.has(b.id);
+  const inner = foldIds(b);
   const lists = useContext(Lists);
   const snoozed = useContext(ShowSnoozed);
   const reviewsTip = b.kind === "review" ? headerTip(groupTime([b], snoozed)) : undefined;
@@ -2629,10 +2634,10 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
             )}
             <PinnedMark id={b.id} className={ROW_BUTTON} />
             {!open && <ClosedSummary b={b} />}
-            <span className="relative z-10 ml-auto flex items-center">
-              <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
-              <RowMenu stop={b.id} className={ROW_BUTTON} pin={rowPin("header", b.id)} />
-            </span>
+            <RowMenu stop={b.id} className={cn(ROW_BUTTON, "relative z-10 ml-auto")} pin={rowPin("header", b.id)}>
+              {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
+              {b.linear?.url && <LinearItem href={b.linear.url} />}
+            </RowMenu>
           </div>
           <div className="min-w-0 px-1 pb-1">
             <CollapsibleContent asChild>
@@ -3280,7 +3285,7 @@ function App() {
         const stop = active instanceof HTMLElement ? rowStop(active.dataset.stop ?? "") : undefined;
         if (!stop) return;
         if (action === "menu") openMenu(stop);
-        else listRef.current?.querySelector<HTMLElement>(`[data-graph-for="${CSS.escape(stop)}"]`)?.click();
+        else graphStop(stop);
       } else if (action === "graphAll") {
         setGraphScope("all");
       } else if (action === "send") {
