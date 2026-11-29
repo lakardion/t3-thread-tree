@@ -45,6 +45,7 @@ import {
   type RunStepsRaw,
   type RunsSnapshot,
   type Thread,
+  USERDATA,
 } from "./server/t3.ts";
 import { parseToken, readToken, tokenResponse, writeToken } from "./server/token.ts";
 import { launchList, resolveEntries, scanFields, scanSettings, settingType } from "./server/workflow-start.ts";
@@ -64,6 +65,15 @@ let runsOrigin: string | undefined;
 let fieldScan: Map<string, Field[]> | null = null;
 let settingScan: Map<string, Setting[]> | null = null;
 let scanError: string | null = null;
+/** T3's Labs flag `workflowsEnabled`, read on each workflows snapshot. T3 defaults it to false. Null when unreadable. */
+let workflowsEnabled: boolean | null = null;
+const readWorkflowsEnabled = (): boolean | null => {
+  try {
+    return JSON.parse(readFileSync(join(USERDATA, "settings.json"), "utf8")).workflowsEnabled === true;
+  } catch {
+    return null;
+  }
+};
 let readingFiles = false;
 let latestSnapshot: RunsSnapshot | null = null;
 let scannedRevision: number | null | undefined;
@@ -172,6 +182,7 @@ const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = []
   runs,
   workflows: runsSnapshot && launchList(runsSnapshot.workflows ?? [], fieldScan, settingScan),
   workflowScan: scanError,
+  workflowsEnabled,
   t3Origin: runsOrigin ?? null,
   projects: (wantsLinear ? buildLinearTree : buildTree)(
     {
@@ -349,6 +360,7 @@ const shell = connectShell({
     runs = runItems(snapshot, origin, environmentId);
     runsSnapshot = snapshot;
     runsOrigin = origin;
+    workflowsEnabled = readWorkflowsEnabled();
     syncScan(snapshot);
     changed();
   },

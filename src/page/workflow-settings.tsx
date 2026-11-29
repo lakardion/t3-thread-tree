@@ -19,6 +19,14 @@ type Draft = Record<string, string | boolean | undefined>;
 
 const NO_VALUES: Values = {};
 
+/** Why no workflow shows, from T3's Labs flag. `enabled` is null when the flag is unknown. */
+export const noWorkflowsText = (enabled: boolean | null | undefined) =>
+  enabled === true
+    ? "Workflows are on in T3, but ~/.t3/workflows has no workflow files."
+    : enabled === false
+      ? "Workflows are off. Turn them on in T3 Settings → Labs."
+      : "Turn on Workflows in T3 Settings → Labs, or add a workflow file.";
+
 /** The field in sentence case: `extra-prompt` is "Extra prompt". */
 export const label = (field: string) => {
   const text = field.replaceAll("-", " ");
@@ -182,11 +190,13 @@ function WorkflowForm({
 /** Mounts with the panel. Loads the stored values at once and after each Save. */
 export function WorkflowSettings({
   workflows,
+  workflowsEnabled,
   scanError,
   scopeHint,
   t3cli,
 }: {
   workflows: Workflow[] | null | undefined;
+  workflowsEnabled: boolean | null | undefined;
   scanError: string | null | undefined;
   scopeHint: string;
   t3cli: CliStatus | null;
@@ -204,7 +214,7 @@ export function WorkflowSettings({
   const empty = scanError
     ? `Workflow settings are not available: the app cannot read the workflow files (${scanError}).${scopeHint}`
     : !workflows?.length
-      ? "Turn on Workflows in T3 Settings → Labs, or add a workflow file."
+      ? noWorkflowsText(workflowsEnabled)
       : !withSettings.length
         ? "No workflow reads settings yet."
         : off

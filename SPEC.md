@@ -444,7 +444,7 @@ The user can start a **Workflow** from the page. The start opens a dialog, and n
 
 Each start point lists only the workflows that fit it.
 
-- **Find.** The footer says "Type `>` to start a workflow". When the query starts with `>`, Find shows only the group "Start a workflow": every workflow that is not `webhookOnly`, filtered by the text after `>`. An item shows the `Workflow` icon, the name in mono, the version and the triggers. With no workflow, the text is "No workflows. Turn on Workflows in T3 Settings → Labs, or add a workflow file." A pick closes Find and opens the dialog with nothing filled.
+- **Find.** The footer says "Type `>` to start a workflow". When the query starts with `>`, Find shows only the group "Start a workflow": every workflow that is not `webhookOnly`, filtered by the text after `>`. An item shows the `Workflow` icon, the name in mono, the version and the triggers. With no workflow, the text comes from the T3 Labs flag (see "No-workflows text"). A pick closes Find and opens the dialog with nothing filled.
 - **Thread row.** A "Start workflow" item sits in the Row menu (see "Row actions"), after Send message. Its submenu is labelled "Start a workflow". It lists the workflows with `threadId`, and the workflows with `pr` when the row has a PR. It fills `threadId`, `pr` (the newest open PR, else the newest PR) and `project` (the path of the row's project, when it has one).
 - **PR stack rail.** The same item in the Row menu of the rail header, for the workflows with `stack`. It fills `stack` with the repo and the PRs of the rail stops, bottom first.
 - **Looks done.** A "Start a workflow" button in the dialog footer, for the workflows with `threadIds`. It fills `threadIds` with the checked threads and closes the dialog. It is off when no thread is checked.
@@ -490,7 +490,8 @@ Settings has a group "Workflows", after the Setup group. It edits the **Workflow
 
 ### Look
 
-- **Group.** One row of text replaces the folds when there is nothing to edit: the `workflowScan` text with the scope hint of the T3 token fold; "Turn on Workflows in T3 Settings → Labs, or add a workflow file." with no workflows; "No workflow reads settings yet." when no workflow has a setting.
+- **Group.** One row of text replaces the folds when there is nothing to edit: the `workflowScan` text with the scope hint of the T3 token fold; the "No-workflows text" with no workflows; "No workflow reads settings yet." when no workflow has a setting.
+- **No-workflows text.** On each workflows snapshot, the server reads `workflowsEnabled` from `~/.t3/userdata/settings.json` (T3 takes a missing key as false) and sends it as `workflowsEnabled` in the tree. True gives "Workflows are on in T3, but ~/.t3/workflows has no workflow files." False gives "Workflows are off. Turn them on in T3 Settings → Labs." An unreadable file gives `null` and "Turn on Workflows in T3 Settings → Labs, or add a workflow file."
 - **Fold.** One fold for each workflow that has at least one setting. The label is the workflow name. The value is "<n> of <m> set" (tone `ok`) or "Defaults" (tone `none`).
 - **Form.** A small label above each control, the field in sentence case. A string has a text input and a number has a number input, both with the placeholder "Default". A boolean is a switch. `extra-prompt` is a textarea of 3 rows with the placeholder "None" and the hint "Adds one last agent step to each run." An `other` setting is the read-only line `t3 workflow store set <key> '…'`.
 - **Use default.** A text button at the right of the label shows when the field has a value. It empties the field.
