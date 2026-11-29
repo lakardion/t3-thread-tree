@@ -17,6 +17,7 @@ import { findEnter } from "./keys.ts";
 import { needsYou } from "./needs-you.ts";
 import { StatusIcon } from "./status-icon.tsx";
 import { byNewest, lastRunOf } from "./view.ts";
+import { noWorkflowsText } from "./workflow-settings.tsx";
 import { fits } from "./workflow-start.ts";
 
 /** True on macOS, where Find is Cmd+K. */
@@ -95,6 +96,7 @@ type BodyProps = {
   open: (h: Hit) => void;
   show: (id: string) => void;
   workflows: Workflow[] | null;
+  workflowsEnabled: boolean | null;
   start: (w: Workflow) => void;
   openGraph: () => void;
 };
@@ -102,10 +104,12 @@ type BodyProps = {
 /** The "Start a workflow" group of the `>` mode. `text` is the query after the `>`. */
 function StartGroup({
   workflows,
+  workflowsEnabled,
   text,
   start,
 }: {
   workflows: Workflow[] | null;
+  workflowsEnabled: boolean | null;
   text: string;
   start: (w: Workflow) => void;
 }) {
@@ -116,9 +120,7 @@ function StartGroup({
   if (shown.length === 0)
     return (
       <IconState icon={<WorkflowIcon className="size-6" aria-hidden />}>
-        {list.length === 0
-          ? "No workflows. Turn on Workflows in T3 Settings → Labs, or add a workflow file."
-          : "No workflow matches"}
+        {list.length === 0 ? noWorkflowsText(workflowsEnabled) : "No workflow matches"}
       </IconState>
     );
   return (
@@ -138,7 +140,18 @@ function StartGroup({
 }
 
 /** The search and the results. It mounts with the dialog, so the query and the settled search reset on close. */
-function FindBody({ list, canShow, enterShows, now, open, show, workflows, start, openGraph }: BodyProps) {
+function FindBody({
+  list,
+  canShow,
+  enterShows,
+  now,
+  open,
+  show,
+  workflows,
+  workflowsEnabled,
+  start,
+  openGraph,
+}: BodyProps) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState("");
   const [settledMode, setSettledMode] = useState(false);
@@ -192,7 +205,14 @@ function FindBody({ list, canShow, enterShows, now, open, show, workflows, start
     >
       <CommandInput value={q} onValueChange={setQ} placeholder="Find a thread" className="h-12" />
       <CommandList className="max-h-[min(60vh,480px)] max-narrow:max-h-none max-narrow:flex-1">
-        {startMode && <StartGroup workflows={workflows} text={query.slice(1).trim()} start={start} />}
+        {startMode && (
+          <StartGroup
+            workflows={workflows}
+            workflowsEnabled={workflowsEnabled}
+            text={query.slice(1).trim()}
+            start={start}
+          />
+        )}
         {!startMode &&
           active.length === 0 &&
           settled.length === 0 &&
@@ -271,6 +291,7 @@ export function FindDialog({
   reveal,
   now,
   workflows,
+  workflowsEnabled,
   start,
   openGraph,
 }: {
@@ -282,6 +303,7 @@ export function FindDialog({
   reveal: (id: string) => Promise<boolean>;
   now: number;
   workflows: Workflow[] | null;
+  workflowsEnabled: boolean | null;
   /** Called with the picked workflow. The dialog closes first. */
   start: (w: Workflow) => void;
   /** Called when the PR graph action is picked. The dialog closes first. */
@@ -309,6 +331,7 @@ export function FindDialog({
           enterShows={enterShows}
           now={now}
           workflows={workflows}
+          workflowsEnabled={workflowsEnabled}
           start={(w) => {
             setOpen(false);
             start(w);

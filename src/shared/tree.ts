@@ -198,6 +198,8 @@ export type Tree = {
   workflows: Workflow[] | null;
   /** Why the server cannot read the workflow files. Null when it can, or has not tried. */
   workflowScan: string | null;
+  /** T3's Labs flag for Workflows. Null when the server cannot read it. */
+  workflowsEnabled: boolean | null;
   /** The T3 web origin. Null until the first workflows snapshot. */
   t3Origin: string | null;
 };

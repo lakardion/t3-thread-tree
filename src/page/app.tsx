@@ -1106,6 +1106,7 @@ type PanelProps = LinearProps &
     linearKey: Tree["linearKey"] | undefined;
     workflowScan: Tree["workflowScan"] | undefined;
     workflows: Tree["workflows"] | undefined;
+    workflowsEnabled: Tree["workflowsEnabled"] | undefined;
     /** Opens the T3 token fold. */
     tokenOpen: boolean;
     /** Opens the Linear links fold. */
@@ -1283,6 +1284,7 @@ function SettingsPanel(p: PanelProps) {
         </SettingsGroup>
         <WorkflowSettings
           workflows={p.workflows}
+          workflowsEnabled={p.workflowsEnabled}
           scanError={p.workflowScan}
           scopeHint={
             p.workflowScan && SCOPE_ERROR.test(p.workflowScan) ? " Give the token the filesystem:read scope." : ""
@@ -3887,6 +3889,7 @@ function App() {
           linearKey={tree?.linearKey}
           workflowScan={tree?.workflowScan}
           workflows={tree?.workflows}
+          workflowsEnabled={tree?.workflowsEnabled}
           tokenOpen={tokenOpen}
           linearOpen={linearOpen}
           reloadModels={loadModels}
@@ -3908,6 +3911,7 @@ function App() {
         reveal={reveal}
         now={now}
         workflows={tree?.workflows ?? null}
+        workflowsEnabled={tree?.workflowsEnabled ?? null}
         start={(workflow) => workflowStarter.open({ workflow, point: { kind: "none" } })}
         openGraph={() => setGraphScope("all")}
       />
