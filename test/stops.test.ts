@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { foldClicks, foldTarget, nextStop, refocusIndex, stopsIn } from "../src/page/stops.ts";
+import { foldClicks, foldTarget, hoverTarget, nextStop, refocusIndex, stopsIn } from "../src/page/stops.ts";
 
 type Fake = { id: string; skip?: boolean; hidden?: boolean };
 const root = (els: Fake[]) =>
@@ -90,5 +90,38 @@ describe("foldClicks", () => {
     expect([foldClicks("toggle", true), foldClicks("toggle", false)]).toEqual([true, true]);
     expect([foldClicks("expand", false), foldClicks("expand", true)]).toEqual([true, false]);
     expect([foldClicks("collapse", true), foldClicks("collapse", false)]).toEqual([true, false]);
+  });
+});
+
+describe("hoverTarget", () => {
+  const make = () => {
+    const marks: string[] = [];
+    const h = hoverTarget<string>((el, on) => marks.push(`${on ? "+" : "-"}${el}`));
+    return { h, marks };
+  };
+  test("a hover after focus gives the hovered row", () => {
+    const { h, marks } = make();
+    h.hover("b");
+    expect(h.target("a", false)).toBe("b");
+    expect(marks).toEqual(["+b"]);
+  });
+  test("a focus move after hover gives the focused stop", () => {
+    const { h, marks } = make();
+    h.hover("b");
+    h.clear();
+    expect(h.target("c", false)).toBe("c");
+    expect(marks).toEqual(["+b", "-b"]);
+  });
+  test("focus in a field gives no hover target", () => {
+    const { h } = make();
+    h.hover("b");
+    expect(h.target("input", true)).toBe("input");
+  });
+  test("a move to another row moves the mark", () => {
+    const { h, marks } = make();
+    h.hover("a");
+    h.hover("a");
+    h.hover("b");
+    expect(marks).toEqual(["+a", "-a", "+b"]);
   });
 });

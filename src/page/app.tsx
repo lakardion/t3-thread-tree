@@ -210,7 +210,7 @@ import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.
 import { postSettle } from "./send.ts";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
 import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
-import { foldClicks, foldTarget, nextStop, refocusIndex, stopsIn } from "./stops.ts";
+import { foldClicks, foldTarget, hoverTarget, nextStop, refocusIndex, stopsIn } from "./stops.ts";
 import { Swap, useChanges } from "./swap.tsx";
 import { TriageButton, TriageCard } from "./triage.tsx";
 import {
@@ -3150,6 +3150,8 @@ function App() {
 
   const listRef = useRef<HTMLDivElement>(null);
   useOpenerFocus(listRef);
+  /** The stop under the mouse, which the row keys act on until focus moves. */
+  const [hover] = useState(() => hoverTarget<Element>((el, on) => el.toggleAttribute("data-key-target", on)));
   /** The thread or header stop that has focus, and its index in the stop list. */
   const last = useRef<{ id: string; index: number } | null>(null);
   /** Moves focus to the header of fold `id` when focus is inside the fold, before the fold closes. True when it moved. */
@@ -3336,12 +3338,15 @@ function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof HTMLElement ? e.target : null;
-      const active = document.activeElement;
+      const field = !!el?.closest("input, textarea, [contenteditable]:not([contenteditable=false])");
+      const picked = hover.target(document.activeElement, field);
+      /** A hovered row that left or went inert gives no target. */
+      const active = picked?.isConnected && !picked.closest("[inert]") ? picked : document.activeElement;
       const action = pageKey(e, {
         stop: active?.matches("[data-stop]") ? (active.closest(".thread-row") ? "thread" : "header") : null,
         mac: MAC,
         toast: !!document.querySelector("[data-undo-settle]"),
-        field: !!el?.closest("input, textarea, [contenteditable]:not([contenteditable=false])"),
+        field,
         panel: settingsOpenRef.current,
         overlay: document.querySelector("[data-find]")
           ? "find"
@@ -3409,18 +3414,46 @@ function App() {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [listRef, openSettings, closeSettings, settles]);
+  }, [listRef, openSettings, closeSettings, settles, hover]);
   useEffect(() => {
     const root = listRef.current;
     if (!root) return;
+    /** What had focus when focus left the list. Focus that comes back to it is a restore, which keeps the hover target. */
+    let away: EventTarget | null = null;
     const onIn = (e: FocusEvent) => {
       const t = e.target;
+      if (!(t instanceof Node && root.contains(t))) away ??= e.relatedTarget;
+      else {
+        if (t !== away) hover.clear();
+        away = null;
+      }
       last.current =
         t instanceof HTMLElement && t.matches("[data-stop]")
           ? { id: t.dataset.stop!, index: stopsIn(root).indexOf(t) }
           : null;
     };
     const clear = () => (last.current = null);
+    let lastXY = "";
+    /** Hovers the main stop of the row under the mouse. A scroll under a still mouse keeps the target. */
+    const onMove = (e: PointerEvent) => {
+      const xy = `${e.clientX},${e.clientY}`;
+      if (e.pointerType === "touch" || xy === lastXY) return;
+      lastXY = xy;
+      if (triageRef.current || settingsOpenRef.current) return hover.clear();
+      const t = e.target instanceof Element ? e.target : null;
+      const row = t?.closest(".thread-row, .map-head");
+      hover.hover(
+        (row
+          ? (row.querySelector("[data-stop]:not([data-fold])") ?? row.querySelector("[data-stop]"))
+          : t?.closest("[data-stop]")) ?? null,
+      );
+    };
+    /** An overlay that opens under a still mouse also fires a leave; only a leave out of the list box clears. */
+    const unhover = (e: PointerEvent) => {
+      const r = root.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) hover.clear();
+    };
+    const onTab = (e: KeyboardEvent) => e.key === "Tab" && hover.clear();
     /** Keeps focus on the same stop, or on the stop at its old index when it left, as the tree updates. */
     const mo = new MutationObserver(() => {
       const l = last.current;
@@ -3443,12 +3476,19 @@ function App() {
     mo.observe(root, { childList: true, subtree: true, attributeFilter: ["inert"] });
     document.addEventListener("focusin", onIn);
     document.addEventListener("pointerdown", clear, true);
+    root.addEventListener("pointermove", onMove);
+    root.addEventListener("pointerleave", unhover);
+    document.addEventListener("keydown", onTab, true);
     return () => {
+      document.removeEventListener("keydown", onTab, true);
+      root.removeEventListener("pointermove", onMove);
+      root.removeEventListener("pointerleave", unhover);
+      hover.clear();
       mo.disconnect();
       document.removeEventListener("focusin", onIn);
       document.removeEventListener("pointerdown", clear, true);
     };
-  }, [listRef, last]);
+  }, [listRef, last, hover]);
   useEffect(() => {
     const events = liveStream({
       open: () =>
