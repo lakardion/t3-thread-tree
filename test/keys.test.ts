@@ -122,6 +122,8 @@ describe("Find key", () => {
   test("does nothing in another dialog or a menu", () => {
     expect(pageKey(ev("k", { metaKey: true }), ctx({ overlay: "dialog" }))).toBeNull();
     expect(pageKey(ev("k", { metaKey: true }), ctx({ overlay: "menu" }))).toBeNull();
+    expect(pageKey(ev("k", { metaKey: true }), ctx({ overlay: "graph" }))).toBeNull();
+    expect(pageKey(ev("k", { metaKey: true }), ctx({ overlay: "keys" }))).toBeNull();
   });
   test("ignores the other platform key and extra modifiers", () => {
     expect(pageKey(ev("k", { ctrlKey: true }), ctx())).toBeNull();

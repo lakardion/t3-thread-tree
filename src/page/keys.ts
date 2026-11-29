@@ -49,7 +49,7 @@ export function pageKey(
     !e.shiftKey &&
     (ctx.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
   )
-    return ctx.overlay === "dialog" || ctx.overlay === "menu" ? null : "find";
+    return ctx.overlay && ctx.overlay !== "find" ? null : "find";
   if (
     e.key.toLowerCase() === "z" &&
     !e.altKey &&

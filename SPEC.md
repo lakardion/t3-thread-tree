@@ -750,7 +750,7 @@ The flat view lists all threads of all projects in one list. The switch keeps it
 
 - **`n`.** Open next.
 - **`G` (Shift+g).** Opens the PR graph at All (see "PR graph" › Where it opens).
-- **`t`.** Opens Triage mode. While Triage mode is open, the page keys stop, except Cmd+K and Cmd+Z.
+- **`t`.** Opens Triage mode. While Triage mode is open, the page keys stop, except Cmd+K, Cmd+Z and `?`.
 - **`d`.** Opens the Looks done dialog. It does nothing when no thread looks done.
 - **`,`.** Opens the Settings panel, and closes it while it is open. It does nothing in a field or with a dialog open.
 - **Cmd+Z (Ctrl+Z off macOS).** Undoes the settles in the "Settled N · Undo" toast while it shows, and calls `preventDefault`. It takes its modifier and no other. With no toast, in a field, with an overlay or the Settings panel open, it does nothing and the event keeps its default (native undo).
@@ -765,7 +765,7 @@ The flat view lists all threads of all projects in one list. The switch keeps it
 - **Close.** Esc or `?` closes it. Focus goes back to the element that had focus, also inside Find, Triage, the PR graph or the Settings panel ("Focus after an overlay"). A click inside the list does not close the Settings panel.
 - **Fit.** All eight groups fit at 1280×800 with no scroll. At 720 px and below the dialog is full screen and scrolls (see DESIGN-SPEC.md › Key list).
 
-**Focus after an overlay.** `useOpenerFocus` (`src/page/opener-focus.ts`) handles Find, Send, Looks done, Start, Local model setup, PR graph, the Triage card and the Settings panel. Menus and the ⋯ toolbar return focus on their own.
+**Focus after an overlay.** `useOpenerFocus` (`src/page/opener-focus.ts`) handles Find, Send, Looks done, Start, Local model setup, PR graph, the Key list, the Triage card and the Settings panel. Menus and the ⋯ toolbar return focus on their own.
 
 - **Opener.** When focus first enters an overlay, the page records the element that had focus: the opener, with the stop it is or sits in and that stop's index. An overlay opened from a menu or a popover takes its trigger as the opener. An overlay opened from a closing overlay takes that overlay's opener, so a PR graph or a Start dialog opened from Find returns to Find's opener.
 - **Close.** When the overlay leaves the page and focus fell to `<body>`, focus goes to the target that `closeTarget` picks: the opener while it can take focus; else the opener's stop when it rendered again; else, for a stop opener, the stop at its old index; else the first stop inside the list view; else nothing.
