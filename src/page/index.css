@@ -135,7 +135,7 @@
     cursor: pointer;
   }
   :has(> [data-stop]:focus-visible),
-  .thread-row:has(> .catch-up-title > [data-stop]:focus-visible) {
+  .thread-row:has(.catch-up-title > [data-stop]:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
   }

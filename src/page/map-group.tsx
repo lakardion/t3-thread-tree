@@ -9,7 +9,10 @@ import { cn } from "@/lib/utils";
 import { flat, type Group, type Status, type ThreadNode } from "../shared/tree.ts";
 import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
+import { PinnedMark, Pins } from "./pin-button.tsx";
 import { OpenGraph } from "./pr-graph.tsx";
+import { rowPin } from "./row-menu.ts";
+import { ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 import { folds } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
@@ -23,7 +26,7 @@ type RowProps = {
   corners?: string;
   end?: ReactNode;
   handle?: ReactNode;
-  pin?: ReactNode;
+  pin?: { id: string; group?: boolean } | false;
 };
 
 const FoldIcon = ({ open }: { open: boolean }) => (
@@ -94,10 +97,11 @@ export function MapGroup({
   liClass?: string;
   liStyle?: CSSProperties;
   handle?: ReactNode;
-  /** The Pin button of the group. */
-  pin?: ReactNode;
+  /** The pin of the group. False for none. */
+  pin?: { id: string; group?: boolean } | false;
 }) {
   const [showOther, setShowOther] = useState(false);
+  const pinsCtx = useContext(Pins);
   const info = t.map!;
   const isMap = !!info.key;
   const Icon = isMap ? MapIcon : Network;
@@ -178,6 +182,7 @@ export function MapGroup({
               <span className="truncate font-semibold">{info.name}</span>
               <HeadNote parts={[tip]} />
             </button>
+            {pin && <PinnedMark id={pin.id} className={ROW_BUTTON} />}
             <span
               aria-hidden
               data-hint="row"
@@ -186,7 +191,7 @@ export function MapGroup({
               <span className="flex items-center gap-1">
                 <Kbd>o</Kbd> Fold
               </span>
-              {pin && (
+              {pin && pinsCtx && (
                 <span className="flex items-center gap-1">
                   <Kbd>p</Kbd> Pin
                 </span>
@@ -196,10 +201,14 @@ export function MapGroup({
                   <Kbd>g</Kbd> Graph
                 </span>
               )}
+              {pin && pinsCtx && (
+                <span className="flex items-center gap-1">
+                  <Kbd>m</Kbd> Menu
+                </span>
+              )}
             </span>
             {countText}
             <GraphButton t={t} />
-            {pin}
             {info.href && (
               <a
                 href={info.href}
@@ -210,6 +219,7 @@ export function MapGroup({
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             )}
+            <RowMenu stop={t.id} className={ROW_BUTTON} pin={pin ? { id: pin.id } : undefined} />
           </div>
         ) : (
           <ul className="m-0 min-w-0 list-none p-0">
@@ -221,7 +231,7 @@ export function MapGroup({
               corners="border-l-0 pl-0"
               nested
               handle={handle}
-              pin={pin}
+              pin={rowPin("lineage-root", pin ? pin.id : undefined) ?? false}
               end={
                 <>
                   {countText}

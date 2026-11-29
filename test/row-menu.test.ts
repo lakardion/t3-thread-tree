@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { closeFocus, openMenu, registerMenu, tabNext } from "../src/page/row-menu.ts";
+import {
+  closeFocus,
+  openMenu,
+  pinLabel,
+  pinStop,
+  registerMenu,
+  registerPin,
+  rowPin,
+  rowStop,
+  tabNext,
+} from "../src/page/row-menu.ts";
 
 describe("tabNext", () => {
   const list = ["a", "b", "c"];
@@ -47,5 +57,62 @@ describe("menu registry", () => {
     expect(openMenu("s2")).toBe(true);
     expect(n).toBe(1);
     off();
+  });
+});
+
+describe("rowPin", () => {
+  test("top-level thread, run, Lineage header, key group, project header and rail pin by id", () => {
+    for (const kind of ["thread", "run", "lineage", "header", "rail"] as const)
+      expect(rowPin(kind, "a")).toEqual({ id: "a" });
+  });
+  test("a key group of one and a Lineage root row pin the group", () => {
+    expect(rowPin("key-one", "a")).toEqual({ id: "a", group: true });
+    expect(rowPin("lineage-root", "a")).toEqual({ id: "a", group: true });
+  });
+  test("nested rows, milestones and rails with no unit have no pin", () => {
+    expect(rowPin("thread", "a", true)).toBeUndefined();
+    expect(rowPin("run", "a", true)).toBeUndefined();
+    expect(rowPin("lineage", "a", true)).toBeUndefined();
+    expect(rowPin("milestone", "a")).toBeUndefined();
+    expect(rowPin("rail", undefined)).toBeUndefined();
+  });
+});
+
+describe("pin registry", () => {
+  test("toggles a registered stop of any shape and forgets it after unregister", () => {
+    let n = 0;
+    const offs = ["t1", "g1", "rail:s1"].map((s) => registerPin(s, () => n++));
+    for (const s of ["t1", "g1", "rail:s1"]) expect(pinStop(s)).toBe(true);
+    expect(n).toBe(3);
+    offs.forEach((off) => off());
+    expect(pinStop("t1")).toBe(false);
+  });
+  test("an unknown stop has no pin", () => {
+    expect(pinStop("none")).toBe(false);
+  });
+  test("a stale unregister keeps the newer toggle", () => {
+    let n = 0;
+    const old = registerPin("s2", () => {});
+    registerPin("s2", () => n++);
+    old();
+    expect(pinStop("s2")).toBe(true);
+    expect(n).toBe(1);
+  });
+});
+
+describe("rowStop", () => {
+  test("strips only the fold prefix", () => {
+    expect(rowStop("fold:x")).toBe("x");
+    expect(rowStop("rail:s")).toBe("rail:s");
+    expect(rowStop("x")).toBe("x");
+  });
+});
+
+describe("pinLabel", () => {
+  test("names the four labels", () => {
+    expect(pinLabel(false, false)).toBe("Pin");
+    expect(pinLabel(true, false)).toBe("Unpin");
+    expect(pinLabel(false, true)).toBe("Pin group");
+    expect(pinLabel(true, true)).toBe("Unpin group");
   });
 });

@@ -1,4 +1,4 @@
-import { CircleCheckBig, Ellipsis, LoaderCircle, Send, Undo2, Workflow } from "lucide-react";
+import { CircleCheckBig, Ellipsis, LoaderCircle, Pin, Send, Undo2, Workflow } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 
 import type { CliStatus } from "../shared/send.ts";
 import type { ThreadNode } from "../shared/tree.ts";
-import { closeFocus, registerMenu, tabNext } from "./row-menu.ts";
+import { Pins } from "./pin-button.tsx";
+import { closeFocus, pinLabel, registerMenu, registerPin, tabNext } from "./row-menu.ts";
 import { postSettle } from "./send.ts";
 import { prChoices, type StartPoint } from "./workflow-start.ts";
 import { useFit, WorkflowStarter } from "./workflow-start.tsx";
@@ -27,6 +28,10 @@ export const SendTo = createContext<{ t3cli: CliStatus | null; open: (id: string
 
 /** Closes the Row menu that holds the item. */
 const MenuClose = createContext<() => void>(() => {});
+
+/** The size and focus ring of a row button. */
+export const ROW_BUTTON =
+  "size-5 rounded-[6px] motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const MENU_WIDTH = "min-w-48 max-w-[calc(100vw-32px)]";
 const NEEDS_CLI = "Needs the T3 CLI";
@@ -45,7 +50,21 @@ const TABBABLE = [
  * The `⋯` button and its menu. `stop` is the `data-stop` of the row, so that the key `m` opens the menu.
  * Tab closes the menu and moves focus to the next tabbable element.
  */
-export function RowMenu({ stop, className, children }: { stop: string; className?: string; children: ReactNode }) {
+export function RowMenu({
+  stop,
+  className,
+  pin,
+  children,
+}: {
+  stop: string;
+  className?: string;
+  pin?: { id: string; group?: boolean };
+  children?: ReactNode;
+}) {
+  const pins = useContext(Pins);
+  const pinId = pin?.id;
+  const canPin = !!pinId && !!pins;
+  const shown = canPin || !!children;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const openedBy = useRef<"trigger" | "key">("trigger");
@@ -53,14 +72,18 @@ export function RowMenu({ stop, className, children }: { stop: string; className
   const stopEl = useRef<Element | null>(null);
   useEffect(
     () =>
-      registerMenu(stop, () => {
-        openedBy.current = "key";
-        closedBy.current = "other";
-        stopEl.current = document.activeElement;
-        setOpen(true);
-      }),
-    [stop],
+      shown
+        ? registerMenu(stop, () => {
+            openedBy.current = "key";
+            closedBy.current = "other";
+            stopEl.current = document.activeElement;
+            setOpen(true);
+          })
+        : undefined,
+    [stop, shown],
   );
+  useEffect(() => (canPin ? registerPin(stop, () => pins.toggle(pinId)) : undefined), [stop, pinId, pins, canPin]);
+  if (!shown) return null;
   return (
     <DropdownMenu
       modal={false}
@@ -107,7 +130,10 @@ export function RowMenu({ stop, className, children }: { stop: string; className
           if (trigger.current) tabNext(list, trigger.current, to === "prev")?.focus();
         }}
       >
-        <MenuClose value={() => setOpen(false)}>{children}</MenuClose>
+        <MenuClose value={() => setOpen(false)}>
+          {canPin && <PinItem id={pinId} group={!!pin.group} />}
+          {children}
+        </MenuClose>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -150,6 +176,20 @@ function MenuItem({
       </span>
       {kbd && <Kbd className="ml-auto pointer-coarse:hidden!">{kbd}</Kbd>}
     </DropdownMenuItem>
+  );
+}
+
+function PinItem({ id, group }: { id: string; group: boolean }) {
+  const ctx = useContext(Pins);
+  if (!ctx) return null;
+  const pinned = ctx.pins.has(id);
+  return (
+    <MenuItem
+      icon={<Pin fill={pinned ? "currentColor" : "none"} />}
+      label={pinLabel(pinned, group)}
+      kbd="p"
+      onPick={() => ctx.toggle(id)}
+    />
   );
 }
 
@@ -234,9 +274,19 @@ function StartItem({ point, project, forTitle }: { point: StartPoint; project?: 
 }
 
 /** The Row menu of a thread row. */
-export function ThreadMenu({ t, projectPath, className }: { t: ThreadNode; projectPath?: string; className?: string }) {
+export function ThreadMenu({
+  t,
+  projectPath,
+  className,
+  pin,
+}: {
+  t: ThreadNode;
+  projectPath?: string;
+  className?: string;
+  pin?: { id: string; group?: boolean };
+}) {
   return (
-    <RowMenu stop={t.id} className={className}>
+    <RowMenu stop={t.id} className={className} pin={pin}>
       <SettleItem key={String(t.settled)} t={t} />
       <SendItem t={t} />
       <StartItem

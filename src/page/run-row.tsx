@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 import type { RunInfo, RunStep, ThreadNode } from "../shared/tree.ts";
 import { agoAt, phraseWith } from "./format.ts";
+import { PinnedMark } from "./pin-button.tsx";
+import { ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 
 const LOOK: Record<RunInfo["state"], { icon: LucideIcon; color: string }> = {
   running: { icon: LoaderCircle, color: "text-status-working" },
@@ -61,7 +63,7 @@ export function RunRow({
   liClass?: string;
   liStyle?: CSSProperties;
   handle?: ReactNode;
-  pin?: ReactNode;
+  pin?: { id: string; group?: boolean } | false;
 }) {
   const [open, setOpen] = useState(true);
   const run = t.run!;
@@ -75,6 +77,7 @@ export function RunRow({
       >
         {handle}
         <Icon className={cn("size-4 flex-none", color, run.state === "running" && "animate-spin")} />
+        {pin && <PinnedMark id={pin.id} className={cn(ROW_BUTTON, "flex-none")} />}
         <a
           className="min-w-0 flex-1 truncate font-semibold hover:underline"
           href={t.href}
@@ -95,7 +98,7 @@ export function RunRow({
         >
           {at > -Infinity && agoAt(at, now)}
         </span>
-        {pin}
+        <RowMenu stop={t.id} className={cn(ROW_BUTTON, "flex-none")} pin={pin || undefined} />
         <Button asChild variant="quiet" size="icon" className="size-6 flex-none">
           <a href={t.href} target="_blank" rel="noreferrer" aria-label="Open run in T3">
             <ExternalLink className="size-3.5" />

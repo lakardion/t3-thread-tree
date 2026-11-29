@@ -175,7 +175,7 @@ import {
   type Freeze,
   type Orders,
 } from "./order.ts";
-import { PinButton, Pins } from "./pin-button.tsx";
+import { PinnedMark, Pins } from "./pin-button.tsx";
 import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
 import {
   flag,
@@ -195,8 +195,8 @@ import { Presence, useMotion } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
-import { openMenu } from "./row-menu.ts";
-import { SendTo, ThreadMenu } from "./row-menu.tsx";
+import { openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
+import { ROW_BUTTON, RowMenu, SendTo, ThreadMenu } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
@@ -1334,12 +1334,8 @@ function LabelPill({ t }: { t: ThreadNode }) {
   );
 }
 
-const ROW_BUTTON =
-  "size-5 rounded-[6px] motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 const FILTER_ITEM =
   "pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-const RowPin = (p: Omit<ComponentProps<typeof PinButton>, "className">) => <PinButton {...p} className={ROW_BUTTON} />;
 
 const Mark = ({ title, children }: { title: string; children: ReactNode }) => (
   <span title={title} className="flex [&>svg]:size-3">
@@ -1650,8 +1646,8 @@ function ThreadRow({
   end?: ReactNode;
   /** Replaces the drag handle: the Map group owns the drag. */
   handle?: ReactNode;
-  /** Replaces the Pin button: the Map group or a key group of one thread owns the pin. */
-  pin?: ReactNode;
+  /** Replaces the row's own pin: the Map group or a key group of one thread owns it. False for none. */
+  pin?: { id: string; group?: boolean } | false;
   inStack?: boolean;
   /** The row sits on a run rail: no drag handle, but the stack badge stays. */
   nested?: boolean;
@@ -1671,7 +1667,8 @@ function ThreadRow({
   const projectPath = project?.path ?? rowProject;
   const chipHref = chip ? linearHref(chip, linear) : null;
   const pulse = useChanges(t.status);
-  const rowPin = pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />);
+  const pinsCtx = useContext(Pins);
+  const myPin = pin === undefined ? rowPin("thread", pinIdOf(t), inStack || nested) : pin || undefined;
   const noPrLabel = t.stack ? `PR stack · ${t.stack.total} PRs · no PR from this thread` : undefined;
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={!end && open.has(t.id)} onOpenChange={() => toggle(t.id)}>
@@ -1701,7 +1698,7 @@ function ThreadRow({
                 <Kbd>s</Kbd> Send
               </span>
             )}
-            {rowPin && (
+            {myPin && pinsCtx && (
               <span className="flex items-center gap-1">
                 <Kbd>p</Kbd> Pin
               </span>
@@ -1745,21 +1742,24 @@ function ThreadRow({
             </Badge>
           )}
           {review && <Eye className="size-3.5 flex-none text-review" aria-label="Review" />}
-          <CatchUpTitle t={t}>
-            <a
-              className={cn(
-                "min-w-0 flex-1 break-words hover:underline",
-                t.status === "your-turn" ? "font-[650]" : "font-medium",
-                (t.status === "snoozed" || t.settled || dim) && "text-muted-foreground",
-                "max-phone:order-last max-phone:basis-full max-phone:pl-5 min-phone:max-narrow:truncate",
-              )}
-              title={t.title || undefined}
-              href={t.href}
-              data-stop={t.id}
-            >
-              {(chip ? stripKey(t.title, chip) : t.title) || t.id}
-            </a>
-          </CatchUpTitle>
+          <span className="flex min-w-0 flex-1 items-start gap-1.5 max-phone:order-last max-phone:basis-full max-phone:pl-5">
+            {myPin && <PinnedMark id={myPin.id} className={ROW_BUTTON} />}
+            <CatchUpTitle t={t}>
+              <a
+                className={cn(
+                  "min-w-0 flex-1 break-words hover:underline",
+                  t.status === "your-turn" ? "font-[650]" : "font-medium",
+                  (t.status === "snoozed" || t.settled || dim) && "text-muted-foreground",
+                  "min-phone:max-narrow:truncate",
+                )}
+                title={t.title || undefined}
+                href={t.href}
+                data-stop={t.id}
+              >
+                {(chip ? stripKey(t.title, chip) : t.title) || t.id}
+              </a>
+            </CatchUpTitle>
+          </span>
           <span className="ml-auto flex flex-none items-center gap-1.5">
             {t.input && (
               <Badge variant="quiet" size="chip">
@@ -1805,8 +1805,7 @@ function ThreadRow({
               </Button>
             )}
             {time.by && <RowAge t={t} time={time} now={now} />}
-            {rowPin}
-            <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} />
+            <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} pin={myPin} />
             {end ?? (
               <CollapsibleTrigger asChild>
                 <Button variant="quiet" size="icon" className={cn(ROW_BUTTON, "group")} aria-label="Details">
@@ -1867,7 +1866,7 @@ function NodeRow(p: ComponentProps<typeof ThreadRow>) {
               borderLeftColor: project && projectHex(project.label),
             }}
             handle={!inStack && !nested && <DragHandle handleRef={handleRef} name={t.map!.name} />}
-            pin={p.pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.map!.name} />)}
+            pin={p.pin === undefined ? rowPin("lineage", pinIdOf(t), inStack || nested) : p.pin}
           />
         )}
       </Sortable>
@@ -1885,7 +1884,7 @@ function NodeRow(p: ComponentProps<typeof ThreadRow>) {
           liClass={cn(project && "border-l-[3px] pl-1", corners)}
           liStyle={{ viewTransitionName: vtName("t", t.id), borderLeftColor: project && projectHex(project.label) }}
           handle={!inStack && !nested && <DragHandle handleRef={handleRef} name={t.title || t.id} />}
-          pin={p.pin ?? (!inStack && !nested && <RowPin id={pinIdOf(t)} stop={t.id} name={t.title || t.id} />)}
+          pin={p.pin === undefined ? rowPin("run", pinIdOf(t), inStack || nested) : p.pin}
         />
       )}
     </Sortable>
@@ -2001,7 +2000,7 @@ function FoldAll({
 /** The row variant of `FoldAll`: on top of the row trigger, shown on hover or focus. */
 const ROW_FOLD = cn(
   ROW_BUTTON,
-  "relative z-10 ml-auto opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+  "relative z-10 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
 );
 
 /** The subgroups of a branch: a PR stack run shows as a rail, any other group as a row. */
@@ -2040,12 +2039,7 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
   const tip = b.linear ? undefined : headerTip(groupTime([b], snoozed));
   if (one)
     return (
-      <NodeRow
-        t={one}
-        chip={b.label}
-        sort={sort}
-        pin={b.kind === "loose" ? undefined : <RowPin id={b.id} stop={one.id} name={one.title || one.id} />}
-      />
+      <NodeRow t={one} chip={b.label} sort={sort} pin={b.kind === "loose" ? undefined : rowPin("key-one", b.id)} />
     );
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={open} onOpenChange={() => toggle(b.id)}>
@@ -2090,9 +2084,16 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
               <ExternalLink className="size-3" aria-hidden />
             </a>
           )}
+          <PinnedMark id={b.id} className={ROW_BUTTON} />
           {!open && <ClosedSummary b={b} />}
-          {b.kind !== "milestone" && <RowPin id={b.id} stop={b.id} name={b.label} />}
-          <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
+          <span className="relative z-10 ml-auto flex items-center">
+            <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
+            <RowMenu
+              stop={b.id}
+              className={ROW_BUTTON}
+              pin={rowPin(b.kind === "milestone" ? "milestone" : "header", b.id)}
+            />
+          </span>
         </div>
         <CollapsibleContent asChild>
           <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5")}>
@@ -2321,7 +2322,13 @@ function StackRail({
         >
           <DragHandle handleRef={handleRef} name={`PR stack of ${run[0].label}`} />
           {flat ? (
-            <span className="flex items-center text-muted-foreground" title={`PR stack · ${prCount} PRs`}>
+            <span
+              className="flex items-center text-muted-foreground"
+              title={`PR stack · ${prCount} PRs`}
+              data-stop={`rail:${id}`}
+              /* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the flat rail has no fold, but it stays a key stop for p and m */
+              tabIndex={0}
+            >
               <Layers className="size-3.5" aria-label={`PR stack · ${prCount} PRs`} />
             </span>
           ) : (
@@ -2335,6 +2342,7 @@ function StackRail({
               <Layers className="size-3.5" aria-hidden />
             </CollapsibleTrigger>
           )}
+          {pinId && <PinnedMark id={pinId} className={ROW_BUTTON} />}
           {project && <ProjectColumn b={project} />}
           <span className="group/stops relative z-10 inline-flex flex-wrap items-center gap-y-1">
             {base && (
@@ -2396,7 +2404,6 @@ function StackRail({
           />
           {(pinId || hidden.length > 0 || number) && (
             <span className="relative z-10 ml-auto flex items-center gap-2">
-              {pinId && <RowPin id={pinId} stop={`rail:${id}`} name={`PR stack of ${run[0].label}`} />}
               {hidden.length > 0 && (
                 <button
                   type="button"
@@ -2418,6 +2425,7 @@ function StackRail({
                   #{number}
                 </button>
               )}
+              <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)} />
             </span>
           )}
           {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
@@ -2619,9 +2627,12 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             )}
+            <PinnedMark id={b.id} className={ROW_BUTTON} />
             {!open && <ClosedSummary b={b} />}
-            <RowPin id={b.id} stop={b.id} name={b.label} />
-            <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
+            <span className="relative z-10 ml-auto flex items-center">
+              <FoldAll inner={foldIds(b)} self={b.id} name={b.label} closed={closed} fold={fold} className={ROW_FOLD} />
+              <RowMenu stop={b.id} className={ROW_BUTTON} pin={rowPin("header", b.id)} />
+            </span>
           </div>
           <div className="min-w-0 px-1 pb-1">
             <CollapsibleContent asChild>
@@ -3264,9 +3275,9 @@ function App() {
         if (btn instanceof HTMLElement && (action === "toggle" || expanded === (action === "collapse"))) btn.click();
       } else if (action === "pin") {
         const stop = active instanceof HTMLElement ? active.dataset.stop : undefined;
-        if (stop) listRef.current?.querySelector<HTMLElement>(`[data-pin-for="${CSS.escape(stop)}"]`)?.click();
+        if (stop) pinStop(rowStop(stop));
       } else if (action === "graph" || action === "menu") {
-        const stop = active instanceof HTMLElement ? active.dataset.stop?.replace(/^fold:/, "") : undefined;
+        const stop = active instanceof HTMLElement ? rowStop(active.dataset.stop ?? "") : undefined;
         if (!stop) return;
         if (action === "menu") openMenu(stop);
         else listRef.current?.querySelector<HTMLElement>(`[data-graph-for="${CSS.escape(stop)}"]`)?.click();
