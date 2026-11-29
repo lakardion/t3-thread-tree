@@ -350,3 +350,10 @@
     display: none !important;
   }
 }
+
+.scroll-hold::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: var(--scroll-hold, 0px);
+}

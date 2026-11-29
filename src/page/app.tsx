@@ -209,6 +209,7 @@ import {
   ThreadMenu,
 } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
+import { useScrollHold } from "./scroll-hold.ts";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
 import { postSettle } from "./send.ts";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
@@ -1129,6 +1130,7 @@ type PanelProps = LinearProps &
 function SettingsPanel(p: PanelProps) {
   const { close, buttonRef } = p;
   const panelRef = useRef<HTMLElement>(null);
+  useScrollHold(panelRef);
   useEffect(() => {
     /** Skips the Escape that cancels a keyboard drag. */
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
@@ -1167,7 +1169,7 @@ function SettingsPanel(p: PanelProps) {
       aria-label="Settings"
       data-overlay=""
       data-settings=""
-      className="fixed top-0 right-0 z-40 flex h-full w-[380px] max-w-full [scrollbar-gutter:stable] flex-col overflow-y-auto border-l bg-card shadow-xl"
+      className="scroll-hold fixed top-0 right-0 z-40 flex h-full w-[380px] max-w-full [scrollbar-gutter:stable] flex-col overflow-y-auto border-l bg-card shadow-xl"
     >
       <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-card px-4 py-3">
         <h2 className="m-0 text-[15px] font-semibold">Settings</h2>
@@ -3114,6 +3116,7 @@ function App() {
 
   const listRef = useRef<HTMLDivElement>(null);
   useOpenerFocus(listRef);
+  useScrollHold(listRef);
   /** The stop under the mouse, which the row keys act on until focus moves. */
   const [hover] = useState(() => hoverTarget<Element>((el, on) => el.toggleAttribute("data-key-target", on)));
   /** The thread or header stop that has focus, and its index in the stop list. */
@@ -3693,7 +3696,7 @@ function App() {
       <div
         ref={listRef}
         data-list-scroller=""
-        className={cn("min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
+        className={cn("scroll-hold min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
       >
         <Reveal value={reveal}>
           <Settles value={settles}>
