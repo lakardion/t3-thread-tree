@@ -1212,6 +1212,7 @@ One reusable component on the shadcn Dialog (Radix).
 
 - The stub answers after 1 s. A send returns `{ delivery: "queued" }`. A start returns `{ threadId: "demo-started" }`. The demo tree does not change.
 - `SEND=failed`: both routes return `502` with `exitCode: 1`, `error: "Thread demo-1 is not reachable."` and a stderr tail of two sample lines.
+- `SETTLE=failed`: a settle or an unsettle fails with `Thread is not reachable.`. A snooze still works.
 - `T3CLI=0`: `GET /t3/cli` returns `available: false`, so the controls show disabled.
 - The `400` and `404` checks run in the demo too, against the demo threads and projects.
 

@@ -1,0 +1,249 @@
+import { CircleCheckBig, Ellipsis, LoaderCircle, Send, Undo2, Workflow } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
+
+import type { CliStatus } from "../shared/send.ts";
+import type { ThreadNode } from "../shared/tree.ts";
+import { closeFocus, registerMenu, tabNext } from "./row-menu.ts";
+import { postSettle } from "./send.ts";
+import { prChoices, type StartPoint } from "./workflow-start.ts";
+import { useFit, WorkflowStarter } from "./workflow-start.tsx";
+
+/** Opens the send dialog for a thread. Null where rows cannot send. */
+export const SendTo = createContext<{ t3cli: CliStatus | null; open: (id: string) => void } | null>(null);
+
+/** Closes the Row menu that holds the item. */
+const MenuClose = createContext<() => void>(() => {});
+
+const MENU_WIDTH = "min-w-48 max-w-[calc(100vw-32px)]";
+const NEEDS_CLI = "Needs the T3 CLI";
+const TABBABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]",
+]
+  .map((q) => `${q}:not([tabindex="-1"]):not([data-radix-focus-guard])`)
+  .join(", ");
+
+/**
+ * The `⋯` button and its menu. `stop` is the `data-stop` of the row, so that the key `m` opens the menu.
+ * Tab closes the menu and moves focus to the next tabbable element.
+ */
+export function RowMenu({ stop, className, children }: { stop: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openedBy = useRef<"trigger" | "key">("trigger");
+  const closedBy = useRef<"tab" | "tab-back" | "other">("other");
+  const stopEl = useRef<Element | null>(null);
+  useEffect(
+    () =>
+      registerMenu(stop, () => {
+        openedBy.current = "key";
+        closedBy.current = "other";
+        stopEl.current = document.activeElement;
+        setOpen(true);
+      }),
+    [stop],
+  );
+  return (
+    <DropdownMenu
+      modal={false}
+      open={open}
+      onOpenChange={(o) => {
+        if (o) {
+          openedBy.current = "trigger";
+          closedBy.current = "other";
+        }
+        setOpen(o);
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={trigger}
+          variant="quiet"
+          size="icon"
+          className={cn(className, "data-[state=open]:bg-accent data-[state=open]:text-accent-foreground")}
+          aria-label="Row actions"
+        >
+          <Ellipsis className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={16}
+        loop
+        className={MENU_WIDTH}
+        onKeyDown={(e) => {
+          if (e.key !== "Tab") return;
+          e.preventDefault();
+          closedBy.current = e.shiftKey ? "tab-back" : "tab";
+          setOpen(false);
+        }}
+        onCloseAutoFocus={(e) => {
+          const to = closeFocus(openedBy.current, closedBy.current);
+          if (to === "trigger") return;
+          e.preventDefault();
+          if (to === "stop") {
+            if (stopEl.current instanceof HTMLElement) stopEl.current.focus();
+            return;
+          }
+          const list = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.checkVisibility());
+          if (trigger.current) tabNext(list, trigger.current, to === "prev")?.focus();
+        }}
+      >
+        <MenuClose value={() => setOpen(false)}>{children}</MenuClose>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** One menu item. An `off` item stays focusable, is greyed and does nothing when picked. `note` is the muted line under the label. */
+function MenuItem({
+  icon,
+  label,
+  kbd,
+  off,
+  note,
+  danger,
+  onPick,
+}: {
+  icon: ReactNode;
+  label: string;
+  kbd?: string;
+  off?: boolean;
+  note?: string;
+  danger?: boolean;
+  onPick?: (e: Event) => void;
+}) {
+  return (
+    <DropdownMenuItem
+      textValue={label}
+      variant={danger ? "destructive" : "default"}
+      aria-disabled={off || undefined}
+      data-off={off ? "" : undefined}
+      className="cursor-pointer data-[off]:cursor-default data-[off]:opacity-50 pointer-coarse:min-h-11"
+      onSelect={(e) => {
+        if (off) e.preventDefault();
+        else onPick?.(e);
+      }}
+    >
+      {icon}
+      <span className="flex min-w-0 flex-col">
+        {label}
+        {note && <span className="text-meta font-normal text-muted-foreground">{note}</span>}
+      </span>
+      {kbd && <Kbd className="ml-auto pointer-coarse:hidden!">{kbd}</Kbd>}
+    </DropdownMenuItem>
+  );
+}
+
+/** Mount it with `key={String(t.settled)}` so that an error clears when the state changes. */
+function SettleItem({ t }: { t: ThreadNode }) {
+  const close = useContext(MenuClose);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string>();
+  return (
+    <MenuItem
+      icon={busy ? <LoaderCircle className="animate-spin" /> : t.settled ? <Undo2 /> : <CircleCheckBig />}
+      label={t.settled ? "Unsettle" : "Settle"}
+      off={busy}
+      danger={!!err}
+      note={err}
+      onPick={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setErr(undefined);
+        const r = await postSettle(t.id, !t.settled);
+        setBusy(false);
+        if (r.ok) close();
+        else setErr(r.err.error);
+      }}
+    />
+  );
+}
+
+function SendItem({ t }: { t: ThreadNode }) {
+  const sendTo = useContext(SendTo);
+  if (!sendTo) return null;
+  const off = sendTo.t3cli?.available === false;
+  return (
+    <MenuItem
+      icon={<Send />}
+      label="Send message"
+      kbd="s"
+      off={off}
+      note={off ? NEEDS_CLI : undefined}
+      onPick={() => sendTo.open(t.id)}
+    />
+  );
+}
+
+function StartItem({ point, project, forTitle }: { point: StartPoint; project?: string; forTitle?: string }) {
+  const { t3cli, open } = useContext(WorkflowStarter);
+  const fit = useFit(point);
+  const [sub, setSub] = useState(false);
+  const subTrigger = useRef<HTMLDivElement>(null);
+  if (fit.length === 0) return null;
+  if (t3cli?.available === false) return <MenuItem icon={<Workflow />} label="Start workflow" off note={NEEDS_CLI} />;
+  return (
+    <DropdownMenuSub open={sub} onOpenChange={setSub}>
+      <DropdownMenuSubTrigger ref={subTrigger} textValue="Start workflow" className="pointer-coarse:min-h-11">
+        <Workflow />
+        Start workflow
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent
+        loop
+        collisionPadding={16}
+        className={MENU_WIDTH}
+        onEscapeKeyDown={(e) => {
+          e.preventDefault();
+          setSub(false);
+          subTrigger.current?.focus();
+        }}
+      >
+        <DropdownMenuLabel variant="meta">Start a workflow</DropdownMenuLabel>
+        {fit.map((w) => (
+          <DropdownMenuItem
+            key={w.name}
+            className="cursor-pointer pointer-coarse:min-h-11"
+            onSelect={() => open({ workflow: w, point, project, forTitle })}
+          >
+            <Workflow />
+            <span className="font-mono text-[12px]">{w.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+/** The Row menu of a thread row. */
+export function ThreadMenu({ t, projectPath, className }: { t: ThreadNode; projectPath?: string; className?: string }) {
+  return (
+    <RowMenu stop={t.id} className={className}>
+      <SettleItem key={String(t.settled)} t={t} />
+      <SendItem t={t} />
+      <StartItem
+        point={{ kind: "row", threadId: t.id, prs: prChoices(t.prs) }}
+        project={projectPath}
+        forTitle={t.title || t.id}
+      />
+    </RowMenu>
+  );
+}

@@ -24,7 +24,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Choose how threads group.** Settings › Grouping lists the placement rules. Switch each rule on or off. Drag Reviews, PR stack and Issue key to reorder them. A line under the list tells what changes from the default placement. Changes apply at once.
 - **Pins.** Pin a thread, group, PR stack, Reviews or project, so that it stays at the top of its list in every sort. Use the pin button on the row, or press `p` on the focused row. A drag works inside the pinned part or inside the unpinned part. Unpin an item and it goes back to its old place. The browser saves the pins.
 - **Live.** Changes arrive as T3 streams them. No polling, no reload.
-- **Row toolbar.** Each row has a `⋯` button. Point at it, or click it, to open a toolbar with Settle, Send and Workflow. The row does not move when the toolbar opens.
+- **Row menu.** Each thread row has a `⋯` button. Click it, or press `m` on the row, to open a menu with Settle, Send message and Start workflow. The key of an item shows at the right when it has one.
 - **Narrow windows.** In a narrow window each row stays on one line. The title shortens, and its full text shows when you point at it. Less important parts hide first: the status phrase and extra PR chips, then the age. Below 480 px the title goes to its own line. On a touch screen, buttons get a 44 px target at every width.
 - **Stream recovery.** When live updates stop, a banner tells you that the rows can be out of date and shows the time of the last update. The page reconnects by itself. Click **Reconnect now** to try at once.
 
@@ -205,7 +205,7 @@ bun start
 Open <http://127.0.0.1:4773>. The app starts even when T3 is not running. Until T3 is back, the page shows the last tree, greyed.
 
 - `bun run desktop` opens the desktop window from source.
-- `bun run demo` serves made-up data at <http://127.0.0.1:4774>, with no T3. Set `CLIS=0` to offer no CLI model, `PUSH=1` to fake a live change every 3 seconds, `SEND=failed` to make a send fail, and `T3CLI=0` to show the `t3` CLI as missing. Set `GRAPH=fail` to make one PR key query of a map scope fail, and `GRAPH=down` to make the PR graph answer that T3 is down for every scope.
+- `bun run demo` serves made-up data at <http://127.0.0.1:4774>, with no T3. Set `CLIS=0` to offer no CLI model, `PUSH=1` to fake a live change every 3 seconds, `SEND=failed` to make a send fail, `SETTLE=failed` to make a settle fail, and `T3CLI=0` to show the `t3` CLI as missing. Set `GRAPH=fail` to make one PR key query of a map scope fail, and `GRAPH=down` to make the PR graph answer that T3 is down for every scope.
 - `bun run desktop:demo` shows the demo in the desktop window.
 
 ### Commands

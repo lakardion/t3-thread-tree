@@ -941,6 +941,7 @@ const server = Bun.serve({
       hasThread: (id) => threads.some((th) => th.id === id && !th.gone),
       dispatch: async (c) => {
         const id = c.threadId as string;
+        if (process.env.SETTLE === "failed" && c.type !== "thread.snooze") throw new Error("Thread is not reachable.");
         if (c.type === "thread.settle") touch(id, { settledAt: ago(0) });
         else if (c.type === "thread.unsettle") touch(id, { settledAt: null });
         else touch(id, { snoozedUntil: c.snoozedUntil as string });

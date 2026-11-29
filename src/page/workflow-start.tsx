@@ -57,6 +57,12 @@ const HINT: Partial<Record<Field, string>> = {
 };
 const MONO: Field[] = ["pr", "stack", "threadIds", "project"];
 
+/** The workflows that fit the point; none when `point` is null. */
+export function useFit(point: StartPoint | null) {
+  const { workflows } = useContext(WorkflowStarter);
+  return point ? workflows.filter((w) => fits(w, point)) : [];
+}
+
 /**
  * A button with a menu of the workflows that fit the point. Nothing shows when none fits or `point` is null.
  * `label` makes it a text button. `disabled` turns it off. `onPick` runs before the dialog opens.
@@ -78,8 +84,8 @@ export function StartMenu({
   disabled?: boolean;
   onPick?: () => void;
 }) {
-  const { workflows, t3cli, open } = useContext(WorkflowStarter);
-  const fit = point ? workflows.filter((w) => fits(w, point)) : [];
+  const { t3cli, open } = useContext(WorkflowStarter);
+  const fit = useFit(point);
   if (!point || fit.length === 0) return null;
   return (
     <CliGate t3cli={t3cli}>
