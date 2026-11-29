@@ -1,4 +1,14 @@
-import { CircleCheckBig, Ellipsis, GitBranch, LoaderCircle, Pin, Send, Undo2, Workflow } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheckBig,
+  Ellipsis,
+  GitBranch,
+  LoaderCircle,
+  Pin,
+  Send,
+  Undo2,
+  Workflow,
+} from "lucide-react";
 import { Children, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -34,6 +44,16 @@ const MenuClose = createContext<() => void>(() => {});
 /** The size and focus ring of a row button. */
 export const ROW_BUTTON =
   "size-5 rounded-[6px] motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** The fold chevron: points right when closed, down when open. */
+export const Chevron = ({ open }: { open: boolean }) => (
+  <ChevronRight
+    className={cn(
+      "size-3.5 flex-none text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
+      open && "rotate-90",
+    )}
+  />
+);
 
 /** The Open link of a header row: sits above the fold trigger overlay and has a touch hit area. */
 export const OPEN_LINK =

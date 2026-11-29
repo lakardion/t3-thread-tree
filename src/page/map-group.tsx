@@ -1,7 +1,8 @@
-import { ChevronDown, ExternalLink, Map as MapIcon, Network } from "lucide-react";
+import { ExternalLink, Map as MapIcon, Network } from "lucide-react";
 import { useContext, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +11,7 @@ import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { rowPin } from "./row-menu.ts";
-import { OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
+import { Chevron, OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
 import { folds } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
@@ -23,14 +24,11 @@ type RowProps = {
   project?: Group;
   corners?: string;
   end?: ReactNode;
+  fold?: ReactNode;
   handle?: ReactNode;
   pin?: { id: string; group?: boolean } | false;
   graph?: string | null;
 };
-
-const FoldIcon = ({ open }: { open: boolean }) => (
-  <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
-);
 
 const MAP_DOT =
   "absolute top-[18px] left-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-card";
@@ -135,126 +133,128 @@ export function MapGroup({
   );
 
   return (
-    <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle}>
-      <div className="relative pl-7">
-        <span className={cn(MAP_DOT, isMap ? "border-amber-500/60" : "border-border")}>
-          <Icon className={cn("size-3", tone)} aria-hidden />
-        </span>
-        {info.header ? (
-          <div
-            className="group/row map-head relative flex h-9 min-w-0 items-center gap-2 rounded-[8px] px-2 text-xs hover:bg-accent"
-            title={tip}
-          >
-            {handle}
-            <button
-              type="button"
-              data-stop={t.id}
-              aria-expanded={open}
-              onClick={toggle}
-              className="flex min-w-0 items-center gap-2 text-left select-none after:absolute after:inset-0 pointer-coarse:min-h-11"
+    <Collapsible asChild open={open}>
+      <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle}>
+        <div className="relative pl-7">
+          <span className={cn(MAP_DOT, isMap ? "border-amber-500/60" : "border-border")}>
+            <Icon className={cn("size-3", tone)} aria-hidden />
+          </span>
+          {info.header ? (
+            <div
+              className="group/row map-head relative flex h-9 min-w-0 items-center gap-2 rounded-[8px] px-2 text-xs hover:bg-accent"
+              title={tip}
             >
-              <FoldIcon open={open} />
-              <Icon className={cn("size-3.5 flex-none", tone)} aria-label={iconLabel} />
-              <span className="truncate font-semibold">{info.name}</span>
-              <HeadNote parts={[tip]} />
-            </button>
-            {info.href && (
-              <a href={info.href} aria-label={link} title={link} className={OPEN_LINK}>
-                <ExternalLink className="size-3" aria-hidden />
-              </a>
-            )}
-            {pin && <PinnedMark id={pin.id} className={ROW_BUTTON} />}
-            <span
-              aria-hidden
-              data-hint="row"
-              className="key-hint -top-3 right-8 items-center gap-2 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
-            >
-              <span className="flex items-center gap-1">
-                <Kbd>o</Kbd> Fold
+              {handle}
+              <button
+                type="button"
+                data-stop={t.id}
+                aria-expanded={open}
+                onClick={toggle}
+                className="flex min-w-0 items-center gap-2 text-left select-none after:absolute after:inset-0 pointer-coarse:min-h-11"
+              >
+                <Chevron open={open} />
+                <Icon className={cn("size-3.5 flex-none", tone)} aria-label={iconLabel} />
+                <span className="truncate font-semibold">{info.name}</span>
+                <HeadNote parts={[tip]} />
+              </button>
+              {info.href && (
+                <a href={info.href} aria-label={link} title={link} className={OPEN_LINK}>
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+              )}
+              {pin && <PinnedMark id={pin.id} className={ROW_BUTTON} />}
+              <span
+                aria-hidden
+                data-hint="row"
+                className="key-hint -top-3 right-8 items-center gap-2 rounded-md border bg-popover px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm"
+              >
+                <span className="flex items-center gap-1">
+                  <Kbd>o</Kbd> Fold
+                </span>
+                {pin && pinsCtx && (
+                  <span className="flex items-center gap-1">
+                    <Kbd>p</Kbd> Pin
+                  </span>
+                )}
+                {scope && (
+                  <span className="flex items-center gap-1">
+                    <Kbd>g</Kbd> Graph
+                  </span>
+                )}
+                {((pin && pinsCtx) || scope) && (
+                  <span className="flex items-center gap-1">
+                    <Kbd>m</Kbd> Menu
+                  </span>
+                )}
               </span>
-              {pin && pinsCtx && (
-                <span className="flex items-center gap-1">
-                  <Kbd>p</Kbd> Pin
-                </span>
-              )}
-              {scope && (
-                <span className="flex items-center gap-1">
-                  <Kbd>g</Kbd> Graph
-                </span>
-              )}
-              {((pin && pinsCtx) || scope) && (
-                <span className="flex items-center gap-1">
-                  <Kbd>m</Kbd> Menu
-                </span>
-              )}
-            </span>
-            <RowMenu
-              stop={t.id}
-              className={cn(ROW_BUTTON, "relative z-10 ml-auto")}
-              pin={pin ? { id: pin.id } : undefined}
-              graph={scope}
-            />
-            {countText}
-          </div>
-        ) : (
-          <ul className="m-0 min-w-0 list-none p-0">
-            <Row
-              t={{ ...t, children: [], map: undefined }}
-              block={t}
-              chip={chip}
-              project={project}
-              corners="border-l-0 pl-0"
-              nested
-              handle={handle}
-              pin={rowPin("lineage-root", pin ? pin.id : undefined) ?? false}
-              graph={scope}
-              end={
-                <>
-                  {countText}
+              <RowMenu
+                stop={t.id}
+                className={cn(ROW_BUTTON, "relative z-10 ml-auto")}
+                pin={pin ? { id: pin.id } : undefined}
+                graph={scope}
+              />
+              {countText}
+            </div>
+          ) : (
+            <ul className="m-0 min-w-0 list-none p-0">
+              <Row
+                t={{ ...t, children: [], map: undefined }}
+                block={t}
+                chip={chip}
+                project={project}
+                corners="border-l-0 pl-0"
+                nested
+                handle={handle}
+                pin={rowPin("lineage-root", pin ? pin.id : undefined) ?? false}
+                graph={scope}
+                fold={
                   <Button
                     variant="quiet"
                     size="icon"
-                    className="size-5 flex-none rounded-[6px] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    className={cn(ROW_BUTTON, "flex-none")}
                     aria-label={open ? "Fold group" : "Unfold group"}
                     aria-expanded={open}
                     data-fold
                     data-stop={`fold:${t.id}`}
                     onClick={toggle}
                   >
-                    <FoldIcon open={open} />
+                    <Chevron open={open} />
                   </Button>
-                </>
-              }
-            />
-          </ul>
+                }
+                end={countText}
+              />
+            </ul>
+          )}
+        </div>
+        {items.length > 0 && (
+          <CollapsibleContent asChild>
+            <ul className="m-0 ml-[13px] list-none p-0">
+              {items.map((el, i) => (
+                <li key={el.key} className="relative list-none pl-3">
+                  {i < items.length - 1 ? (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute inset-y-0 left-0 w-0.5",
+                        isMap ? "bg-amber-500/40" : "bg-muted-foreground/40",
+                      )}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute top-0 left-0 h-[18px] w-2 rounded-bl-[8px] border-b-2 border-l-2",
+                        isMap ? "border-amber-500/40" : "border-muted-foreground/40",
+                      )}
+                    />
+                  )}
+                  <ul className="m-0 flex list-none flex-col p-0">{el}</ul>
+                </li>
+              ))}
+            </ul>
+          </CollapsibleContent>
         )}
-      </div>
-      {open && items.length > 0 && (
-        <ul className="m-0 ml-[13px] list-none p-0">
-          {items.map((el, i) => (
-            <li key={el.key} className="relative list-none pl-3">
-              {i < items.length - 1 ? (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute inset-y-0 left-0 w-0.5",
-                    isMap ? "bg-amber-500/40" : "bg-muted-foreground/40",
-                  )}
-                />
-              ) : (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute top-0 left-0 h-[18px] w-2 rounded-bl-[8px] border-b-2 border-l-2",
-                    isMap ? "border-amber-500/40" : "border-muted-foreground/40",
-                  )}
-                />
-              )}
-              <ul className="m-0 flex list-none flex-col p-0">{el}</ul>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
+      </li>
+    </Collapsible>
   );
 }
