@@ -441,8 +441,16 @@ A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of th
 - **Below 640 px:** the status phrase hides. The wait time shows under the status icon in a `w-[30px]` cell, as with the status text setting off. The row shows one PR chip, and a `+N` button for the rest opens the details.
 - **Below 560 px:** the age stamp hides.
 - **Below 480 px (phone):** the row wraps. The title goes to its own full-width line under line 1 (`order-last basis-full pl-5`) and shows in full. Status, key chip, chips and actions stay on line 1. A Catch-up line follows the title, also with `pl-5`.
-- **Map and stack head rows:** no change. They fit one line at 480 px.
+- **Map and stack head rows:** they fit one line at 480 px. The stack PR chain shortens below 720 px (see the group chrome list).
 - **Touch:** 44 px targets come from `pointer-coarse:` only, at any width, so a narrow desktop window keeps compact rows.
+
+Group chrome below 720 px takes tighter indent steps. All marks stay: the map dot, the rail lines and the dashed stack box. From 720 px up nothing changes.
+
+- **Map group:** the head pads 24 px (`pl-6`) and its round dot sits at `left-0`. The member rail is 9 px in with 8 px to the row (`ml-[9px] pl-2`).
+- **PR stack rail:** the member list has no extra pad (`pl-0`), and each member row and pile pads 20 px (`pl-5`).
+- **Project group body:** `pl-1`. Thread child lists: `pl-1.5`. The review group keeps `pl-6`.
+- **Details block:** `pl-[156px]` from 720 px up, `pl-7` below.
+- **Stack PR chain:** with more than 2 open PRs, it shows `base · merged pile · first PR +N last PR` on one line. The tooltip of `+N` lists the hidden PRs. Every PR still shows as a numbered rail row under the head. The tree and flat views are the same.
 
 ### Sort
 

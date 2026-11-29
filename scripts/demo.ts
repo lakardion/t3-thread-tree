@@ -276,15 +276,21 @@ const threads: Thread[] = [
   t("SHOP-441 · Search: build the index writer", { id: "search-w", projectId: "api", status: "running" }),
   t("Search: backfill old documents", { id: "search-b", projectId: "api", pending: request("user_input") }),
   t("Search: rank by freshness", { id: "search-r", projectId: "api", snoozedUntil: later(45) }),
-  ...[4201, 4202, 4203].map((own, i) =>
-    t(`cache-0${i + 1} · ${["Add the cache client", "Cache the search results", "Purge on write"][i]}`, {
-      id: `cache-${i + 1}`,
-      projectId: "api",
-      status: i === 2 ? "running" : "idle",
-      prs: [4201, 4202, 4203].map((n) =>
-        n === own ? pr(n, "created", "open", { stackBase: "main", checks: "passing" }) : pr(n, "stack"),
-      ),
-    }),
+  /** Six PRs, the first merged, so the stack PR chain shortens in a narrow window. */
+  ...[4201, 4202, 4203, 4204, 4205, 4206].map((own, i) =>
+    t(
+      `cache-0${i + 1} · ${["Add the cache client", "Cache the search results", "Purge on write", "Warm on boot", "Shard the keys", "Expose cache stats"][i]}`,
+      {
+        id: `cache-${i + 1}`,
+        projectId: "api",
+        status: i === 2 ? "running" : "idle",
+        prs: [4201, 4202, 4203, 4204, 4205, 4206].map((n) =>
+          n === own
+            ? pr(n, "created", i === 0 ? "merged" : "open", { stackBase: "main", checks: "passing" })
+            : pr(n, "stack", n === 4201 ? "merged" : "open"),
+        ),
+      },
+    ),
   ),
   t("cache-04 · Document the cache", {
     id: "cache-docs",
@@ -351,6 +357,9 @@ const spawners: Record<string, string> = {
   "cache-1": "dispatch",
   "cache-2": "cache-1",
   "cache-3": "cache-2",
+  "cache-4": "cache-3",
+  "cache-5": "cache-4",
+  "cache-6": "cache-5",
   "cache-docs": "dispatch",
   "search-plan": "search",
   "search-r": "search",

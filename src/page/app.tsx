@@ -1833,7 +1833,7 @@ function ThreadRow({
           <DetailBlock t={t} age={time.by ? ageTip(t, time) : undefined} />
         </CollapsibleContent>
         {t.children.length > 0 && (
-          <ul className="m-0 list-none pl-2.5">
+          <ul className="m-0 list-none pl-2.5 max-narrow:pl-1.5">
             <Presence items={t.children} keyOf={(c) => c.id}>
               {(c) => <NodeRow t={c} inStack={inStack} pin={false} />}
             </Presence>
@@ -2108,7 +2108,7 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
           </span>
         </div>
         <CollapsibleContent asChild>
-          <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5")}>
+          <ul className={cn("m-0 list-none", b.kind === "review" ? "pl-6" : "pl-2.5 max-narrow:pl-1")}>
             <Groups b={b} closed={closed} toggle={toggle} fold={fold} />
             <Presence items={b.threads} keyOf={(t) => t.id}>
               {(t) => (
@@ -2303,6 +2303,12 @@ function StackRail({
   const mergedRows = rows.filter(isMergedRow);
   const prCount = total + mergedRows.length;
   const openStops = stops.filter((s) => !isMergedStop(s));
+  /** Below the narrow width a chain of 3+ open PRs shows only its first and last, with `+N` for the rest. */
+  const short = openStops.length > 2;
+  const shortTip = openStops
+    .slice(1, -1)
+    .map((s) => s.label)
+    .join("\n");
   const view = railView(rows, { open, mergedOpen });
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
   /**
@@ -2375,7 +2381,21 @@ function StackRail({
               />
             )}
             {openStops.map(({ id: stopId, label, p, n }, i) => (
-              <span key={stopId} className="inline-flex items-center">
+              <span
+                key={stopId}
+                className={cn(
+                  "inline-flex items-center",
+                  short && i > 0 && i < openStops.length - 1 && "max-narrow:hidden",
+                )}
+              >
+                {short && i === openStops.length - 1 && (
+                  <span className="hidden items-center max-narrow:inline-flex">
+                    <span className="h-0.5 w-3 bg-muted-foreground/40" />
+                    <span className="px-1 text-[11px] text-muted-foreground" title={shortTip}>
+                      +{openStops.length - 2}
+                    </span>
+                  </span>
+                )}
                 {(i > 0 || base || mergedRows.length > 0) && (
                   <span
                     className={cn(
@@ -2444,7 +2464,7 @@ function StackRail({
           {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         </div>
         {view.length > 0 && (
-          <ul className="m-0 list-none p-0 pb-1 pl-1">
+          <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
             <Presence items={view} keyOf={(it) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id)}>
               {(item) => {
                 const line = { y: 18, above: item !== view[0], below: item !== view.at(-1) };
@@ -2452,7 +2472,7 @@ function StackRail({
                   const merged = item.what === "merged";
                   const count = item.rows.length;
                   return (
-                    <li className="relative flex min-h-9 items-center pl-6">
+                    <li className="relative flex min-h-9 items-center pl-6 max-narrow:pl-5">
                       <RailNode {...line} color="var(--muted-foreground)" bare />
                       <PileButton
                         rail
@@ -2467,7 +2487,7 @@ function StackRail({
                 }
                 const r = item.row;
                 return (
-                  <li className="relative pl-6">
+                  <li className="relative pl-6 max-narrow:pl-5">
                     <RailNode
                       {...line}
                       color={prTone(r.stop.p)}
