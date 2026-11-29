@@ -22,7 +22,6 @@ import {
   GitBranch,
   Rows3,
   GripVertical,
-  Search,
   Inbox,
   Layers,
   List,
@@ -1189,12 +1188,7 @@ function SettingsPanel(p: PanelProps) {
           <Row
             label={
               <span>
-                Enter in{" "}
-                <span className="inline-flex items-center gap-1 rounded border bg-muted px-1.5 py-px align-middle font-mono text-[12px]">
-                  <Search className="size-3" aria-hidden />
-                  Find
-                </span>{" "}
-                <Kbd>{FIND_KEY}</Kbd> shows the thread in the tree
+                Enter in Find (<Kbd>{FIND_KEY}</Kbd>) shows the thread in the tree
               </span>
             }
             htmlFor="find-enter-shows"
