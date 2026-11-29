@@ -31,3 +31,23 @@ export function foldTarget(active: HTMLElement): HTMLElement | null {
 export function foldClicks(action: "toggle" | "expand" | "collapse", expanded: boolean): boolean {
   return action === "toggle" || expanded === (action === "collapse");
 }
+
+/**
+ * The row the row keys act on. A pointer move over a row sets the hover target; a focus move or a pointer
+ * leave clears it, so the last input wins. `mark` shows or hides the target mark on an element.
+ */
+export function hoverTarget<T>(mark: (el: T, on: boolean) => void) {
+  let hover: T | null = null;
+  const set = (el: T | null) => {
+    if (el === hover) return;
+    if (hover) mark(hover, false);
+    hover = el;
+    if (el) mark(el, true);
+  };
+  return {
+    hover: set,
+    clear: () => set(null),
+    /** The hover target, else `active`. With focus in a field, always `active`. */
+    target: (active: T | null, field: boolean): T | null => (hover && !field ? hover : active),
+  };
+}
