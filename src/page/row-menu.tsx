@@ -35,6 +35,10 @@ const MenuClose = createContext<() => void>(() => {});
 export const ROW_BUTTON =
   "size-5 rounded-[6px] motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
+/** The Open link of a header row: sits above the fold trigger overlay and has a touch hit area. */
+export const OPEN_LINK =
+  "relative z-10 flex flex-none items-center justify-center rounded-[6px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+
 const MENU_WIDTH = "min-w-48 max-w-[calc(100vw-32px)]";
 const NEEDS_CLI = "Needs the T3 CLI";
 const TABBABLE = [

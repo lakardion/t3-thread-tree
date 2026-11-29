@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CirclePause, ExternalLink, LoaderCircle, Workflow, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, CirclePause, LoaderCircle, Workflow, type LucideIcon } from "lucide-react";
 import { useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -99,11 +99,6 @@ export function RunRow({
           {at > -Infinity && agoAt(at, now)}
         </span>
         <RowMenu stop={t.id} className={cn(ROW_BUTTON, "flex-none")} pin={pin || undefined} />
-        <Button asChild variant="quiet" size="icon" className="size-6 flex-none">
-          <a href={t.href} target="_blank" rel="noreferrer" aria-label="Open run in T3">
-            <ExternalLink className="size-3.5" />
-          </a>
-        </Button>
         <Button
           variant="quiet"
           size="icon"
