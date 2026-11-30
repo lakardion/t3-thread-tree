@@ -612,7 +612,15 @@ const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
     const b = u.branches.find((x) => x.prs.includes(n));
     if (!b) continue;
     const i = own === undefined ? -1 : b.prs.indexOf(own);
-    return { kind: b.kind, pos: i < 0 ? null : i + 1, total: b.prs.length, parent: b.parent, at };
+    return {
+      kind: b.kind,
+      pos: i < 0 ? null : i + 1,
+      total: b.prs.length,
+      parent: b.parent,
+      chain: b.prs[0],
+      depth: b.depth,
+      at,
+    };
   }
   return undefined;
 };
