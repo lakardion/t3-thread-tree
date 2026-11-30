@@ -133,7 +133,7 @@ Every spawn tree shows as one **Lineage group** under its **Lineage root**. Only
 - **Edges.** Launch and delegate edges only: the spawner of "Launched-thread lineage" (`t3_thread_launch`, `create_threads`, `delegate_task`, `senderThreadId`). A subagent keeps its native parent and is not in the tree. A **Step thread** stays under its run. It is never a member and never a root. A thread is an **ancestor** of another when it is on that thread's spawner chain.
 - **Lineage root.** The top of a spawner chain: a top-level thread with no spawner. When a spawner id is not in the thread table (archived and deleted rows stay in it), the topmost known thread of the chain is the root. A thread that the user started by hand is its own root, whatever its first message says.
 - **Member.** Each top-level thread with the root on its spawner chain, live or settled. A member stays in the group also when it has an **Issue key**, a `Review #…` title or another project.
-- **Stack mates.** A thread with no Issue key and no spawner, that spawned no thread, joins the group of a member in its PR stack, in stack order. A thread with an Issue key stays in its key group. In a stack with members of two groups, each member stays in its own group, and these stack mates go to the group of the lowest member.
+- **Stack mates.** A thread with no Issue key and no spawner, that spawned no thread, joins the group of a member in its PR stack, in stack order. A thread with an Issue key stays in its key group. In a stack with members of two groups, each member stays in its own group, and these stack mates go to the group of the lowest member. A virtual stack thread counts as in the PR stack of its stack unit (see "Virtual stacks").
 - **When a group shows.** When the root has one or more visible members. A root with no visible member is a plain row and places by the later rules, also when it has a **Map key**.
 - **No split.** A group never splits: not at another Issue key, another project or a sub-map. Research 02 finds no root that spawns unrelated work. A group can hold several maps.
 
@@ -167,7 +167,7 @@ Every spawn tree shows as one **Lineage group** under its **Lineage root**. Only
   - a settled map thread that is not the root: the Map header takes its place on the group rail, with the map thread id;
   - a root that anchors several maps: under the root row (or its Lineage header), each map gets one Map header with its own rail, oldest map first (by its oldest member), with the id `map:<key>`.
 - **Other projects.** A member from another project than the head shows in the group, with the muted project chip, as a step thread does.
-- **Inside a group.** Members nest by spawner chain. A settled member is hidden, and its visible children move up to the next visible ancestor. Each list sorts by `createdAt`, oldest first, and a tie goes to the id. Members in one PR stack sit together in stack order, in a small stack rail, at the place of the topmost mate. Stack mates that spawned each other do not nest. When the root is in the stack, it stays the head, and its member mates nest under it in stack order.
+- **Inside a group.** Members nest by spawner chain. A settled member is hidden, except a held row on a stack rail (see "Virtual stacks" › Stack hold), and its visible children move up to the next visible ancestor. Each list sorts by `createdAt`, oldest first, and a tie goes to the id. Members in one PR stack sit together in stack order, in a small stack rail, at the place of the topmost mate. Stack mates that spawned each other do not nest. When the root is in the stack, it stays the head, and its member mates nest under it in stack order.
 - **Nested labels.** A map label nests on the group rail at its map thread, to any depth. A sub-map label nests in the label of the parent map.
 
 ### Order and drag
@@ -190,7 +190,7 @@ Every group uses one **group rail**. The color and the icon tell a plain lineage
 - **Root row.** The normal thread row with no details fold. The group fold sits at the row start, PR graph is in the Row menu, and the member count takes the end slot (see "Row actions"). A map thread row inside a group looks the same, with the count of its label.
 - **Lineage header.** The node with the group icon, the fold, the name, "Open root thread in T3" (`t3code://threads/<environmentId>/<threadId>`), then at the row end the Row menu and the member count (see "Row actions" › Row layout). It shows no age. Its hover shows "Last run <date> · <title>" for its block time. It has no status, no Settle and no Send. It is not a thread: no count, Needs you, Open next, Triage, Looks done or Find takes it. With the map look, its node has the `Map` icon in amber, and it shows the map name.
 - **Map header.** As the Lineage header, with the map look, the map name and, only when a map thread exists, "Open map thread in T3".
-- **PR stack inside.** The stack mates sit together in a small stack rail inside the group: the PR stack rail of today, a dashed box with a line of PR stops and numbered PR nodes on the rows. The rows show no `1/2` badges. The rail folds the same way as the stack rail: see "PR stack rail folds".
+- **PR stack inside.** The stack mates sit together in a small stack rail inside the group: the PR stack rail of today, a dashed box with a line of PR stops and numbered PR nodes on the rows. Main rail rows show no `1/2` badges. Branch rail rows show their `⑂` or `⧉` chip (see "Virtual stacks" › Look). The rail folds the same way as the stack rail: see "PR stack rail folds".
 - **Count.** See "Row actions" › Member count: it shows only while the group or label is folded, and counts all its member threads, settled ones included.
 - **Fold.** The group fold hides the rail and the members. The head stays. The closed state is saved in `thread-tree:closed` under the root id, also while the Lineage header shows. A nested map label folds under its map thread id. A Map header under a root of several maps uses `map:<key>`.
 - **Keys.** The group fold and each header fold are stops. On a root row and a map thread row, `o`, `l` and `h` act on the fold. On a header, Enter folds and unfolds, and `s` does nothing. `g` works on a head that has a graph scope (see "Row actions" › Keys).
@@ -446,7 +446,7 @@ Each start point lists only the workflows that fit it.
 
 - **Find.** The footer says "Type `>` to start a workflow". When the query starts with `>`, Find shows only the group "Start a workflow": every workflow that is not `webhookOnly`, filtered by the text after `>`. An item shows the `Workflow` icon, the name in mono, the version and the triggers. With no workflow, the text comes from the T3 Labs flag (see "No-workflows text"). A pick closes Find and opens the dialog with nothing filled.
 - **Thread row.** A "Start workflow" item sits in the Row menu (see "Row actions"), after Send message. Its submenu is labelled "Start a workflow". It lists the workflows with `threadId`, and the workflows with `pr` when the row has a PR. It fills `threadId`, `pr` (the newest open PR, else the newest PR) and `project` (the path of the row's project, when it has one).
-- **PR stack rail.** The same item in the Row menu of the rail header, for the workflows with `stack`. It fills `stack` with the repo and the PRs of the rail stops, bottom first.
+- **PR stack rail.** The same item in the Row menu of the rail header, for the workflows with `stack`. It fills `stack` with the repo and the PRs of the rail stops, bottom first: the parent gh stack PRs only, never the PRs of a branch rail.
 - **Looks done.** A "Start a workflow" button in the dialog footer, for the workflows with `threadIds`. It fills `threadIds` with the checked threads and closes the dialog. It is off when no thread is checked.
 - The item is disabled when the `t3` CLI is missing, as the send controls are.
 - **Settings.** When `workflowScan` is set, the T3 token fold says "Row menus show no workflows: the app cannot read the workflow files (<error>)." When the error names a scope or an authorization, it adds "Give the token the filesystem:read scope."
@@ -607,7 +607,7 @@ Source: [Tree model rules for the nested tree](https://github.com/lakardion/t3-t
 
 A **top-level thread** has no native `parentThreadId`. A **subagent** has `relationshipToParent: subagent`. The backend applies these rules and builds the whole tree.
 
-1. **Visible.** A top-level, non-archived thread is visible when `settledAt` is null, whatever its status. No recency window applies. Settled threads are never in the tree. A step thread (a thread with `workflowRun`) is never a top-level thread; it shows only under its run (see "Runs in the tree"). The settled toggle shows them in the Settled list.
+1. **Visible.** A top-level, non-archived thread is visible when `settledAt` is null, whatever its status. No recency window applies. Settled threads are never in the tree, except the held rows of a stack rail (see "Virtual stacks" › Stack hold). A step thread (a thread with `workflowRun`) is never a top-level thread; it shows only under its run (see "Runs in the tree"). The settled toggle shows them in the Settled list.
 2. **Subagents are not shown.** The tree holds top-level threads only. It shows no subagent rows, counts or signals.
 3. **Snoozed** threads stay visible, unless "Show snoozed threads" is off. They are shown muted, with their wake time. When it is off, a page filter hides them. A snoozed thread with a visible subthread stays as a muted context row.
 4. **Issue key:** the first match of `/\b[A-Z][A-Z0-9]+-\d+\b/` in the title of a top-level thread. `Review #15708 JED-4319` gives `JED-4319`.
@@ -617,6 +617,7 @@ A **top-level thread** has no native `parentThreadId`. A **subagent** has `relat
 8. **PR stack:** it adds no level to the tree. Each thread in a stack shows a badge with its position, for example `⧉ 3/6`. Key groups and the stack group in one project that share a stack sit next to each other, in stack order. A group with no PR of its own in the stack goes after the others.
    - Stack membership: the thread's open PRs with `source` `created`, `stack` or `agent`, and every PR that T3 lists in the stack layers of those PRs, merged ones too. A stack of fewer than 2 such PRs is not a stack.
    - Stack order: as computed by `build.py` on branch `prototype/005-tree-ui`.
+   - Virtual and joined stacks: a PR based on the head of a stack PR adds to that stack, at any depth (see "Virtual stacks"). Its row shows a `⑂` or `⧉` chip in place of the position badge.
 9. **Order:**
    - Projects are sorted by their oldest thread, oldest first.
    - In a project, the groups (Reviews, issue-key groups, PR stack groups, Lineage groups) and the **Loose threads** form one list. It is sorted by the oldest thread of each item, oldest first, with stack mates kept together at the slot of the oldest member. No item has a fixed first or last place.
@@ -624,7 +625,7 @@ A **top-level thread** has no native `parentThreadId`. A **subagent** has `relat
    - A new item goes at the end of its list. A status change, a new PR or a new run does not move a row.
    - The user can reorder project cards, the items of a project list (a stack run moves as one block), review groups and top-level threads by drag. A Lineage group moves as one block with its head (see "Lineage groups"). The page stores the order of each list in `localStorage`. An id that is not in the stored list goes after the stored ones, in base order. Ids that no longer exist drop out. Subthreads keep the base order. No drag crosses lists.
    - A **Pin** puts an item at the top of its own list (see "Pins"). A drag works inside the pinned part or inside the unpinned part of a list.
-   - A save keeps only the ids of the current view. Settled threads are never in the view, so they are never in the stored order.
+   - A save keeps only the ids of the current view. Settled threads, held rows included, are never in the stored order.
    - A live push during a drag does not change the dragged list until the drop.
    - A row drags only where its handle shows: "Manual" sort, a list of two or more units, not on a PR stack rail, and not in the waiting sections of the grouped flat view.
 
@@ -647,12 +648,12 @@ The server places every thread with one ordered chain of **Placement rules**. Th
 | ------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
 | Lineage group | `lineage` | Each member of a **Lineage group**, and the stack mates of a member, under the group head (see "Lineage groups").                   | Always first: it adds the Lineage headers that later rules place. | On      |
 | Reviews       | `review`  | A thread whose title starts with `Review #` into Reviews: into the subgroup of its issue key, or directly into Reviews with no key. | The user can reorder it.                                          | On      |
-| PR stack      | `stack`   | The threads of a PR stack (Tree rule 8). A stack outranks the spawner.                                                              | The user can reorder it.                                          | On      |
+| PR stack      | `stack`   | The threads of a PR stack (Tree rule 8), with its virtual and joined stacks. A stack outranks the spawner.                          | The user can reorder it.                                          | On      |
 | Issue key     | `key`     | A thread with an issue key (Tree rule 4) into the group of its key.                                                                 | The user can reorder it.                                          | On      |
 
-- **PR stack, project layout.** A stack thread with an issue key goes to its own key group while the Issue key rule is on. The other stack threads go to `Project › PR stack #<n>`, where `<n>` is the bottom open PR of the stack, or the first PR in the T3 stack layers when no PR is open. All keyless threads of one stack share this group, and it gets the stack rail.
-- **PR stack rail folds.** Merged rows show by default. The merged fold (`merged:<stack id>` in `thread-tree:closed`) hides them: they become one pile at the place of the first merged row, shown as up to 4 purple dots and the caption "N merged". The same count shows in the header as one button. A closed rail keeps the threads of its two bottom open PRs. Its other rows become one pile with the caption "N more". A click on a pile opens the rail and the merged fold. A click on the dot of a merged row sets the merged fold; a click on the dot of another row closes an open rail. A rail in a Lineage group or in the flat list has no chevron. It folds through its dots and piles. "Collapse all" and "Show in tree" set the merged fold with the rail fold.
-- **PR stack, Linear layout.** The lowest free stack thread that has an issue key and is not a review places the full stack. Each other stack thread uses the key of that thread in the Linear layout. A stack with no such thread is a set of loose threads.
+- **PR stack, project layout.** A stack thread with an issue key goes to its own key group while the Issue key rule is on. The other stack threads go to `Project › PR stack #<n>`, where `<n>` is the bottom open PR of the stack, or the first PR in the T3 stack layers when no PR is open. All keyless threads of one stack share this group, and it gets the stack rail. For virtual and joined stacks, see "Virtual stacks" › Placement.
+- **PR stack rail folds.** Merged rows show by default. The merged fold (`merged:<stack id>` in `thread-tree:closed`) hides them: they become one pile at the place of the first merged row, shown as up to 4 purple dots and the caption "N merged". The same count shows in the header as one button. A closed rail keeps the threads of its two bottom open PRs. Its other rows become one pile with the caption "N more". A click on a pile opens the rail and the merged fold. A click on the dot of a merged row sets the merged fold; a click on the dot of another row closes an open rail. A rail in a Lineage group or in the flat list has no chevron. It folds through its dots and piles. "Collapse all" and "Show in tree" set the merged fold with the rail fold. A stack unit adds branch rows and branch folds, and piles skip held rows (see "Virtual stacks" › Folds).
+- **PR stack, Linear layout.** The lowest free stack thread that has an issue key and is not a review places the full stack. Each other stack thread uses the key of that thread in the Linear layout. The candidates are the parent gh stack threads in stack order, then the threads of virtual and joined stacks in unit order (see "Virtual stacks"). A stack with no such thread is a set of loose threads.
 - **Runs.** A run enters the pool. Lineage group and PR stack skip it, so only Reviews and Issue key place it.
 - **Not rules.** Visibility (Tree rules 1 to 3), runs, loose threads, the Linear project and milestone levels, drag order, sort, sections and pins.
 
@@ -676,7 +677,7 @@ The flat view and the Linear sections use the output of a layout and place nothi
 - Only two swaps change the tree:
   - Reviews below PR stack: a review thread in a PR stack shows in its stack, not in Reviews.
   - Issue key above PR stack: a stack thread with a key goes to its key group. In the Linear tree it goes to its own milestone, and the stack can split. Stack mates with no key stay in the stack.
-- A rule that is off claims nothing. Its threads fall to the next rules. Lineage group off: no Lineage group shows, and no thread nests under its spawner. Reviews off: a review places by its key. PR stack off: no stack group shows, and the Linear tree has no stack placer. The stack badge and the stack rail data stay. Issue key off: no key group shows; the Linear tree shows little.
+- A rule that is off claims nothing. Its threads fall to the next rules. Lineage group off: no Lineage group shows, and no thread nests under its spawner. Reviews off: a review places by its key. PR stack off: no stack group or virtual stack shows, and the Linear tree has no stack placer. The stack badge and the stack rail data stay. Issue key off: no key group shows; the Linear tree shows little.
 - No combination is invalid. Settings shows a hint and blocks nothing.
 
 ### Groups
@@ -701,6 +702,78 @@ The flat view and the Linear sections use the output of a layout and place nothi
   - In the Linear tree with Issue key off, a warning box under the list says that the Linear tree groups by issue key, and that most threads then show as loose threads. It does not block the change.
   - A change applies at once. There is no Save button.
 
+## Virtual stacks
+
+Source: wayfinder map `virtual-stacks` in the wiki (`t3-thread-tree/issues/virtual-stacks/`). Research 01 reads the PR base facts of T3 and `gh stack`. Ticket 02 fixes the memory after a merge, ticket 03 the placement, ticket 04 the folds, the counts and the stack hold, ticket 05 the look (prototype on branch `prototype/005-branch-rail`, variant A).
+
+A **Virtual stack** is a chain of PRs whose base is the head branch of a PR in a gh stack, but that are not in that gh stack. It shows as a **Branch rail** that forks from the stop of its parent PR, inside the stack group of the gh stack. The PR stack rule places it (see "Placement rules"). There is no new rule, Settings row or hint.
+
+### Match
+
+- **Facts.** Each PR link of a thread has `headBranch` and `baseBranch`. An unsynced link has `null` for both and matches nothing. A stack layer has a head and no base.
+- **Parent PR.** A PR joins when its `(host, repository, baseBranch)` is the `(host, repository, headBranch)` of a PR in a gh stack (Tree rule 8), or of a PR that already joined, at any depth. That PR is its **parent PR**. The thread PRs that count are the same as in Tree rule 8: open PRs with `source` `created`, `stack` or `agent`.
+- **Only on a gh stack.** The chain must start at a gh stack. A chain of PRs on a PR that is in no gh stack shows as today.
+- **Chain.** The PRs that share one parent PR, each based on the one before, form one virtual stack, bottom first. A virtual stack of one PR is a virtual stack.
+- **Joined stack.** A gh stack whose base is the head of a PR in another gh stack, or of a virtual stack PR, is a **Joined stack**. `gh stack init --base` and `gh stack link --base` make one. The default `gh stack link` sets the bottom PR base to the default branch, so that stack does not join.
+- **Stack unit.** The **parent gh stack** (the gh stack whose base is not a PR branch), its virtual stacks and its joined stacks, at any depth, form one **Stack unit**. It places, folds, holds and counts as one stack. Its stack id is the stack id of the parent gh stack. A joined stack has no stack id, group or fold of its own.
+- **Unit order.** The parent gh stack threads come first, in stack order. Then the branch threads, in branch order: the fork point (the lower stop first), then the depth, then `createdAt`.
+
+### Memory after a merge
+
+GitHub changes the base of a nested PR when the branch of its parent PR is deleted. T3 then sends only the new base, for example `main`. So the server keeps each link it sees.
+
+- **File.** `VIRTUAL_LINKS_FILE`, else `~/.config/t3-thread-tree/virtual-links`. The desktop app sets it to its data folder. It holds JSON entries `(host, repository, nested PR number) → parent PR number`. No stack id is in the key, so an entry stays valid when the bottom PR merges.
+- **Write.** Each time the server sees an open PR whose live base matches a parent PR, it writes the entry. It makes no `gh` call and reads no PR timeline.
+- **Live base wins.** While the live base of a PR matches a parent PR, that link counts and replaces the stored one. The stored link counts only when the live base matches no PR head.
+- **Drop.** The server drops an entry when the nested PR merges or closes, and drops the entries of PRs that the stream no longer sends.
+- **Merged stack.** The stack group stays while one virtual stack PR in it is open.
+- **Known miss.** A link that the server never saw while the parent PR was open is not kept. That PR shows as today.
+
+### Placement
+
+- **Project layout.** A keyless thread of a virtual or joined stack goes to `PR stack #<n>` of its stack unit. This group shows also when every thread of the parent gh stack has an issue key and sits in its key group. A thread with an issue key goes to its key group while the Issue key rule is on.
+- **Lineage group.** A virtual stack thread counts as in the PR stack of its unit for the stack mate rule (see "Lineage groups" › Members). A keyless virtual thread with no spawner, that spawned no thread, joins the group of a gh stack member, on a branch rail of the small stack rail. A virtual thread that is a member of another Lineage group stays there as a plain member, with no branch rail.
+- **Linear layout.** One placer for the stack unit. The candidates are in unit order, so a keyed gh stack thread always wins over a keyed virtual thread (see "PR stack, Linear layout").
+- **Flat view.** The threads of a stack unit are one unit. It never splits over sections. With "Group by Status", it goes to the section of its most urgent row.
+- **Order.** Key groups and the stack group that share a stack unit sit next to each other in unit order.
+- **Reviews and runs.** No special case. A `Review #…` thread on a virtual stack PR goes to Reviews by default, and to the stack with Reviews below PR stack. A step thread stays under its run.
+- **PR stack off.** No virtual stack shows. Its threads place by the Issue key rule or are loose threads.
+
+### Look
+
+- **Branch rail.** A virtual or joined stack shows under the row of its parent PR, 20 px in for each depth. A curved elbow joins it to the parent column. A dotted line marks a virtual link only. A joined stack uses a solid line. A branch on a merged parent PR stays under that row.
+- **Chip.** A virtual stack row shows a dashed chip with its place in its chain and its parent PR, for example `⑂ 1/2 on #102`. A joined stack row shows a solid chip, for example `⧉ 1/2 on #104`. The chip shows on every rail, the small stack rail of a Lineage group included. Main rail rows keep the look of today, and their `⧉ n/m` counts only the parent gh stack PRs.
+- **Tally.** The header stops stay the parent gh stack PRs. A stop with branches adds a tally, for example `⑂3 ⧉2` (virtual and joined branches). The merged pile shows the tally of its merged parent PRs.
+
+### Folds
+
+- **Merged fold.** One fold for the stack unit, `merged:<stack id>`. Each rail (main or branch) gets its own "N merged" pile at its first merged row. The header button counts all merged rows of the unit.
+- **Rail fold.** A closed rail keeps the threads of the two bottom open PRs of the parent gh stack. All branch rail rows go into the "N more" pile, also when they fork from a kept stop.
+- **Branch fold.** A click on the first dot of a branch chain folds that chain and every branch nested under it. A `⑂ N more` pile then shows at the fork. Branches start open. The fold key is `branch:<stack id>:<first PR of the chain>` in `thread-tree:closed`.
+- **Motion.** Every pile (branch, "N more", merged) grows from the first row that it replaces. The leaving rows keep their indent and lines while they collapse. The "N more" pile sits at its first row after the kept rows.
+- **Piles.** A pile does not count held rows.
+
+### Stack hold
+
+The stack hold applies to every gh stack, also to one with no virtual stack.
+
+- **Rule.** While one or more threads of a stack unit are not settled, the rail keeps its settled threads as **Held rows**. When the last thread settles, the whole unit leaves the tree at once. It never leaves in parts.
+- **Where.** On every stack rail: the project tree stack group, the stack rail of a Lineage group, the flat view and the Linear layout. It holds rail rows only. A settled thread with an issue key, which sits in its key group, is not held.
+- **Data.** The server gets every settled thread and keeps the settled threads of a unit with live threads before it computes the stacks. A held row has the frozen PR data from when it settled. The rail stops come from the stack layers of the live threads.
+- **Held row.** A context row: a muted title, a faded node on the main rail or a dashed hollow ring on a branch rail, and no Settled chip. Its Row menu has Unsettle in place of Settle. The Settled list still lists it.
+- **Not counted.** A held row is not visible in the sense of Tree rule 1. It does not count for Needs you, the Dock badge, Triage, Open next, Looks done, member and section counts, block time or piles. It claims no place, does not make a Lineage group show, and is not a pin target. The merged fold hides it as any merged row. A held row that is not merged stays on the rail.
+
+### Counts, drag, pins and workflows
+
+- **Counts.** A virtual stack thread counts as a member everywhere: the Lineage member count, flat-view section counts, "+N other threads" and the block time of the group.
+- **Drag and pin.** A branch rail row has no drag handle and no pin. It moves and pins with the stack block. A branch rail does not change the stack id or the pin id. A stack pin is still lost when the bottom PR of the parent gh stack merges.
+- **Workflows.** "Start workflow" on the rail header fills `stack` with the parent gh stack PRs only, bottom first. A branch rail has no workflow item of its own.
+
+### Left out
+
+- The PR graph. It already draws plain base edges.
+- Chains of PRs with no gh stack under them.
+
 ## Row time
 
 Source: ticket 02 of the wayfinder map `thread-organization` in the wiki. Proposals: `research/02-row-time-proposals.md`.
@@ -709,7 +782,7 @@ A row shows the same time that it sorts by.
 
 - **Last run.** The time of a thread for sort and age: `lastRun` (the newest of `activityRunStartedAt`, `latestRunStartedAt` and `latestRunCompletedAt`), else `createdAt` when the thread has no run. Never `updatedAt`, which changes about once a second while a thread works.
 - **Block time.** A row that heads a block (a parent with subthreads, a group head row) sorts by and shows the newest **Last run** of the counted threads of the block.
-- **Counted threads.** The threads that the view shows. Settled threads count only when all threads of the block are settled. Snoozed threads count only while "Show snoozed threads" is on; when all are snoozed, all count. Folded threads still count, so a fold never moves a row.
+- **Counted threads.** The threads that the view shows. Settled threads count only when all threads of the block are settled. A held row never counts (see "Virtual stacks" › Stack hold). Snoozed threads count only while "Show snoozed threads" is on; when all are snoozed, all count. Folded threads still count, so a fold never moves a row.
 - **Headers.** A PR stack rail, an issue-key group, a Lineage header, a Map header and Reviews show no age. They sort by the block time of their threads, and their hover shows "Last run <date> · <title>". Linear project and milestone order does not change with the sort.
 - **Tooltip of a row age.** "Last run <date>". When another thread of the block gives the time: "Last run <date> · <thread title>". With no run: "Created <date>".
 - **Run row.** It sorts by the newest of its `updatedAt` and the Last run of its step threads, shows that time, and its tooltip is "Last activity <date>".
@@ -876,27 +949,27 @@ Pin comes first. Then the thread items, then the group items.
 
 ### Menu per row type
 
-| Row                                                            | Items                                                                        |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Top-level thread row (tree, flat)                              | Pin, Settle, Send message, Start workflow                                    |
-| Thread row that a key group of one thread renders              | Pin group, Settle, Send message, Start workflow                              |
-| Nested member, stack member, run step thread, Settled list row | Settle (Unsettle in the Settled list), Send message, Start workflow. No Pin. |
-| Lineage root row                                               | Pin group; Thread: Settle, Send message, Start workflow; Group: PR graph     |
-| Map thread row inside a group                                  | Thread: Settle, Send message, Start workflow; Group: PR graph. No Pin.       |
-| Lineage header, Map header                                     | Pin (when it can be pinned), PR graph                                        |
-| Key group row, Reviews                                         | Pin, Collapse all, Open in Linear                                            |
-| Milestone group                                                | Collapse all                                                                 |
-| Project header (T3 or Linear)                                  | Pin, Collapse all, Open in Linear                                            |
-| Stack rail header                                              | Pin (when the rail is a unit), Start workflow                                |
-| Run row                                                        | Pin (top-level run row only)                                                 |
-| Flat section header                                            | none: no `⋯`                                                                 |
+| Row                                                            | Items                                                                                          |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Top-level thread row (tree, flat)                              | Pin, Settle, Send message, Start workflow                                                      |
+| Thread row that a key group of one thread renders              | Pin group, Settle, Send message, Start workflow                                                |
+| Nested member, stack member, run step thread, Settled list row | Settle (Unsettle in the Settled list and on a held row), Send message, Start workflow. No Pin. |
+| Lineage root row                                               | Pin group; Thread: Settle, Send message, Start workflow; Group: PR graph                       |
+| Map thread row inside a group                                  | Thread: Settle, Send message, Start workflow; Group: PR graph. No Pin.                         |
+| Lineage header, Map header                                     | Pin (when it can be pinned), PR graph                                                          |
+| Key group row, Reviews                                         | Pin, Collapse all, Open in Linear                                                              |
+| Milestone group                                                | Collapse all                                                                                   |
+| Project header (T3 or Linear)                                  | Pin, Collapse all, Open in Linear                                                              |
+| Stack rail header                                              | Pin (when the rail is a unit), Start workflow                                                  |
+| Run row                                                        | Pin (top-level run row only)                                                                   |
+| Flat section header                                            | none: no `⋯`                                                                                   |
 
 ### Row layout
 
 - **Thread row.** Drag handle · status icon (with phrase and Wait) · issue key chip (the Linear link) · project badge · pinned mark · title (the Open link) · chips · PR chips · age · `⋯` · Details fold.
 - **Lineage root row** (and a map thread row inside a group, with no drag handle). Drag handle · fold · group node · status · chip · project badge · pinned mark · title · chips · PR chips · age · `⋯` · member count.
 - **Header rows** (Lineage and Map header, key group row, Reviews, milestone, project header). Drag handle · fold · group icon (not on a Lineage or Map header: its node shows the icon) · name · Open link · pinned mark · closed summary · then, at the row end, `⋯` and the member count (Lineage and Map header only).
-- **Stack rail header.** Drag handle · fold (tree only) · `Layers` · pinned mark · base · PR stops · `+N` · "+N other threads" · `#N` · `⋯` at the row end.
+- **Stack rail header.** Drag handle · fold (tree only) · `Layers` · pinned mark · base · PR stops (a stop with branches adds its `⑂n ⧉m` tally) · `+N` · "+N other threads" · `#N` · `⋯` at the row end.
 - **Run row.** Drag handle · fold · run icon · pinned mark · title (the Open link) · step strip · phrase · workflow name · age · `⋯`.
 - **End slot.** The last 20px of a row is one slot: the Details fold on a thread row, the member count on the Lineage root row, a map thread row and the Lineage and Map header, empty on other rows. The slot keeps its width when it is empty, so each `⋯` sits at the same distance from the row end.
 - **Gone from the row.** The PR graph button, the `Workflow` button of the stack rail, the hover `FoldAll` button of group rows and project headers, the hover Pin button, and "Open run in T3".
@@ -921,6 +994,7 @@ Pin comes first. Then the thread items, then the group items.
 - **Place.** Group-like folds sit at the row start: group row, milestone, project header, stack rail, Lineage and Map header, Lineage root row, run row. Thread Details stays in the end slot.
 - **Trigger.** On a header row (group, milestone, project, stack, Lineage and Map header) the whole row is the fold trigger and the stop, as before. On the Lineage root row, a map thread row and the run row the title is the Open link, so the chevron alone is the trigger. It has its own stop (`fold:<id>`), labelled "Fold group" / "Unfold group" or "Fold run" / "Unfold run".
 - The run fold state is not stored, as before.
+- **Branch fold.** A branch rail folds from the first dot of its chain, under `branch:<stack id>:<first PR of the chain>` (see "Virtual stacks" › Folds).
 
 ### Member count
 
