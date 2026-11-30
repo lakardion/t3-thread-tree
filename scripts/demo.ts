@@ -19,6 +19,7 @@ import { prId } from "../src/shared/pr-graph.ts";
 import type { RuleId } from "../src/shared/rules.ts";
 import { type CatchUp, parseLabels, type LinearIssue } from "../src/shared/tree.ts";
 import type { InstallState } from "../src/shared/workflows-install.ts";
+import { decodeStress, decodeThreads, stressConfig, stressData, stressStep } from "./stress.ts";
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -993,8 +994,26 @@ const projectGraph = (id: string): PrGraphData | null => {
 };
 
 const pushes = new Set<() => void>();
+const stress = stressConfig(process.env);
+/** `STRESS_LIVE` swaps the demo threads and projects for seeded synthetic ones, and pushes one change every `STRESS_PUSH_MS`. */
+if (stress) {
+  const state = stressData(stress, now);
+  const seeded = decodeStress(state);
+  threads.splice(0, threads.length, ...seeded.threads);
+  projects.clear();
+  for (const [id, project] of seeded.projects) projects.set(id, project);
+  let step = 0;
+  setInterval(() => {
+    for (const next of decodeThreads(stressStep(state, ++step))) {
+      const at = threads.findIndex((x) => x.id === next.id);
+      if (at < 0) threads.push(next);
+      else threads[at] = next;
+    }
+    pushes.forEach((push) => push());
+  }, stress.pushMs);
+}
 /** `PUSH=1` applies one fake live change every 3 s, in a loop, and pushes the new tree to each open stream. */
-if (process.env.PUSH === "1") {
+if (process.env.PUSH === "1" && !stress) {
   let step = 0;
   setInterval(() => {
     STEPS[step++ % STEPS.length]();

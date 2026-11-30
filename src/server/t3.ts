@@ -9,7 +9,7 @@ import * as v from "valibot";
 
 import type { Conn, Label, PrNode } from "../shared/tree.ts";
 
-export const USERDATA = join(homedir(), ".t3", "userdata");
+export const USERDATA = process.env.T3_USERDATA ?? join(homedir(), ".t3", "userdata");
 
 export type Pr = {
   n: number;
