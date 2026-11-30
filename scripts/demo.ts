@@ -337,6 +337,13 @@ const threads: Thread[] = [
     updatedAt: ago(0),
     prs: [pr(3020, "created")],
   }),
+  /** Settled threads of the stack unit under #2102: a held row on the main rail and one on a branch rail. */
+  t("Saved cards: spacing pass", { settledAt: ago(60), prs: stacked(2102, { head: "shop-saved-cards-spacing" }) }),
+  t("Card icon spacing", {
+    createdAt: ago(280),
+    settledAt: ago(60),
+    prs: [pr(2123, "created", "open", { head: "shop-card-icons-spacing", base: "shop-card-icons-dark" })],
+  }),
 ];
 /** The thread that the push steps add to API-77 and remove again. */
 const extra = t("API-77 · Add a per-key quota dashboard", { projectId: "api" });

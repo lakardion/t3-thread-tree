@@ -1827,7 +1827,7 @@ function ThreadRow({
                 until {until(t.snoozedUntil)}
               </Badge>
             )}
-            {t.settled && (
+            {t.settled && !t.held && (
               <Badge variant="quiet" size="chip">
                 Settled
               </Badge>
@@ -2206,6 +2206,7 @@ function RailNode({
   n,
   merged,
   bare,
+  held,
   onClick,
   label,
 }: {
@@ -2218,6 +2219,8 @@ function RailNode({
   merged?: boolean;
   /** Line segments only, with no dot. */
   bare?: boolean;
+  /** A held row: `faded` dims the dot; `ring` draws a dashed hollow ring with no number. */
+  held?: "faded" | "ring";
   /** Makes the dot a button named `label`. The line segments stay inert. */
   onClick?: () => void;
   label?: string;
@@ -2226,15 +2229,18 @@ function RailNode({
   const dotProps = {
     className: cn(
       "absolute flex -translate-y-1/2 items-center justify-center rounded-full text-[9px] font-bold text-background",
-      n
-        ? "left-px size-[18px]"
-        : merged
-          ? "left-1 size-3 bg-pr-merged"
-          : "left-1 size-3 border-2 border-muted-foreground bg-card",
+      held === "ring"
+        ? "left-1 size-3 border-2 border-dashed border-muted-foreground bg-card"
+        : n
+          ? "left-px size-[18px]"
+          : merged
+            ? "left-1 size-3 bg-pr-merged"
+            : "left-1 size-3 border-2 border-muted-foreground bg-card",
+      held === "faded" && "opacity-50",
       onClick &&
         "pointer-events-auto cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
     ),
-    style: { top: y, background: n ? color : undefined },
+    style: { top: y, background: n && held !== "ring" ? color : undefined },
   };
   return (
     <span className="pointer-events-none absolute inset-y-0 left-0 w-5">
@@ -2247,11 +2253,11 @@ function RailNode({
       {!bare &&
         (onClick ? (
           <button type="button" aria-label={label} onClick={onClick} {...dotProps}>
-            {n}
+            {held !== "ring" && n}
           </button>
         ) : (
           <span aria-hidden {...dotProps}>
-            {n}
+            {held !== "ring" && n}
           </span>
         ))}
     </span>
@@ -2401,6 +2407,9 @@ function CopiedToast({ number, onClose }: { number: number; onClose: () => void 
   );
 }
 
+/** The rows of a rail that count: held rows count for nothing. */
+const counted = (rs: { t: ThreadNode }[]) => rs.filter((r) => !r.t.held).length;
+
 /**
  * Key groups of one PR stack. The header is a line of stops from the base to the top PR; the body lists the
  * threads on a numbered line, one number per PR. Both are colored by PR state.
@@ -2433,7 +2442,10 @@ function StackRail({
   const { stops, rows: allRows } = railRows(run);
   const section = useContext(Section);
   const [showOther, setShowOther] = useState(false);
-  const hidden = section ? allRows.filter((r) => folds(r.t, section)) : [];
+  const foldable = section ? allRows.filter((r) => folds(r.t, section)) : [];
+  /** With no counted row to fold, nothing hides: held rows stay on the rail. */
+  const hidden = counted(foldable) > 0 ? foldable : [];
+  const hiddenCount = counted(hidden);
   const rows = showOther ? allRows : allRows.filter((r) => !hidden.includes(r));
   const numbered = stops.filter((s) => s.n).length;
   const partial = numbered < total;
@@ -2523,9 +2535,9 @@ function StackRail({
               <PileButton
                 merged
                 tones={mergedRows.map(() => "var(--pr-merged)")}
-                caption={`${mergedRows.length} merged`}
+                caption={[counted(mergedRows) || null, "merged"].filter(Boolean).join(" ")}
                 tally={mergedTally.v + mergedTally.g > 0 ? <Tally tally={mergedTally} /> : undefined}
-                label={`${open && mergedOpen ? "Hide" : "Show"} ${mergedRows.length} merged PRs`}
+                label={`${open && mergedOpen ? "Hide" : "Show"} ${counted(mergedRows)} merged PRs`}
                 expanded={open && mergedOpen}
                 onClick={open ? () => toggle(`merged:${id}`) : showAll}
               />
@@ -2589,7 +2601,7 @@ function StackRail({
             )}
           </span>
           <span className="relative z-10 ml-auto flex items-center gap-2">
-            {hidden.length > 0 && (
+            {hiddenCount > 0 && (
               <button
                 type="button"
                 className="rounded-full border border-dashed px-2 py-px text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
@@ -2597,7 +2609,7 @@ function StackRail({
                 onClick={() => setShowOther(!showOther)}
               >
                 {showOther ? "Hide " : "+"}
-                {hidden.length} other {hidden.length === 1 ? "thread" : "threads"}
+                {hiddenCount} other {hiddenCount === 1 ? "thread" : "threads"}
               </button>
             )}
             {number && (
@@ -2628,7 +2640,7 @@ function StackRail({
                 const line = { y: 18, above: l.above, below: l.below };
                 if (item.kind === "pile") {
                   const merged = item.what === "merged";
-                  const count = item.rows.length;
+                  const count = counted(item.rows);
                   const first = item.rows[0].t.branch;
                   const chainKey = `branch:${id}:${first?.chain}`;
                   const indented = l.depth > 0;
@@ -2646,7 +2658,13 @@ function StackRail({
                         rail
                         merged={merged}
                         tones={item.rows.map((r) => (merged ? "var(--pr-merged)" : prTone(r.stop.p)))}
-                        caption={item.what === "branch" ? `⑂ ${count} more` : `${count} ${item.what}`}
+                        caption={[
+                          item.what === "branch" && "⑂",
+                          counted(item.rows) || null,
+                          item.what === "branch" ? "more" : item.what,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                         label={
                           item.what === "branch"
                             ? `Show ${count} branch PRs on #${first!.parent}`
@@ -2669,6 +2687,7 @@ function StackRail({
                           below={false}
                           color={prTone(r.t.prs[0])}
                           n={r.t.branch?.pos ?? r.n}
+                          held={r.t.held && "ring"}
                           {...(l.elbow
                             ? { onClick: () => toggle(`branch:${id}:${r.t.branch!.chain}`), label: "Collapse branch" }
                             : {})}
@@ -2687,6 +2706,7 @@ function StackRail({
                       color={prTone(r.stop.p)}
                       n={r.n}
                       merged={isMergedRow(r)}
+                      held={r.t.held && "faded"}
                       {...(isMergedRow(r)
                         ? { onClick: () => toggle(`merged:${id}`), label: "Collapse merged PRs" }
                         : {

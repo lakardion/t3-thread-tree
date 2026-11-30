@@ -147,7 +147,8 @@ export function railView(
     const lead = more.find((r) => rows.indexOf(r) > last);
     items.push({ kind: "pile", what: "more", rows: lead ? [lead, ...more.filter((r) => r !== lead)] : more });
   }
-  return items;
+  /** A merged or more pile of held rows has nothing to count. A branch pile stays: it reopens its chain. */
+  return items.filter((i) => i.kind === "row" || i.what === "branch" || !i.rows.every((r) => r.t.held));
 }
 
 export type RailLines = {
