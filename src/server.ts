@@ -49,7 +49,16 @@ import {
   USERDATA,
 } from "./server/t3.ts";
 import { parseToken, readToken, tokenResponse, writeToken } from "./server/token.ts";
-import { launchList, resolveEntries, scanFields, scanSettings, settingType } from "./server/workflow-start.ts";
+import {
+  type About,
+  addImports,
+  launchList,
+  resolveEntries,
+  scanAbout,
+  scanFields,
+  scanSettings,
+  settingType,
+} from "./server/workflow-start.ts";
 import { workflowRoutes } from "./server/workflows.ts";
 import { isGraphMember, type Scope } from "./shared/pr-graph-data.ts";
 import type { RuleId } from "./shared/rules.ts";
@@ -66,6 +75,7 @@ let runsOrigin: string | undefined;
 /** The fields that the workflow files name, by workflow name. Null while unread or when the read failed. */
 let fieldScan: Map<string, Field[]> | null = null;
 let settingScan: Map<string, Setting[]> | null = null;
+let aboutScan: Map<string, About> | null = null;
 let scanError: string | null = null;
 /** T3's Labs flag `workflowsEnabled`, read on each workflows snapshot. T3 defaults it to false. Null when unreadable. */
 let workflowsEnabled: boolean | null = null;
@@ -204,7 +214,7 @@ const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = []
   linearKey: linearSource.state(),
   settled: settledSignature(threads.values()),
   runs,
-  workflows: runsSnapshot && launchList(runsSnapshot.workflows ?? [], fieldScan, settingScan),
+  workflows: runsSnapshot && launchList(runsSnapshot.workflows ?? [], fieldScan, settingScan, aboutScan),
   workflowScan: scanError,
   workflowsEnabled,
   workflowsInstall,
@@ -308,16 +318,18 @@ function syncScan(snapshot: RunsSnapshot) {
     .then(
       (r) => {
         const { directory, files: raw } = decodeDefinitionFiles(r);
-        const files = resolveEntries(raw, (name) => {
+        const read = (path: string) => {
           if (directory === null) return null;
           try {
-            return readFileSync(join(directory, "t3-thread-tree", name), "utf8");
+            return readFileSync(join(directory, path), "utf8");
           } catch {
             return null;
           }
-        });
+        };
+        const files = addImports(resolveEntries(raw, read), read);
         fieldScan = scanFields(files);
         settingScan = scanSettings(files);
+        aboutScan = scanAbout(files, directory);
         scanError = null;
         scannedRevision = revision;
       },
@@ -326,6 +338,7 @@ function syncScan(snapshot: RunsSnapshot) {
         if (e.message !== scanError) log(`could not read the workflow files: ${e.message}`);
         fieldScan = null;
         settingScan = null;
+        aboutScan = null;
         scanError = e.message;
         scannedRevision = revision;
       },

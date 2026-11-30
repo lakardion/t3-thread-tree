@@ -48,6 +48,16 @@ const PrInfo = Schema.Struct({
 
 const Settings = Schema.Struct({ checks: Schema.String, extraPrompt: Schema.String });
 
+/**
+ * Reviews a PR in a worktree, against the docs of the repo and the issues
+ * of the PR. Then it asks you once. If you choose Post, it posts one review
+ * with inline comments. It never approves and never requests changes.
+ *
+ * Needs:
+ * - gh with access to the repo
+ * - the project is a T3 project of the repo
+ * - write access to the repo, only to post
+ */
 export default workflow(
   "review-pr",
   { version: 1, payload: Payload, returns: Verdict, asks: { "post-review": "Post review?" } },

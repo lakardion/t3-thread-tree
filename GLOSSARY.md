@@ -206,6 +206,10 @@ _Avoid_: Apple Intelligence, FoundationModels, on-device AI, local model
 A T3 Code script that chains agent steps, code steps and questions to the user into one durable job.
 _Avoid_: pipeline, automation, bot
 
+**Workflow description**:
+The text a person writes in a **Workflow** file about what the **Workflow** does and what it needs before a **Run**.
+_Avoid_: about, summary, info
+
 **Run**:
 One execution of a **Workflow**. The tree shows an active run as a run row, with its **Step threads** and child runs under it.
 _Avoid_: job, execution, instance

@@ -219,6 +219,15 @@ const deleteBranch = (r) =>
     return `kept: ${firstLine(out.stderr)}`;
   });
 
+/**
+ * Asks you once, then removes the worktree and local branch of each thread
+ * whose PR merged, and settles all the threads. A thread with uncommitted
+ * changes, an open or closed PR, or new commits keeps its worktree and branch.
+ *
+ * Needs:
+ * - git and gh
+ * - the t3 CLI at ~/.t3/bin/t3, or at T3_BIN
+ */
 export default workflow(
   "wrap-up",
   {

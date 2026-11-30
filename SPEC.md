@@ -477,8 +477,15 @@ Settings has a group "Workflows", after the Setup group. It edits the **Workflow
 ### Scan
 
 - In the same pass as the fields scan, the server finds each `store.entry("<key>", Schema.<Type>)` whose key is a string literal that starts with `settings/<workflow>/`, where `<workflow>` is a workflow of that file. A literal is `"…"`, `'…'`, or a backtick string with no `${`. `<field>` is the rest of the key. A key twice in one file counts once.
+- The settings scan also reads the local files that a file imports (`from "./…"` or `from "../…"`), one level deep, relative to that file in the T3 workflows folder. The fields scan and the description read only the top-level file.
 - `Schema.String`, `Schema.Number` and `Schema.Boolean` give the types `string`, `number` and `boolean`. Any other schema gives `other`, which the page shows read-only.
 - Each workflow of the tree has `settings`: a list of `{ key, field, type }`, or null when there is no scan (like `fields`).
+
+### Description
+
+- The **Workflow description** is the `/** */` block directly above `export default workflow(` in the top-level file (the repo file for an entry file). An earlier block does not count. The server strips the leading `*` of each line.
+- The lines before a line `Needs:` are "What it does": one paragraph per block of lines, its lines joined with a space. The `- ` lines after `Needs:` are the Needs list. A line that does not start with `- ` continues the item above it.
+- Each workflow of the tree has `description`: `{ what, needs }` (`needs` null with no `Needs:` list), or null with no block. It has `file`: the path of the top-level file, or null when T3 gives no name. Both are null when there is no scan.
 
 ### Routes
 
@@ -490,9 +497,16 @@ Settings has a group "Workflows", after the Setup group. It edits the **Workflow
 
 ### Look
 
-- **Group.** One row of text replaces the folds when there is nothing to edit: the `workflowScan` text with the scope hint of the T3 token fold; the "No-workflows text" with no workflows; "No workflow reads settings yet." when no workflow has a setting.
+- **Group.** One row of text replaces the rows: the `workflowScan` text with the scope hint of the T3 token fold, or the "No-workflows text" with no workflows.
 - **No-workflows text.** On each workflows snapshot, the server reads `workflowsEnabled` from `~/.t3/userdata/settings.json` (T3 takes a missing key as false) and sends it as `workflowsEnabled` in the tree. True gives "Workflows are on in T3, but ~/.t3/workflows has no workflow files." False gives "Workflows are off. Turn them on in T3 Settings → Labs." An unreadable file gives `null` and "Turn on Workflows in T3 Settings → Labs, or add a workflow file."
-- **Fold.** One fold for each workflow that has at least one setting. The label is the workflow name. The value is "<n> of <m> set" (tone `ok`) or "Defaults" (tone `none`).
+- **Rows.** One row for each workflow. A workflow with at least one setting is a fold: the label is the workflow name, and the value is "<n> of <m> set" (tone `ok`) or "Defaults" (tone `none`). A workflow with no setting is a plain row with its name and the eye, and no chevron.
+- **Eye.** A `quiet` icon button with the lucide `Eye`, labelled "About <name>", at the row end. On a fold it sits in the `Fold` action slot, before the chevron, and a click on it does not fold. On a plain row it sits in the same column. It opens the workflow modal.
+- **Workflow modal.** A centered dialog, at most 85% of the window high, with the workflow name as its title. Esc closes it and the focus goes back to the eye. It has these sections, each a small muted heading over 13px text, in this order:
+  - **What it does:** the paragraphs of the **Workflow description**. With no description, one muted line takes its place: "No description. Add a `/** */` comment above `workflow(...)` in `<file>`."
+  - **Start input:** one line "From <place>" for each field, with the field name in muted mono. The places are a thread (`threadId`), a PR (`pr`), a PR stack (`stack`), Looks done (`threadIds`), a project (`project`) and free text (`text`). "None" with no fields, "Unknown" when the fields are not scanned.
+  - **Trigger:** one line for each T3 trigger text. `webhook <name>` gives "Webhook: <name>". `every …` and `daily …` give "Schedule: <text>". Any other text shows with a capital first letter. No section when the workflow has no trigger.
+  - **Settings:** the name at the left and the value at the right in muted text. `extra-prompt` gives "Optional. Set." or "Optional. Not set.". A boolean gives "On" or "Off". A key with no value gives "Default". No value shows while the stored values are not loaded. No section with no settings.
+  - **Needs:** the Needs list of the description, as a disc list. No section with no list.
 - **Form.** A small label above each control, the field in sentence case. A string has a text input and a number has a number input, both with the placeholder "Default". A boolean is a switch. `extra-prompt` is a textarea of 3 rows with the placeholder "None" and the hint "Adds one last agent step to each run." An `other` setting is the read-only line `t3 workflow store set <key> '…'`.
 - **Use default.** A text button at the right of the label shows when the field has a value. It empties the field.
 - **Save.** One Save button for each workflow, enabled only when the form differs from the stored values. It writes each changed key: an empty field deletes its key. Then the page reads the values again. A failed read or write shows its error text under the form.
@@ -501,7 +515,7 @@ Settings has a group "Workflows", after the Setup group. It edits the **Workflow
 
 ### Demo stub
 
-`digest` has the settings `time` (String), `limit` (Number), `weekends` (Boolean) and `extra-prompt`. `review-pr` has `rules`, a `Schema.Struct` (read-only). The stub CLI keeps the store in memory, with `time` set. `WF_SCAN=off` gives the scan error row. `WF_LIST=none` gives no workflows. `T3CLI=0` gives the disabled state.
+`digest` has the settings `time` (String), `limit` (Number), `weekends` (Boolean) and `extra-prompt`, a one-line description and a daily schedule. `review-pr` has `rules`, a `Schema.Struct` (read-only), and a description with a Needs list. `land-stack` has a description and no settings. `sentry-hook` has no description and a webhook trigger. The stub CLI keeps the store in memory, with `time` set. `WF_SCAN=off` gives the scan error row. `WF_LIST=none` gives no workflows. `T3CLI=0` gives the disabled state.
 
 ## Repo workflows install
 

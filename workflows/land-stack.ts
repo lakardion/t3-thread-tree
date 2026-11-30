@@ -64,6 +64,16 @@ const Read = Schema.Struct({
 
 const Fixed = Schema.Struct({ pushed: Schema.Boolean, summary: Schema.String });
 
+/**
+ * Lands a PR stack from the bottom PR up, one squash merge at a time.
+ * An agent fixes each merge conflict. The run asks you only when a PR
+ * needs you: a draft, changes requested, failed checks, or a refused merge.
+ *
+ * Needs:
+ * - gh with access to the repo
+ * - the gh stack extension
+ * - the project is a local checkout of the repo
+ */
 export default workflow(
   "land-stack",
   {

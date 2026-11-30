@@ -495,13 +495,19 @@ export function decodeRunsSnapshot(raw: unknown): RunsSnapshot {
 }
 
 /**
- * Lenient decode of a `workflows.getDefinition` result: the folder T3 read, the source of each file and the
+ * Lenient decode of a `workflows.getDefinition` result: the folder T3 read, the name and source of each file and the
  * `name@version` of its workflows.
  */
 export const decodeDefinitionFiles = (
   raw: unknown,
-): { directory: string | null; files: { source: string; workflows: string[] }[] } =>
-  v.parse(obj({ directory: S, files: listOf(v.object({ source: v.string(), workflows: listOf(v.string()) })) }), raw);
+): { directory: string | null; files: { name?: string; source: string; workflows: string[] }[] } =>
+  v.parse(
+    obj({
+      directory: S,
+      files: listOf(v.object({ name: v.optional(v.string()), source: v.string(), workflows: listOf(v.string()) })),
+    }),
+    raw,
+  );
 
 /** Lenient decode of a `workflows.get` result: the steps in start order. Entries without a name drop out. */
 export type RunStepsRaw = { name: string; status: string; threadId: string | null }[];

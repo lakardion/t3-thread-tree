@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { changes, label } from "../src/page/workflow-settings.tsx";
+import { label } from "../src/page/workflow-info.tsx";
+import { changes } from "../src/page/workflow-settings.tsx";
 import type { Setting } from "../src/shared/workflow-start.ts";
 
 const settings: Setting[] = [

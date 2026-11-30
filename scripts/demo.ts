@@ -11,7 +11,7 @@ import { cliPath, type CliRun, projectChoices, sendService } from "../src/server
 import { settleRoutes } from "../src/server/settle.ts";
 import { settledPage, settledRoutes, settledSignature } from "../src/server/settled.ts";
 import type { Pr, Project, RunsSnapshot, Thread } from "../src/server/t3.ts";
-import { launchList, scanFields, scanSettings, settingType } from "../src/server/workflow-start.ts";
+import { launchList, scanAbout, scanFields, scanSettings, settingType } from "../src/server/workflow-start.ts";
 import { workflowRoutes } from "../src/server/workflows.ts";
 import type { LocalConfig, LocalState, ModelPick } from "../src/shared/model.ts";
 import { parseScope, type GroupGraphPart, type PrGraphData } from "../src/shared/pr-graph-data.ts";
@@ -505,7 +505,7 @@ const workflows: RunsSnapshot = {
   workflows: [
     { name: "review-pr", version: 3, triggers: [] },
     { name: "land-stack", version: 1, triggers: [] },
-    { name: "digest", version: 2, triggers: ["every 1h"] },
+    { name: "digest", version: 2, triggers: ["daily at 08:30 on Mon, Tue, Wed, Thu, Fri"] },
     { name: "sentry-hook", version: 1, triggers: ["webhook sentry"] },
   ],
   runs: [
@@ -567,25 +567,57 @@ const workflows: RunsSnapshot = {
     wfAsk("run-3", { name: "confirm", title: "Bump react to 19.3?", askedAt: ago(3) }),
   ],
 };
-/** The fake workflow files. `WF_SCAN=off` makes the read fail, as a token without the read scope does. */
+/**
+ * The fake workflow files: with and without a description, with and without settings. `WF_SCAN=off` makes the read
+ * fail, as a token without the read scope does.
+ */
 const DEFINITION = [
   {
+    name: "t3-thread-tree/review-pr.ts",
     source: `const payload = { pr: PR, text: Text }
-const shape = store.entry("settings/review-pr/rules", Schema.Struct({ strict: Schema.Boolean }))`,
+const shape = store.entry("settings/review-pr/rules", Schema.Struct({ strict: Schema.Boolean }))
+/**
+ * Reviews a PR in a worktree, against the docs of the repo and the issues
+ * of the PR. Then it asks you once. If you choose Post, it posts one review
+ * with inline comments. It never approves and never requests changes.
+ *
+ * Needs:
+ * - gh with access to the repo
+ * - the project is a T3 project of the repo
+ * - write access to the repo, only to post
+ */
+export default workflow("review-pr", { payload }, body)`,
     workflows: ["review-pr@3"],
   },
-  { source: "const payload = { stack: Stack }", workflows: ["land-stack@1"] },
   {
+    name: "t3-thread-tree/land-stack.ts",
+    source: `const payload = { stack: Stack }
+/**
+ * Lands a PR stack from the bottom PR up, one squash merge at a time.
+ * An agent fixes each merge conflict.
+ *
+ * Needs:
+ * - gh with access to the repo
+ * - the gh stack extension
+ */
+export default workflow("land-stack", { payload }, body)`,
+    workflows: ["land-stack@1"],
+  },
+  {
+    name: "digest.ts",
     source: `const payload = { threadIds: Ids, text: Text }
 const time = store.entry("settings/digest/time", Schema.String)
 const limit = store.entry("settings/digest/limit", Schema.Number)
 const weekends = store.entry("settings/digest/weekends", Schema.Boolean)
-const extra = store.entry("settings/digest/extra-prompt", Schema.String)`,
+const extra = store.entry("settings/digest/extra-prompt", Schema.String)
+/** Posts a digest of the threads that changed since the last run. */
+export default workflow("digest", { payload }, body)`,
     workflows: ["digest@2"],
   },
-  { source: "const payload = { project: Path }", workflows: ["sentry-hook@1"] },
+  { name: "sentry-hook.ts", source: "const payload = { project: Path }", workflows: ["sentry-hook@1"] },
 ];
 const settingScan = scanSettings(DEFINITION);
+const aboutScan = scanAbout(DEFINITION, "~/.t3/workflows");
 const SCAN_ERROR = "The authenticated token is missing required scope: filesystem:read";
 /**
  * The install of the repo workflows. `WF_INSTALL=none|bundle|checkout|unavailable|updated` sets it; `updated` also
@@ -615,6 +647,7 @@ const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean) =>
             workflows.workflows ?? [],
             process.env.WF_SCAN === "off" ? null : scanFields(DEFINITION),
             process.env.WF_SCAN === "off" ? null : settingScan,
+            process.env.WF_SCAN === "off" ? null : aboutScan,
           ),
     workflowScan: process.env.WF_SCAN === "off" ? SCAN_ERROR : null,
     workflowsEnabled: process.env.WF_LABS !== "off",
