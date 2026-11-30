@@ -558,6 +558,81 @@ describe("branch rail", () => {
     expect(l[4]).toMatchObject({ depth: 0, above: true, below: false });
   });
 
+  const done = (t: ThreadNode) => ({ ...t, prs: t.prs.map((p) => ({ ...p, state: "merged" })) });
+  const old = {
+    id: "old",
+    key: null,
+    stack: null,
+    prs: [{ n: 50, state: "merged" }],
+    children: [],
+  } as unknown as ThreadNode;
+  const view = (ts: ThreadNode[], o: { open?: boolean; mergedOpen?: boolean; closed?: number[] }) =>
+    railView(railRows([g(ts)]).rows, {
+      open: o.open ?? true,
+      mergedOpen: o.mergedOpen ?? true,
+      closedChains: new Set(o.closed),
+    }).map((i) => (i.kind === "row" ? i.row.t.id : `${i.what}:${i.rows.map((r) => r.t.id).join(" ")}`));
+  const chain = [
+    br("v1", 200, { parent: 102, chain: 200, at: 0 }),
+    br("v2", 201, { parent: 102, chain: 200, pos: 2, at: 1 }),
+    br("n1", 300, { parent: 200, chain: 300, depth: 2, at: 2 }),
+  ];
+
+  test("a closed chain folds into one branch pile at the fork, with its nested chain", () => {
+    expect(view([...mains, ...chain], { closed: [200] })).toEqual(["a", "b", "branch:v1 n1 v2", "c"]);
+  });
+
+  test("a closed nested chain folds on its own", () => {
+    expect(view([...mains, ...chain], { closed: [300] })).toEqual(["a", "b", "v1", "branch:n1", "v2", "c"]);
+  });
+
+  test("merged rows of each rail form their own pile at that rail's first merged row", () => {
+    const ts = [...mains, old, done(br("v1", 200, { parent: 101, chain: 200, at: 0 }))];
+    expect(view(ts, { mergedOpen: false })).toEqual(["a", "merged:v1", "b", "c", "merged:old"]);
+  });
+
+  test("a closed rail puts a merged branch row in the more pile, not the merged pile", () => {
+    const ts = [...mains, old, done(br("v1", 200, { parent: 101, chain: 200, at: 0 }))];
+    expect(view(ts, { open: false })).toEqual(["a", "b", "merged:old", "more:c v1"]);
+  });
+
+  test("a closed chain takes its merged rows with it", () => {
+    const ts = [
+      ...mains,
+      done(br("v1", 200, { parent: 101, chain: 200, at: 0 })),
+      br("v2", 201, { parent: 101, chain: 200, pos: 2, at: 1 }),
+    ];
+    expect(view(ts, { mergedOpen: false, closed: [200] })).toEqual(["a", "branch:v1 v2", "b", "c"]);
+  });
+
+  test("railLines: a branch pile has the elbow of its chain; a merged pile keeps its rail's depth", () => {
+    const rows = (o: Partial<Parameters<typeof railView>[1]>) =>
+      railView(railRows([g([...mains, done(chain[0]), chain[1]])]).rows, {
+        open: true,
+        mergedOpen: true,
+        closedChains: new Set(),
+        ...o,
+      });
+    const pile = railLines(rows({ closedChains: new Set([200]) }));
+    expect(pile[2]).toMatchObject({ depth: 1, elbow: { dotted: true } });
+    const merged = railLines(rows({ mergedOpen: false }));
+    expect(merged[2]).toMatchObject({ depth: 1 });
+  });
+
+  test("railLines: a mid-chain merged pile keeps the chain line; a closed-chain pile has none", () => {
+    const ts = [
+      ...mains,
+      br("v1", 200, { parent: 101, chain: 200, at: 0 }),
+      done(br("v2", 201, { parent: 101, chain: 200, pos: 2, at: 1 })),
+      br("v3", 202, { parent: 101, chain: 200, pos: 3, at: 2 }),
+    ];
+    const rows = railRows([g(ts)]).rows;
+    const mid = railLines(railView(rows, { open: true, mergedOpen: false }));
+    expect(mid[2]).toMatchObject({ depth: 1, above: true, below: true });
+    const shut = railLines(railView(rows, { open: true, mergedOpen: true, closedChains: new Set([200]) }));
+    expect(shut[1]).toMatchObject({ above: false, below: false, elbow: { dotted: true } });
+  });
+
   test("railLines: a main row has a line below when only a branch follows it", () => {
     const rows = railRows([g([main("a", 1), br("v1", 200, { parent: 101, chain: 200, at: 0 })])]).rows;
     const l = railLines(rows.map((row) => ({ kind: "row" as const, row })));

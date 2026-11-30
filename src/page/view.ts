@@ -412,9 +412,18 @@ const mapHeadsTo = (t: ThreadNode, id: string): string[] =>
     ? [...(t.map ? [t.id] : []), ...t.children.flatMap((c) => mapHeadsTo(c, id))]
     : [];
 
+/** The `branch:` fold of every chain in the groups of stack `stack` under `parent`. */
+const branchFolds = (parent: Group, stack: string): string[] => [
+  ...new Set(
+    parent.groups.flatMap((g) =>
+      g.stack?.id === stack ? g.threads.flatMap((t) => (t.branch ? [`branch:${stack}:${t.branch.chain}`] : [])) : [],
+    ),
+  ),
+];
+
 /**
  * The fold ids to open so that the row of thread `id` shows in the tree: every branch on the path to it, from the
- * project down, the rail of each PR stack on the path, and the Map heads above it. Empty when the thread is not in `projects`.
+ * project down, the rail and the branch folds of each PR stack on the path, and the Map heads above it. Empty when the thread is not in `projects`.
  */
 export function pathFolds(projects: Group[], id: string): string[] {
   const walk = (b: Group): Group[] | null => {
@@ -429,8 +438,12 @@ export function pathFolds(projects: Group[], id: string): string[] {
     const path = walk(p);
     if (path)
       return [
-        ...path.flatMap((b) =>
-          b.kind === "loose" ? [] : b.stack ? [b.id, `rail:${b.stack.id}`, `merged:${b.stack.id}`] : [b.id],
+        ...path.flatMap((b, i) =>
+          b.kind === "loose"
+            ? []
+            : b.stack
+              ? [b.id, `rail:${b.stack.id}`, `merged:${b.stack.id}`, ...branchFolds(path[i - 1], b.stack.id)]
+              : [b.id],
         ),
         ...path.at(-1)!.threads.flatMap((t) => mapHeadsTo(t, id)),
       ];
