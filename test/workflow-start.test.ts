@@ -208,8 +208,11 @@ describe("tickOf", () => {
 
   test("a scheduled workflow gets the start time as scheduledAt", () => {
     const iso = "2026-11-30T09:00:00.000Z";
-    expect(tickOf(wf([], { triggers: ["daily at 09:00 on Mon, Fri"] }), at)).toEqual({ scheduledAt: iso });
-    expect(tickOf(wf([], { triggers: ["webhook x", "every 1h"] }), at)).toEqual({ scheduledAt: iso });
+    expect(tickOf(wf([], { triggers: ["daily at 09:00 on Mon, Fri"] }), at)).toEqual({
+      scheduledAt: iso,
+      byHand: true,
+    });
+    expect(tickOf(wf([], { triggers: ["webhook x", "every 1h"] }), at)).toEqual({ scheduledAt: iso, byHand: true });
   });
 
   test("other workflows get nothing", () => {
