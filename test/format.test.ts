@@ -425,9 +425,9 @@ describe("shortDate", () => {
 });
 
 describe("railView", () => {
-  const row = (id: string, merged: boolean, stop = id) =>
+  const row = (id: string, merged: boolean, stop = id, held?: true) =>
     ({
-      t: { id, prs: [{ state: merged ? "merged" : "open" }] },
+      t: { id, held, prs: [{ state: merged ? "merged" : "open" }] },
       stop: { id: stop },
       n: merged ? undefined : 1,
     }) as unknown as RailRow;
@@ -456,6 +456,15 @@ describe("railView", () => {
   });
   test("no merged rows give no merged pile", () => {
     expect(show(rows.slice(2), true, false)).toEqual(["a", "b", "c"]);
+  });
+  test("a merged pile of held rows only does not show; one live row keeps it", () => {
+    const held = [row("m1", true, "m1", true), row("m2", true, "m2", true), ...rows.slice(2)];
+    expect(show(held, true, false)).toEqual(["a", "b", "c"]);
+    expect(show([row("m1", true, "m1", true), ...rows.slice(1)], true, false)).toEqual(["merged:m1m2", "a", "b", "c"]);
+  });
+  test("a more pile of held rows only does not show", () => {
+    const four = [row("a", false), row("b", false), row("c", false, "c", true), row("d", false, "d", true)];
+    expect(show(four, false, true)).toEqual(["a", "b"]);
   });
 });
 
@@ -580,6 +589,11 @@ describe("branch rail", () => {
 
   test("a closed chain folds into one branch pile at the fork, with its nested chain", () => {
     expect(view([...mains, ...chain], { closed: [200] })).toEqual(["a", "b", "branch:v1 n1 v2", "c"]);
+  });
+
+  test("a closed chain of held rows keeps its branch pile", () => {
+    const held = chain.slice(0, 2).map((t) => ({ ...t, held: true as const }));
+    expect(view([...mains, ...held], { closed: [200] })).toEqual(["a", "b", "branch:v1 v2", "c"]);
   });
 
   test("a closed nested chain folds on its own", () => {

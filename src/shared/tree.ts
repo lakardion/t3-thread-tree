@@ -101,6 +101,8 @@ export type ThreadNode = {
   /** Newest of the working run start, the latest run start and the latest run end. Not `updatedAt`, which ticks while a thread works. */
   lastRun: string | null;
   settled: boolean;
+  /** A settled thread kept on the rail of a stack with a live thread. It counts for nothing. */
+  held?: true;
   /** The title starts with "Review #". */
   review: boolean;
   /** A request with `blocking: false` is pending. */
@@ -252,8 +254,8 @@ export const parseLabels = (s = ""): string[] =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/** A run node and a Map header are not threads. */
-export const isThread = (t: ThreadNode): boolean => !t.run && !t.map?.header;
+/** A run node, a Map header and a held row are not threads. */
+export const isThread = (t: ThreadNode): boolean => !t.run && !t.map?.header && !t.held;
 
 /** The threads of a node, subthreads at any depth. A node that is not a thread adds only its children. */
 export const flat = (t: ThreadNode): ThreadNode[] => [...(isThread(t) ? [t] : []), ...t.children.flatMap(flat)];

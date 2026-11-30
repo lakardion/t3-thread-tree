@@ -615,7 +615,7 @@ A **top-level thread** has no native `parentThreadId`. A **subagent** has `relat
 6. **Placement.** A thread is always placed in its own `projectId`, except a member of a **Lineage group**, which goes into its group (see "Lineage groups"). The chain of **Placement rules** decides the rest (see "Placement rules").
 7. **Launcher threads** get no special rule.
 8. **PR stack:** it adds no level to the tree. Each thread in a stack shows a badge with its position, for example `⧉ 3/6`. Key groups and the stack group in one project that share a stack sit next to each other, in stack order. A group with no PR of its own in the stack goes after the others.
-   - Stack membership: the thread's open PRs with `source` `created`, `stack` or `agent`, and every PR that T3 lists in the stack layers of those PRs, merged ones too. A stack of fewer than 2 such PRs is not a stack.
+   - Stack membership: the thread's open PRs with `source` `created`, `stack` or `agent`, and every PR that T3 lists in the stack layers of those PRs, merged ones too. A stack of fewer than 2 such PRs is not a stack. A stack forms only inside one host and repository, because PR numbers are unique only there.
    - Stack order: as computed by `build.py` on branch `prototype/005-tree-ui`.
    - Virtual and joined stacks: a PR based on the head of a stack PR adds to that stack, at any depth (see "Virtual stacks"). Its row shows a `⑂` or `⧉` chip in place of the position badge.
 9. **Order:**
@@ -751,7 +751,7 @@ GitHub changes the base of a nested PR when the branch of its parent PR is delet
 - **Rail fold.** A closed rail keeps the threads of the two bottom open PRs of the parent gh stack. All branch rail rows go into the "N more" pile, also when they fork from a kept stop.
 - **Branch fold.** A click on the first dot of a branch chain folds that chain and every branch nested under it. A `⑂ N more` pile then shows at the fork. Branches start open. The fold key is `branch:<stack id>:<first PR of the chain>` in `thread-tree:closed`.
 - **Motion.** Every pile (branch, "N more", merged) grows from the first row that it replaces. The leaving rows keep their indent and lines while they collapse. The "N more" pile sits at its first row after the kept rows.
-- **Piles.** A pile does not count held rows.
+- **Piles.** A pile does not count held rows. A merged or more pile that holds only held rows does not show. A branch pile always shows.
 
 ### Stack hold
 
@@ -761,7 +761,7 @@ The stack hold applies to every gh stack, also to one with no virtual stack.
 - **Where.** On every stack rail: the project tree stack group, the stack rail of a Lineage group, the flat view and the Linear layout. It holds rail rows only. A settled thread with an issue key, which sits in its key group, is not held.
 - **Data.** The server gets every settled thread and keeps the settled threads of a unit with live threads before it computes the stacks. A held row has the frozen PR data from when it settled. The rail stops come from the stack layers of the live threads.
 - **Held row.** A context row: a muted title, a faded node on the main rail or a dashed hollow ring on a branch rail, and no Settled chip. Its Row menu has Unsettle in place of Settle. The Settled list still lists it.
-- **Not counted.** A held row is not visible in the sense of Tree rule 1. It does not count for Needs you, the Dock badge, Triage, Open next, Looks done, member and section counts, block time or piles. It claims no place, does not make a Lineage group show, and is not a pin target. The merged fold hides it as any merged row. A held row that is not merged stays on the rail.
+- **Not counted.** A held row is not visible in the sense of Tree rule 1. It does not count for Needs you, the Dock badge, Triage, Open next, Looks done, member and section counts, block time or piles. It claims no place: a rail of held rows only does not show. It does not make a Lineage group show, and is not a pin target. The merged fold hides it as any merged row. A held row that is not merged stays on the rail.
 
 ### Counts, drag, pins and workflows
 

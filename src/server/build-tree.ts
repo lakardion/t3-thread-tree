@@ -192,7 +192,7 @@ export function computeStacks(threads: Thread[]): Stack[] {
   for (const t of threads) {
     const s = stackMembers(t);
     if (s.size < 2) continue;
-    const hit = stacks.filter((st) => [...st.set].some((n) => s.has(n)));
+    const hit = stacks.filter((st) => repoOf(st.threads[0]) === repoOf(t) && [...st.set].some((n) => s.has(n)));
     const merged: Stack = { set: s, threads: [t], order: [], slots: [] };
     for (const h of hit) {
       stacks.splice(stacks.indexOf(h), 1);
@@ -202,7 +202,7 @@ export function computeStacks(threads: Thread[]): Stack[] {
     stacks.push(merged);
   }
   for (const st of stacks) {
-    const prs = st.threads.flatMap((t) => t.prs);
+    const prs = liveFirst(st).flatMap((t) => t.prs);
     const withLayers = prs.filter((p) => p.stackLayers?.length);
     /** With no open layer, the slots still give the stack order. */
     const latest = (withLayers.length ? withLayers : prs.filter((p) => p.stackSlots?.length)).reduce<Pr | null>(
@@ -221,6 +221,18 @@ export function computeStacks(threads: Thread[]): Stack[] {
   }
   return stacks;
 }
+
+/** The host and repository of the stack PRs of a thread. Stack PR numbers are only unique inside one. */
+const repoOf = (t: Thread) => {
+  const p = t.prs.find((x) => STACK_SOURCES.has(x.source) && x.state !== "closed");
+  return p && `${p.host}\t${p.repository}`;
+};
+
+/** The live threads of a stack; all of them when none is live. The facts of the stack come from these. */
+const liveFirst = (st: Stack) => {
+  const live = st.threads.filter((t) => !t.settledAt);
+  return live.length ? live : st.threads;
+};
 
 /** The order from the thread with the longest list, when T3 has no layers. */
 const fallbackOrder = (st: Stack): number[] => {
@@ -393,15 +405,20 @@ function prepare(input: BuildInput) {
       : (input.labelsOf?.(p) ?? []).filter((l) => watched.has(l.name.toLowerCase()));
   const visible = new Map<string, Thread>();
   const stepThreads: Thread[] = [];
+  const settledTops: Thread[] = [];
   const all = new Map<string, Thread>();
   for (const t of input.threads) {
     all.set(t.id, t);
     if (t.parentThreadId || t.sideChat || t.gone) continue;
     if (t.workflowRun) stepThreads.push(t);
     else if (settled || !t.settledAt) visible.set(t.id, t);
+    else settledTops.push(t);
   }
 
-  const pool = [...visible.values(), ...stepThreads];
+  const live = [...visible.values(), ...stepThreads];
+  const heldSet = heldIds(live, settledTops, input.links ?? new Map());
+  const held = settledTops.filter((t) => heldSet.has(t.id));
+  const pool = [...live, ...held];
   const stacks = computeStacks(pool);
   const { units } = matchUnits(stacks, pool, input.links ?? new Map());
   const stackIdOf = new Map<string, number>();
@@ -446,6 +463,8 @@ function prepare(input: BuildInput) {
   };
   const nodes = new Map<string, Node>();
   for (const t of visible.values()) nodes.set(t.id, nodeOf(t));
+  /** A held node claims no place, so its creation key sorts after every real one and never orders a group. */
+  for (const t of held) nodes.set(t.id, { ...nodeOf(t), held: true, first: "\uffff" });
 
   if (input.lastMessagesOf) {
     const asks = catchUpThreads([...nodes.values()]).filter(
@@ -484,10 +503,15 @@ function prepare(input: BuildInput) {
   /**
    * Rule 6.0. Claims each member of a Lineage group, and the stack mates of a member, under the nearest visible
    * ancestor or anchor, else under the head. The head is the root, or a Lineage header that the later rules place.
-   * Returns the claims, the new headers and the head marks.
+   * A held stack mate goes under the holder of the live ones. Returns the claims, the new headers, the head marks
+   * and the held nodes that a header stands for.
    */
   const groupLineage = (): Ruled => {
     const claims = new Map<Node, Claim>();
+    const drop: Node[] = [];
+    const stackUnder = new Map<number, Claim>();
+    /** A thread of the tree: a held one is not. */
+    const shownNode = (id: string) => (visible.has(id) ? nodes.get(id) : undefined);
     const marks = new Map<Node, MapInfo>();
     const added: Node[] = [];
     const maps = mapsOf({
@@ -512,7 +536,7 @@ function prepare(input: BuildInput) {
       const members = new Set(ms);
       const shown = new Set(ms.map(maps.mapOf));
       const own = maps.mapOf(root);
-      const head = nodes.get(root) ?? headerOf(threadFor(root), root, hrefOf(environmentId, root));
+      const head = shownNode(root) ?? headerOf(threadFor(root), root, hrefOf(environmentId, root));
       if (!visible.has(root)) added.push(head);
 
       /** The shown map labels of an anchor, the oldest map first. */
@@ -523,7 +547,9 @@ function prepare(input: BuildInput) {
       const anchors = new Map([[root, head]]);
       for (const a of maps.anchors.keys())
         if (a !== root && maps.rootOf(a) === root && labelsOf(a).length)
-          anchors.set(a, nodes.get(a) ?? headerOf(threadFor(a), a, hrefOf(environmentId, a)));
+          anchors.set(a, shownNode(a) ?? headerOf(threadFor(a), a, hrefOf(environmentId, a)));
+      /** A held node that is a root or an anchor is stood for by the header. */
+      for (const a of anchors.keys()) if (nodes.get(a)?.held) drop.push(nodes.get(a)!);
 
       /** The Map headers under an anchor that anchors several labels, by key. */
       const subs = new Map<string, Map<string, Node>>();
@@ -568,6 +594,7 @@ function prepare(input: BuildInput) {
           topOf.set(si, id);
       }
       const stackHolder = new Map([...topOf].map(([si, id]) => [si, holderOf(id)]));
+      for (const [si, under] of stackHolder) if (!stackUnder.has(si)) stackUnder.set(si, { under, top: head });
       const put = (id: string) => {
         const si = stackIdOf.get(id);
         claims.set(nodes.get(id)!, { under: (si !== undefined && stackHolder.get(si)) || holderOf(id), top: head });
@@ -575,7 +602,11 @@ function prepare(input: BuildInput) {
       ms.forEach(put);
       for (const [id, r] of maps.mates) if (r === root) put(id);
     }
-    return { claims, added, marks };
+    for (const n of nodes.values()) {
+      const c = n.held && !drop.includes(n) ? stackUnder.get(stackIdOf.get(n.id) ?? -1) : undefined;
+      if (c) claims.set(n, c);
+    }
+    return { claims, added, marks, drop };
   };
 
   /**
@@ -625,7 +656,26 @@ const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
   return undefined;
 };
 
-/** The virtual links the unsettled threads show live: the pool of `prepare` with `settled` off. */
+/**
+ * The ids of the settled threads to hold: those of a stack unit, which is the threads of its parent gh stack, of its
+ * joined stacks and of its virtual chains, while one thread of the unit is not settled.
+ */
+export function heldIds(live: Thread[], settledTops: Thread[], links: Links): Set<string> {
+  const held = new Set<string>();
+  if (!settledTops.length) return held;
+  const pool = [...live, ...settledTops];
+  const byId = new Map(pool.map((t) => [t.id, t]));
+  const stacks = computeStacks(pool);
+  for (const u of matchUnits(stacks, pool, links).units) {
+    const ts = [...[u.root, ...u.joined].flatMap((si) => stacks[si].threads.map((t) => t.id)), ...u.threads].map((id) =>
+      byId.get(id)!,
+    );
+    if (ts.some((t) => !t.settledAt)) for (const t of ts) if (t.settledAt) held.add(t.id);
+  }
+  return held;
+}
+
+/** The virtual links the unsettled threads show live: the live pool of `prepare`. Held threads add no link. */
 export function liveLinks(threads: Iterable<Thread>, stored: Links): Links {
   const pool = [...threads].filter(
     (t) => !t.parentThreadId && !t.sideChat && !t.gone && (t.workflowRun || !t.settledAt),
@@ -643,7 +693,7 @@ const bottomPr = (st: Stack) => st.order[0] ?? st.slots[0];
 /** The rail data of a stack. */
 const railOf = (st: Stack | undefined): Group["stack"] => {
   if (!st) return undefined;
-  const prs = st.threads.flatMap((t) => t.prs);
+  const prs = liveFirst(st).flatMap((t) => t.prs);
   const base = prs.find((p) => st.set.has(p.n) && p.stackBase)?.stackBase ?? null;
   const number = prs.find((p) => st.set.has(p.n) && p.stackNumber)?.stackNumber;
   return { id: `s${bottomPr(st)}`, total: st.order.length, base, ...(number && { number }) };
@@ -663,7 +713,7 @@ type Claim =
   | { into: "key"; by: Node }
   | { into: "stack"; si: number }
   | { under: Node; top?: Node };
-type Ruled = { claims: Map<Node, Claim>; added?: Node[]; marks?: Map<Node, MapInfo> };
+type Ruled = { claims: Map<Node, Claim>; added?: Node[]; marks?: Map<Node, MapInfo>; drop?: Node[] };
 export type Layout = "project" | "linear";
 type Facts = ReturnType<typeof prepare> & { input: BuildInput; layout: Layout; rules: RuleId[] };
 type Rule = (pool: Node[], f: Facts) => Ruled;
@@ -689,7 +739,7 @@ const CHAIN: Record<RuleId, Rule> = {
       });
     /** A stack stays whole where its lowest member with a key goes. With Issue key off, no group is a key group. */
     const placer = new Map<number, Node>();
-    for (const n of f.rules.includes("key") ? pool.toSorted(byPos) : []) {
+    for (const n of f.rules.includes("key") ? pool.filter((x) => !x.held).toSorted(byPos) : []) {
       const si = siOf(n);
       if (si !== undefined && n.key && !isReview(n) && !placer.has(si)) placer.set(si, n);
     }
@@ -721,14 +771,23 @@ export function place(input: BuildInput, rules: RuleId[], layout: Layout): Group
   const pool = new Set(f.nodes.values());
   const entered = new Set(pool);
   const claims = new Map<Node, Claim>();
+  /** The nodes the stack rule claimed. */
+  const byStack = new Set<Node>();
   /** The rows of map claims, with the children each one got from the map rule. */
   const mapRows = new Map<Node, Node[]>();
   for (const id of rules) {
     const ruled = CHAIN[id]([...pool], f);
     for (const [head, m] of ruled.marks ?? []) head.map = m;
+    /** The header that stands for a dropped node has its id, so the id is no stack member. */
+    for (const n of ruled.drop ?? []) {
+      pool.delete(n);
+      entered.delete(n);
+      f.stackIdOf.delete(n.id);
+    }
     for (const [n, c] of ruled.claims) {
       if (entered.has(n) && !pool.has(n)) continue;
       claims.set(n, c);
+      if (id === "stack") byStack.add(n);
       pool.delete(n);
       if (!("under" in c)) continue;
       c.under.children.push(n);
@@ -740,6 +799,18 @@ export function place(input: BuildInput, rules: RuleId[], layout: Layout): Group
     }
   }
   for (const n of pool) claims.set(n, { into: "loose" });
+
+  /** A held node stays under its Lineage holder, or in the group of a live mate that the stack rule placed; else it goes. */
+  const sameBox = (a: Node, b: Node) => (layout === "project" ? a.t.projectId === b.t.projectId : a.key === b.key);
+  for (const n of entered) {
+    if (!n.held) continue;
+    const mate = (m: Node) => !m.held && f.stackIdOf.get(m.id) === f.stackIdOf.get(n.id) && sameBox(n, m);
+    const keep =
+      "under" in claims.get(n)! || (byStack.has(n) && (!n.key || !rules.includes("key")) && [...byStack].some(mate));
+    if (keep) continue;
+    entered.delete(n);
+    claims.delete(n);
+  }
 
   for (const kids of mapRows.values()) {
     const bySi = Map.groupBy(

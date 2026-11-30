@@ -6,6 +6,7 @@ import { flatten, folds, sections, sequence, sortFlat } from "../src/page/view.t
 import {
   buildLinearTree,
   buildTree,
+  computeStacks,
   defaultRules,
   issueKey,
   liveLinks,
@@ -2264,5 +2265,141 @@ describe("virtual stacks", () => {
   test("liveLinks gives the PRs whose live base is a parent PR head", () => {
     const { threads } = inputOf(raws);
     expect([...liveLinks(threads, new Map())]).toEqual([[prKey("github.com", "org/repo", 10), 2]]);
+  });
+
+  describe("stack hold", () => {
+    const done = (r: object) => ({ ...r, settledAt: "2026-11-12T09:00:00.000Z" });
+    const [a, b, v] = raws;
+    const ids = (g: Group): string[] => [...g.threads.flatMap(idsOf), ...g.groups.flatMap(ids)];
+    const heldOf = (g: Group): boolean[] => [...g.threads.flatMap(heldIn), ...g.groups.flatMap(heldOf)];
+    const heldIn = (t: ThreadNode): boolean[] => [...(t.held ? [true] : []), ...t.children.flatMap(heldIn)];
+    const idsOf = (t: ThreadNode): string[] => [t.id, ...t.children.flatMap(idsOf)];
+
+    test("a settled gh thread with a live mate stays in the PR stack group as a held row", () => {
+      const tree = build([done(a), b]);
+      const group = stackOf(tree);
+      expect(titles(group.threads)).toEqual(["Stack one", "Stack two"]);
+      expect(group.threads[0]).toMatchObject({ held: true, settled: true });
+      expect(group.threads[1].held).toBeUndefined();
+      expect(titles(allThreads(tree[0]))).toEqual(["Stack two"]);
+    });
+
+    test("a unit with every thread settled is not in the tree", () => {
+      expect(build([done(a), done(b), done(v)])).toEqual([]);
+    });
+
+    test("with every gh thread settled, a live virtual thread keeps its unit and branch", () => {
+      const group = stackOf(build([done(a), done(b), v]));
+      expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Virtual"]);
+      expect(group.threads.map((t) => t.held)).toEqual([true, true, undefined]);
+      expect(group.threads[2].branch).toMatchObject({ kind: "virtual", parent: 2 });
+    });
+
+    test("a settled joined-stack thread with a live gh thread is held", () => {
+      const group = stackOf(build([a, b, done(joinedRaws[3]), joinedRaws[4]]));
+      expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Joined one", "Joined two"]);
+      expect(group.threads.map((t) => t.held)).toEqual([undefined, undefined, true, undefined]);
+    });
+
+    test("a settled keyed thread is not held while Issue key is on; with it off it is held on the rail", () => {
+      const keyed = done({ ...a, title: "SHOP-1 one" });
+      const tree = build([keyed, b]);
+      expect(labels(tree[0].groups)).toEqual(["PR stack #1"]);
+      expect(titles(stackOf(tree).threads)).toEqual(["Stack two"]);
+      const off = buildTree(
+        inputOf([keyed, b]),
+        defaultRules().filter((r) => r !== "key"),
+      );
+      expect(titles(stackOf(off).threads)).toEqual(["SHOP-1 one", "Stack two"]);
+      expect(stackOf(off).threads[0].held).toBe(true);
+    });
+
+    test("a keyless settled thread whose only live mate is keyed makes no group of held rows", () => {
+      const tree = build([done(a), { ...b, title: "SHOP-2 two" }]);
+      expect(labels(tree[0].groups)).toEqual(["SHOP-2"]);
+      expect(allThreads(tree[0]).map((t) => t.held)).toEqual([undefined]);
+    });
+
+    test("a held row does not order its group: the group sorts by its live thread", () => {
+      const oldHeld = done({ ...a, createdAt: "2026-11-12T01:00:00.000Z" });
+      const tree = build([oldHeld, b, shell("k", "SHOP-9 key", { createdAt: "2026-11-12T02:00:00.000Z" })]);
+      expect(labels(tree[0].groups)).toEqual(["SHOP-9", "PR stack #1"]);
+    });
+
+    test("the Settled list has no held rows", () => {
+      const tree = buildTree(inputOf([done(a), b], {}, { settled: true }), defaultRules());
+      expect(ids(tree[0]).length).toBeGreaterThan(0);
+      expect(heldOf(tree[0])).toEqual([]);
+    });
+
+    describe("Lineage group", () => {
+      test("a held stack mate sits under the holder of its live mates, with the rail", () => {
+        const tree = build([shell("root", "root"), done(a), b], { b: "root" });
+        const [head] = tree[0].threads;
+        expect(titles(head.children)).toEqual(["Stack one", "Stack two"]);
+        expect(head.children.map((c) => c.rail?.id)).toEqual(["s1", "s1"]);
+        expect(head.children[0].held).toBe(true);
+        const all = ids(tree[0]);
+        expect(new Set(all).size).toBe(all.length);
+      });
+
+      test("a settled stack thread makes no Lineage group show", () => {
+        const tree = build([shell("root", "root"), done(a), b], { a: "root" });
+        expect(tree[0].threads.find((t) => t.id === "root")?.children).toEqual([]);
+        expect(titles(stackOf(tree).threads)).toEqual(["Stack one", "Stack two"]);
+      });
+
+      test("a held root is the Lineage header, not a second row", () => {
+        const tree = build([done(a), b], { b: "a" });
+        const [head] = tree[0].threads;
+        expect(head).toMatchObject({ id: "a", map: { header: true } });
+        expect(head.held).toBeUndefined();
+        expect(titles(head.children)).toEqual(["Stack two"]);
+        expect(ids(tree[0]).filter((id) => id === "a")).toHaveLength(1);
+      });
+    });
+
+    test("in the Linear layout a held keyed thread does not decide the place of its live mate", () => {
+      const tree = buildLinearTree(
+        inputOf(
+          [done({ ...a, title: "SHOP-1 one" }), b],
+          {},
+          {
+            linearOf: (k) => ({ project: { id: k, name: `Proj ${k}`, url: "u" }, milestone: null }),
+          },
+        ),
+        defaultRules(),
+      );
+      expect(labels(tree)).toEqual([""]);
+      expect(titles(allThreads(tree[0]))).toEqual(["Stack two"]);
+    });
+
+    describe("stacks", () => {
+      const layered = (id: string, n: number, over: Record<string, unknown>, syncedAt: string, ls: number[]) =>
+        decodeThread(
+          shell(id, id, {
+            ...over,
+            pullRequests: [pr(n, "created", "open", { base: "main", number: 1, layers: ls.map(layer) }, syncedAt)],
+          }),
+        )!;
+
+      test("the stops come from the live thread when a settled thread has newer layers", () => {
+        const live = layered("live", 2, {}, "2026-11-12T08:00:00.000Z", [1, 2]);
+        const old = layered("old", 1, done({}), "2026-11-12T10:00:00.000Z", [1, 2, 3]);
+        expect(computeStacks([live, old])[0].order).toEqual([1, 2]);
+      });
+
+      test("threads in different repositories with the same PR numbers make two stacks", () => {
+        const other = decodeThread(
+          shell("other", "other", {
+            pullRequests: [
+              { ...pr(1, "created", "open", { base: "main", number: 1, layers }), repository: "org/other" },
+            ],
+          }),
+        )!;
+        const here = layered("here", 1, {}, "2026-11-12T08:00:00.000Z", [1, 2]);
+        expect(computeStacks([here, other])).toHaveLength(2);
+      });
+    });
   });
 });

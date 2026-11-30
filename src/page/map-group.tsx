@@ -124,14 +124,17 @@ export function MapGroup({
   const link = info.root ? "Open root thread in T3" : "Open map thread in T3";
   const count = t.children.flatMap(flat).length;
   const entries = railRuns(t.children);
-  const hidden = section ? entries.filter((e) => e.every((c) => folds(c, section))) : [];
+  const folded = section ? entries.filter((e) => e.every((c) => folds(c, section))) : [];
+  /** With no counted row to fold, nothing hides: held rows stay shown. */
+  const hidden = folded.flat().some((c) => !c.held) ? folded : [];
   const shown = showOther ? entries : entries.filter((e) => !hidden.includes(e));
-  const hiddenRows = hidden.flat().length;
+  /** Held rows count for nothing. */
+  const hiddenRows = hidden.flat().filter((c) => !c.held).length;
   const items = [
     ...shown.map((e) =>
       e.length > 1 ? <Rail key={e[0].id} run={railGroups(t.id, e)} /> : <Row key={e[0].id} t={e[0]} nested />,
     ),
-    ...(hidden.length > 0
+    ...(hiddenRows > 0
       ? [
           <li key="other" className="list-none">
             <button
