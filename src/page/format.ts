@@ -54,7 +54,10 @@ export const isMergedStop = (s: RailStop): boolean => !s.n && s.p?.state === "me
 /** A row with no number whose thread's first PR is merged. */
 export const isMergedRow = (r: RailRow): boolean => !r.n && r.t.prs[0]?.state === "merged";
 
-export type RailItem = { kind: "row"; row: RailRow } | { kind: "pile"; what: "merged" | "more"; rows: RailRow[] };
+export type RailItem =
+  | { kind: "row"; row: RailRow }
+  /** PROTOTYPE (ticket 005): a `branch` pile is one folded branch, with its fold `key`. */
+  | { kind: "pile"; what: "merged" | "more" | "branch"; rows: RailRow[]; key?: string };
 
 /**
  * The body items of a rail. Merged rows form one pile when `mergedOpen` is off or the rail is closed.

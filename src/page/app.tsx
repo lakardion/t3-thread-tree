@@ -118,6 +118,7 @@ import {
   linearHref,
   prTone,
   railRows,
+  type RailRow,
   railView,
   shortDate,
   stackRuns,
@@ -125,7 +126,19 @@ import {
   stripKey,
 } from "./format.ts";
 import { GroupingSection } from "./grouping.tsx";
-import { depths, ForkBadge, ForkLines, lines, orderForks, ProtoSwitcher, tallies, Tally, VARIANT } from "./proto-branch-rail.tsx";
+import {
+  chainKey,
+  depths,
+  ForkBadge,
+  ForkLines,
+  foldBranches,
+  lines,
+  orderForks,
+  ProtoSwitcher,
+  tallies,
+  Tally,
+  VARIANT,
+} from "./proto-branch-rail.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
 import { RestartToast } from "./install-offer.tsx";
@@ -2364,7 +2377,9 @@ function StackRail({
     .slice(1, -1)
     .map((s) => s.label)
     .join("\n");
-  const view = railView(rows, { open, mergedOpen });
+  /** PROTOTYPE (ticket 005): each branch folds on its own, under the key of its chain's first PR. */
+  const branchKey = (r: RailRow) => chainKey(r, allRows, id);
+  const view = foldBranches(railView(rows, { open, mergedOpen }), depth, branchKey, (k) => closed.has(k));
   const layout = lines(view, depth);
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
   /**
@@ -2523,7 +2538,10 @@ function StackRail({
         </div>
         {view.length > 0 && (
           <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
-            <Presence items={view} keyOf={(it) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id)}>
+            <Presence
+              items={view}
+              keyOf={(it) => (it.kind === "pile" ? `pile:${it.key ?? it.what}` : it.row.t.id)}
+            >
               {(item) => {
                 /** An item that leaves keeps no rail lines while it fades out. */
                 const l = layout[view.indexOf(item)] ?? {
@@ -2535,6 +2553,23 @@ function StackRail({
                   belowDotted: false,
                 };
                 const line = { y: 18, above: l.above, below: l.below };
+                if (item.kind === "pile" && item.what === "branch") {
+                  const count = item.rows.filter((r) => !r.t.settled).length;
+                  const mark = item.rows[0].t.fork?.kind === "gh" ? "⧉" : "⑂";
+                  return (
+                    <li className="relative flex min-h-9 items-center" style={{ paddingLeft: 24 + l.depth * 20 }}>
+                      <ForkLines l={{ ...l, above: false, below: false }} color={prTone(item.rows[0].t.prs[0])} y={18} />
+                      <PileButton
+                        rail
+                        tones={item.rows.map((r) => prTone(r.t.prs[0]))}
+                        caption={`${mark} ${count} more`}
+                        label={`Show ${count} branch PRs on #${item.rows[0].t.fork?.on}`}
+                        expanded={false}
+                        onClick={() => toggle(item.key!)}
+                      />
+                    </li>
+                  );
+                }
                 if (item.kind === "pile") {
                   const merged = item.what === "merged";
                   /** PROTOTYPE (ticket 005): held rows are not counted. */
@@ -2562,9 +2597,11 @@ function StackRail({
                       <ForkLines l={l} color={prTone(r.t.prs[0])} y={18} />
                       <span className="absolute inset-y-0" style={{ left: l.depth * 20 }}>
                         {hollow ? (
-                          <span
-                            aria-hidden
-                            className="absolute left-1 size-3 -translate-y-1/2 rounded-full border-2 border-dashed border-muted-foreground bg-card"
+                          <button
+                            type="button"
+                            aria-label="Collapse branch"
+                            onClick={() => toggle(branchKey(r)!)}
+                            className="absolute left-1 size-3 -translate-y-1/2 cursor-pointer rounded-full border-2 border-dashed border-muted-foreground bg-card"
                             style={{ top: 18 }}
                           />
                         ) : (
@@ -2575,8 +2612,12 @@ function StackRail({
                               below={false}
                               color={prTone(r.t.prs[0])}
                               n={r.t.fork?.pos ?? r.n}
-                              onClick={() => toggle(`rail:${id}`)}
-                              label={open ? "Collapse PR stack" : "Expand PR stack"}
+                              {...(r.t.fork
+                                ? { onClick: () => toggle(branchKey(r)!), label: "Collapse branch" }
+                                : {
+                                    onClick: () => toggle(`rail:${id}`),
+                                    label: open ? "Collapse PR stack" : "Expand PR stack",
+                                  })}
                             />
                           </span>
                         )}

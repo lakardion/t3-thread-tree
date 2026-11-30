@@ -87,12 +87,53 @@ export type Lines = {
   belowDotted: boolean;
 };
 
-const virtualRow = (it: RailItem | undefined) => it?.kind === "row" && it.row.t.fork?.kind === "virtual";
-const chainStart = (it: RailItem | undefined) => it?.kind === "row" && it.row.t.fork?.pos === 1;
+const firstRow = (it: RailItem | undefined) => (it?.kind === "row" ? it.row : it?.what === "branch" ? it.rows[0] : undefined);
+const virtualRow = (it: RailItem | undefined) => firstRow(it)?.t.fork?.kind === "virtual";
+const chainStart = (it: RailItem | undefined) => firstRow(it)?.t.fork?.pos === 1;
+
+/** The fold key of the branch chain a row sits in, named by the chain's first PR. */
+export function chainKey(r: RailRow, rows: RailRow[], stackId: string): string | undefined {
+  const f = r.t.fork;
+  if (!f) return undefined;
+  const first = rows.find((x) => x.t.fork?.on === f.on && x.t.fork.kind === f.kind && x.t.fork.pos === 1) ?? r;
+  return `branch:${stackId}:${prOf(first)}`;
+}
+
+/** Replaces each folded branch, its chain and every branch nested under it, with one `branch` pile at the fork. */
+export function foldBranches(
+  items: RailItem[],
+  depth: Map<RailRow, number>,
+  keyOf: (r: RailRow) => string | undefined,
+  folded: (key: string) => boolean,
+): RailItem[] {
+  const out: RailItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const key = it.kind === "row" && chainStart(it) ? keyOf(it.row) : undefined;
+    if (it.kind !== "row" || !key || !folded(key)) {
+      out.push(it);
+      continue;
+    }
+    const d = depth.get(it.row) ?? 0;
+    const rows = [it.row];
+    while (items[i + 1]?.kind === "row") {
+      const next = items[i + 1] as { kind: "row"; row: RailRow };
+      const dn = depth.get(next.row) ?? 0;
+      if (dn < d || (dn === d && chainStart(next))) break;
+      rows.push(next.row);
+      i++;
+    }
+    out.push({ kind: "pile", what: "branch", rows, key });
+  }
+  return out;
+}
 
 /** The rail lines of each body item: the node column, the lines that pass by it and the fork elbow. */
 export function lines(items: RailItem[], depth: Map<RailRow, number>): Lines[] {
-  const d = (it: RailItem) => (it.kind === "row" ? (depth.get(it.row) ?? 0) : 0);
+  const d = (it: RailItem) => {
+    const r = it.kind === "row" ? it.row : it.what === "branch" ? it.rows[0] : undefined;
+    return r ? (depth.get(r) ?? 0) : 0;
+  };
   /** The next item at column `c` before the rail leaves that column. */
   const nextAt = (i: number, c: number) => {
     for (let j = i + 1; j < items.length; j++) {
