@@ -1031,10 +1031,10 @@ Pin comes first. Then the thread items, then the group items.
 ## Live updates
 
 1. The backend keeps the thread map from the stream.
-2. On each change, it builds the whole tree again, after a short debounce.
+2. On each change, it builds the whole tree again. Changes coalesce: the build runs 150 ms after the last change. It never runs later than 1 s after the first change, also under steady traffic. A build makes each tree once for each set of parameters. The "last update" time of the tree is rounded down to the minute.
 3. It pushes the tree as JSON on `GET /events`. The tree has no settled threads. It carries a `settled` signature: the count, the newest settle and the newest update of the settled threads. When the signature changes, the page fetches its loaded Settled rows again. `GET /settled?after=&limit=` returns `{ items, next, total }`: the settled threads, newest settle first, each with its project. `after` is the `next` of the previous page. `limit` defaults to 50 and clamps to 1..1000. `next` is null on the last page.
 4. The page renders each tree it gets. It does not apply diffs.
-   - **Recovery** (`src/page/live.ts`). The server pushes at least every 30 s. With no push for 75 s, the page closes the stream and opens it again. When the browser closes the stream for good, the page opens it again after 1 s × 2^attempt, at most 10 s. A push resets the attempt count. While the stream is down, a banner says "Live updates stopped: the rows can be out of date. Reconnecting… Last update HH:MM." Its "Reconnect now" button opens the stream again at once. The first push hides the banner.
+   - **Recovery** (`src/page/live.ts`). The server sends a full tree or a `ping` event at least every 30 s. It sends a `ping` when the tree did not change since the last push to this connection. A `ping` has no tree. It resets the watchdog and the attempt count. With no message for 75 s, the page closes the stream and opens it again. When the browser closes the stream for good, the page opens it again after 1 s × 2^attempt, at most 10 s. A tree push resets the attempt count. While the stream is down, a banner says "Live updates stopped: the rows can be out of date. Reconnecting… Last update HH:MM." Its "Reconnect now" button opens the stream again at once. The first push hides the banner.
 5. `Bun.serve` closes a connection after 10 s with no bytes. Call `server.timeout(req, 0)` on the SSE request.
 6. Stop the push timer when the client disconnects.
 7. The page also sends `rules=<ids>` (the placement rules, see "Placement rules") and `labels=<names>` (the Watched labels, see "Label pills"). The backend builds one tree for each set of parameters and sends it to all connections with that set.
@@ -1123,7 +1123,7 @@ The shell stream has no labels. The server reads them with the T3 RPC `pullReque
 - **Call.** A unary Effect RPC `Request` on the shell socket, with its own request id, tag `pullRequests.detail`, and payload `{ projectId, repository, number, host, allowStale: false }`. `projectId` is the thread's. The answer is an `Exit` frame with that request id; its value holds `labels: { name, color, description? }[]` and `updatedAt`. An `Exit` for a detail request does not close the socket; only the `Exit` of the shell request does.
 - **Which PRs.** Open PR links with a source other than `stack` and `stack-dismissed`, on top-level threads that are not settled and not archived. These are the PRs that a row can count.
 - **When.** Only while at least one connection sends a non-empty `labels` list. The server keeps, per PR (`host`, `repository`, `number`), the snapshot `updatedAt` of its last call. It calls `detail` for a PR when that value differs from the snapshot `updatedAt` on the stream, or when it has no value. This covers the first snapshot, a new PR, a label change on GitHub (it moves `updatedAt`), the first client with a list, and a reconnect (a fresh snapshot with the same `updatedAt` makes no call). A link with no snapshot yet has the value "": it gets one call, then the next call comes when its snapshot arrives. The server saves the value when an answer comes, also a failed answer, and not when a call starts. A call dropped by a socket close saves nothing and is not queued again: the PR gets a call when the next stream snapshot arrives after the reconnect, so a down socket makes no call loop.
-- **Push.** An answer that changes the labels of a PR calls the debounced tree push, as a stream change does.
+- **Push.** An answer that changes the labels of a PR calls the coalesced tree push, as a stream change does. The push comes at most 1 s after the change.
 - **Stale answer.** T3 caches a detail for 60 s. When the answer's `updatedAt` is older than the snapshot `updatedAt`, the server queues one more call after 60 s. It obeys the call limit and the eligibility rules, and it is not repeated.
 - **Rate.** At most 4 calls at a time; the others wait in a queue. With no connection that sends a list, queued calls wait and no new call starts. No polling: the server calls only on a stream change.
 - **Store.** The server keeps all labels of each PR in memory, for all connections. It does not keep them per connection, so a new name or a new tab makes no new call.
@@ -1218,7 +1218,7 @@ A **Catch-up** is one line from the Model pick about a waiting thread: what the 
 
 ### Trigger
 
-The server runs the check in the debounced tree push, so the 30 s tick also drives it. A thread waits when its status is needs input, plan ready, your turn or failed, and it is not snoozed and not settled.
+The server runs the check in the coalesced tree push, so the 30 s tick also drives it. A thread waits when its status is needs input, plan ready, your turn or failed, and it is not snoozed and not settled.
 
 - **Key:** thread id, the id of the newest complete assistant message, and for a needs-input thread its `since`, which is the request id.
 - **Debounce:** a key with no cache entry and no timer gets a timer of 5 s. When the timer ends, the call starts only if the thread still has this key and the switch is on.
@@ -1395,7 +1395,7 @@ Each **Reply intent** has an id, one or two chip texts and a cue. The chip label
 
 ### Field
 
-The server sets `suggestedReplies?: string[]` on each thread node, next to `catchUp`: the intent ids, in pool order, after the cap. A pure function of the message text makes it in the debounced tree push. It has no queue, no cache, no debounce timer and no failure state, and it does not depend on the Catch-up switch or the Model pick.
+The server sets `suggestedReplies?: string[]` on each thread node, next to `catchUp`: the intent ids, in pool order, after the cap. A pure function of the message text makes it in the coalesced tree push, at most 1 s after a change. It has no queue, no cache, no debounce timer and no failure state, and it does not depend on the Catch-up switch or the Model pick.
 
 The server sets the field only when all of these are true. Else the field is absent.
 

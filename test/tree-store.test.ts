@@ -193,6 +193,7 @@ describe("treeStore", () => {
     onerror: (() => void) | null;
     readyState: number;
     close: () => void;
+    addEventListener: (type: string, fn: () => void) => void;
   };
   const cfg: Cfg = {
     orders: {},
@@ -206,7 +207,13 @@ describe("treeStore", () => {
   };
   const setup = () => {
     const store = treeStore();
-    const source: Source = { onmessage: null, onerror: null, readyState: 0, close: () => {} };
+    const source: Source = {
+      onmessage: null,
+      onerror: null,
+      readyState: 0,
+      close: () => {},
+      addEventListener: () => {},
+    };
     const transitions: (() => void)[] = [];
     const diffs: (OrderDiff | undefined)[] = [];
     const states: [string, string | null][] = [];

@@ -1,9 +1,10 @@
 /**
  * The perf measure script:
- * `bun run scripts/bench.ts [A] [B] [C] [S] [T] [--seconds 30] [--churn] [--motion] [--out file.json]`.
+ * `bun run scripts/bench.ts [A] [B] [C] [S] [T] [--seconds 30] [--push-ms 1000] [--server] [--churn] [--motion] [--out file.json]`.
  * Each scenario reports the server build and flush cost, the real server on a stub T3, the page in Chrome on the
  * stress demo, and Find. `--motion` lets the page run View Transitions. One bundle size is reported once. All data is
- * synthetic. `S` is every thread in a stack, to load the stack topology. `T` is a tiny smoke scenario that runs only
+ * synthetic. `--push-ms 0` makes the stub T3 send no steps (an idle server). `--server` skips the bundle, the page and
+ * Find. `S` is every thread in a stack, to load the stack topology. `T` is a tiny smoke scenario that runs only
  * when named. One run at a time per machine: a lock folder in
  * the temp folder holds the others back.
  */
@@ -223,8 +224,8 @@ function inProcess(cfg: StressConfig) {
   };
 }
 
-/** Calls `onFrame` with the data of each server-sent event, until `signal` aborts. */
-async function readFrames(url: string, onFrame: (data: string) => void, signal: AbortSignal) {
+/** Calls `onFrame` with the data and the event name (if any) of each server-sent event, until `signal` aborts. */
+async function readFrames(url: string, onFrame: (data: string, event?: string) => void, signal: AbortSignal) {
   const res = await fetch(url, { signal });
   const decoder = new TextDecoder();
   let buffer = "";
@@ -233,7 +234,9 @@ async function readFrames(url: string, onFrame: (data: string) => void, signal: 
     for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
       const frame = buffer.slice(0, end);
       buffer = buffer.slice(end + 2);
-      if (frame.startsWith("data: ")) onFrame(frame.slice(6));
+      const event = /^event: (.*)\n/.exec(frame)?.[1];
+      const data = /(?:^|\n)data: (.*)$/.exec(frame)?.[1];
+      if (data !== undefined) onFrame(data, event);
     }
   }
 }
@@ -271,12 +274,17 @@ async function realServer(cfg: StressConfig, seconds: number) {
       await Bun.sleep(200);
     }
     const frames: number[] = [];
+    const pings: number[] = [];
     const delays: { at: number; ms: number }[] = [];
     const seen = new Set<number>();
     let first = true;
     void readFrames(
       `http://127.0.0.1:${port}/events`,
-      (data) => {
+      (data, event) => {
+        if (event === "ping") {
+          pings.push(Date.now());
+          return;
+        }
         const arrived = performance.now();
         frames.push(Date.now());
         /** A title marker ` · #i` that ends in a quote is new in the first frame that holds it. */
@@ -298,15 +306,21 @@ async function realServer(cfg: StressConfig, seconds: number) {
     const after = stats();
     const peakMiB = stopRss();
     const window = after.at - before.at;
-    const pushes = frames.filter((t) => t >= before.at && t <= after.at).length;
+    const inWindow = (t: number) => t >= before.at && t <= after.at;
+    const pushes = frames.filter(inWindow).length;
+    const pingCount = pings.filter(inWindow).length;
     const ms = delays.filter((d) => d.at >= before.at && d.at <= after.at).map((d) => d.ms);
     const cpuMs = (after.cpuUs.user + after.cpuUs.system - before.cpuUs.user - before.cpuUs.system) / 1000;
     return {
       pushes,
-      buildsPerFlush: round((after.builds - before.builds) / Math.max(1, pushes), 2),
-      syncLinksMs: round(median(after.linkMs.slice(before.linkMs.length)), 2),
+      pings: pingCount,
+      buildsPerFlush: pushes + pingCount ? round((after.builds - before.builds) / (pushes + pingCount), 2) : null,
+      syncLinksMs:
+        after.linkMs.length > before.linkMs.length ? round(median(after.linkMs.slice(before.linkMs.length)), 2) : null,
       pushesPerMin: round((pushes * 60_000) / window),
       cpuMsPerMin: round((cpuMs * 60_000) / window, 0),
+      pingsPerMin: round((pingCount * 60_000) / window),
+      cpuMsPerPush: pushes ? round(cpuMs / pushes, 2) : null,
       delayMs: ms.length
         ? { n: ms.length, median: round(median(ms)), max: round(Math.max(...ms)) }
         : { n: 0, median: null, max: null },
@@ -528,19 +542,27 @@ async function bundle() {
 
 type Result = Awaited<ReturnType<typeof runScenario>>;
 
-async function runScenario(name: string, seconds: number, churn: boolean, motion: boolean, assets: Map<string, Blob>) {
-  const cfg: StressConfig = { ...SCENARIOS[name], pushMs: 1000, churn, seed: 1 };
+async function runScenario(
+  name: string,
+  seconds: number,
+  pushMs: number,
+  churn: boolean,
+  motion: boolean,
+  assets: Map<string, Blob> | null,
+) {
+  const cfg: StressConfig = { ...SCENARIOS[name], pushMs, churn, seed: 1 };
   console.log(`Scenario ${name}: server build`);
   const server = inProcess(cfg);
   console.log(`Scenario ${name}: real server, ${seconds} s`);
   const real = await realServer(cfg, seconds);
+  if (!assets) return { scenario: name, ...SCENARIOS[name], churn, server, real, page: null };
   console.log(`Scenario ${name}: page and find`);
   const page = await pageRun(cfg, assets, motion);
   return { scenario: name, ...SCENARIOS[name], churn, server, real, page };
 }
 
-function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>>) {
-  const rows: [string, (r: Result) => string | number | null][] = [
+function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>> | null) {
+  const rows: [string, (r: Result) => string | number | null | undefined][] = [
     ["buildTree p50 ms", (r) => r.server.buildMs.p50],
     ["flush p50 ms", (r) => r.server.flushMs.p50],
     ["links sync p50 ms", (r) => r.server.linksMs.p50],
@@ -550,42 +572,49 @@ function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>>) {
     ["builds per flush", (r) => r.real.buildsPerFlush],
     ["syncLinks ms per flush", (r) => r.real.syncLinksMs],
     ["pushes per min", (r) => r.real.pushesPerMin],
+    ["pings per min", (r) => r.real.pingsPerMin],
     ["CPU ms per min", (r) => r.real.cpuMsPerMin],
+    ["CPU ms per push", (r) => r.real.cpuMsPerPush],
     ["delay median ms", (r) => r.real.delayMs.median],
     ["delay max ms", (r) => r.real.delayMs.max],
-    ["page script ms per push", (r) => r.page.scriptMsPerPush],
-    ["style ms per push", (r) => r.page.styleMsPerPush],
-    ["task ms per push", (r) => r.page.taskMsPerPush],
-    ["transitions per push", (r) => r.page.transitionsPerPush],
-    ["message to commit ms", (r) => r.page.msgToCommitMs],
-    ["ThreadRow renders per push", (r) => r.page.rowRendersPerPush],
-    ["find ms", (r) => r.page.findMs],
+    ["page script ms per push", (r) => r.page?.scriptMsPerPush],
+    ["style ms per push", (r) => r.page?.styleMsPerPush],
+    ["task ms per push", (r) => r.page?.taskMsPerPush],
+    ["transitions per push", (r) => r.page?.transitionsPerPush],
+    ["message to commit ms", (r) => r.page?.msgToCommitMs],
+    ["ThreadRow renders per push", (r) => r.page?.rowRendersPerPush],
+    ["find ms", (r) => r.page?.findMs],
     ["RSS server MiB", (r) => r.real.rssMiB],
-    ["RSS demo MiB", (r) => r.page.demoRssMiB],
-    ["RSS browser MiB", (r) => r.page.browserRssMiB],
+    ["RSS demo MiB", (r) => r.page?.demoRssMiB],
+    ["RSS browser MiB", (r) => r.page?.browserRssMiB],
   ];
   const width = Math.max(...rows.map(([label]) => label.length)) + 2;
   const head = "".padEnd(width) + results.map((r) => r.scenario.padStart(10)).join("");
   const lines = rows.map(
     ([label, get]) => label.padEnd(width) + results.map((r) => String(get(r) ?? "-").padStart(10)).join(""),
   );
-  return [head, ...lines, `bundle initial JS: ${sizes.rawBytes} B raw, ${sizes.gzipBytes} B gzip`].join("\n");
+  const bundleLine = sizes ? [`bundle initial JS: ${sizes.rawBytes} B raw, ${sizes.gzipBytes} B gzip`] : [];
+  return [head, ...lines, ...bundleLine].join("\n");
 }
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args[args.indexOf(name) + 1];
 const seconds = args.includes("--seconds") ? Number(flag("--seconds")) : 30;
+const pushMs = args.includes("--push-ms") ? Number(flag("--push-ms")) : 1000;
+const serverOnly = args.includes("--server");
 const churn = args.includes("--churn");
 const motion = args.includes("--motion");
 const out = args.includes("--out") ? flag("--out") : undefined;
 const names = args.filter((a) => a in SCENARIOS);
 
 await acquireLock();
-const sizes = await bundle();
-const assets = new Map((await buildPage(true)).map((f) => [`/${f.path.replace(/^\.\//, "")}`, f as Blob]));
+const sizes = serverOnly ? null : await bundle();
+const assets = serverOnly
+  ? null
+  : new Map((await buildPage(true)).map((f) => [`/${f.path.replace(/^\.\//, "")}`, f as Blob]));
 const results: Result[] = [];
 for (const name of names.length ? names : ["A", "B", "C"]) {
-  const result = await runScenario(name, seconds, churn, motion, assets);
+  const result = await runScenario(name, seconds, pushMs, churn, motion, assets);
   console.log(JSON.stringify(result));
   results.push(result);
 }

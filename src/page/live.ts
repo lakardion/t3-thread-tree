@@ -1,13 +1,16 @@
 export type LiveState = "live" | "reconnecting";
 
 /**
- * Holds the `/events` stream and opens it again when it dies. The server pushes at least every 30 s, so no push for
- * `staleMs` means a dead stream. A closed source opens again after `retryMs × 2^attempt`, at most 10 s.
+ * Holds the `/events` stream and opens it again when it dies. The server sends a full tree or a `ping` at least
+ * every 30 s, so no message for `staleMs` means a dead stream. A closed source opens again after
+ * `retryMs × 2^attempt`, at most 10 s.
  * The browser retries a source that is still connecting by itself.
  */
 export function liveStream(o: {
   open: () => EventSource;
   onTree: (data: string) => void;
+  /** A `ping` arrived: the stream is alive and the tree did not change. */
+  onBeat?: () => void;
   onState: (s: LiveState) => void;
   staleMs?: number;
   retryMs?: number;
@@ -35,12 +38,19 @@ export function liveStream(o: {
   };
   const start = () => {
     es = o.open();
-    es.onmessage = (e) => {
+    const beat = () => {
       attempt = 0;
       set("live");
       arm();
+    };
+    es.onmessage = (e) => {
+      beat();
       o.onTree(e.data);
     };
+    es.addEventListener("ping", () => {
+      beat();
+      o.onBeat?.();
+    });
     es.onerror = () => {
       set("reconnecting");
       /** `EventSource.CLOSED`: the browser gave up on this source. */
