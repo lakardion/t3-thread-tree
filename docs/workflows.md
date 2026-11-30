@@ -8,11 +8,23 @@ The repo holds general T3 Code workflows in `workflows/`. They need only T3, git
 - **review-pr** reviews a PR in a worktree, against the docs of the repo and the issues of the PR. Then it asks you once. If you choose Post, it posts one review as a comment, with inline comments. It never approves and never requests changes. The `checks` setting adds rules: text, a file path or a skill name. A linked environment cannot read a local path.
 - **pr-comments** checks each open review comment of a PR with a critic agent, fixes the valid ones in a new worktree, and asks you before it pushes. It writes reply drafts and posts nothing.
 - **morning-catch-up** runs at 09:00 on weekdays, T3 server time. One Run question lists the threads that look done, the threads that wait and the paused runs. Your answer settles or snoozes them. Its agent steps need the repo checkout to be a T3 project.
-- **wrap-up** settles the threads that you check in the Looks done list. Then it asks you once and removes the worktree and local branch of each thread whose PR merged. A thread with uncommitted changes, an open or closed PR, or new commits keeps its worktree and branch.
+- **wrap-up** works on the threads that you check in the Looks done list. It asks you once, then removes the worktree and local branch of each thread whose PR merged, and settles all the threads. A thread with uncommitted changes, an open or closed PR, or new commits keeps its worktree and branch.
 
 Start a workflow from the Row menu of a row or a PR stack, from the Looks done list, or type `>` in Cmd+K.
 
-Settings › Workflows has one fold for each workflow that reads settings from the T3 store. Edit the values, then click Save. "Use default" clears a value.
+Settings › Workflows lists every workflow. Click the eye of a workflow to see what it does, its start input, its trigger, its settings and what it needs. A workflow that reads settings from the T3 store also has a fold. Edit the values, then click Save. "Use default" clears a value.
+
+To describe your own workflow, put a `/** */` comment directly above `export default workflow(` in its top-level file. Write what it does first. Then write a line `Needs:` and one `- ` line for each thing it needs:
+
+```ts
+/**
+ * Posts a digest of the threads that changed since the last run.
+ *
+ * Needs:
+ * - gh with access to the repo
+ */
+export default workflow("digest", options, body);
+```
 
 ## Install in the app
 

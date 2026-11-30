@@ -1,6 +1,6 @@
-/** The Workflows group in Settings: one fold per workflow that reads settings from the T3 store. */
+/** The Workflows group in Settings: one row per workflow with an eye for its modal, and a fold for its settings. */
 import { Terminal, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import type { InstallState } from "../shared/workflows-install.ts";
 import { InstallRows, offerShown } from "./install-offer.tsx";
 import { postSetting } from "./send.ts";
 import { Fold, HINT, SettingsGroup } from "./settings-ui.tsx";
+import { EyeButton, label, WorkflowInfo } from "./workflow-info.tsx";
 
 type Values = Record<string, unknown>;
 type Draft = Record<string, string | boolean | undefined>;
@@ -28,12 +29,6 @@ export const noWorkflowsText = (enabled: boolean | null | undefined) =>
     : enabled === false
       ? "Workflows are off. Turn them on in T3 Settings → Labs."
       : "Turn on Workflows in T3 Settings → Labs, or add a workflow file.";
-
-/** The field in sentence case: `extra-prompt` is "Extra prompt". */
-export const label = (field: string) => {
-  const text = field.replaceAll("-", " ");
-  return text[0].toUpperCase() + text.slice(1);
-};
 
 const initial = (settings: Setting[], values: Values): Draft =>
   Object.fromEntries(
@@ -77,12 +72,14 @@ function WorkflowForm({
   values,
   disabled,
   reload,
+  eye,
 }: {
   w: Workflow;
   settings: Setting[];
   values: Values;
   disabled: boolean;
   reload: () => Promise<void>;
+  eye: ReactNode;
 }) {
   const [draft, setDraft] = useState(() => initial(settings, values));
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +113,12 @@ function WorkflowForm({
   }
 
   return (
-    <Fold label={w.name} value={n ? `${n} of ${settings.length} set` : "Defaults"} tone={n ? "ok" : "none"}>
+    <Fold
+      label={w.name}
+      value={n ? `${n} of ${settings.length} set` : "Defaults"}
+      tone={n ? "ok" : "none"}
+      action={eye}
+    >
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -206,6 +208,7 @@ export function WorkflowSettings({
   t3cli: CliStatus | null;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ values: null, error: null });
+  const [about, setAbout] = useState<Workflow | null>(null);
   const { values, error: loadError } = loaded;
   const withSettings = (workflows ?? []).filter((w) => w.settings?.length);
   const off = t3cli?.available === false;
@@ -221,11 +224,9 @@ export function WorkflowSettings({
       ? workflowsEnabled === false && offerShown(install)
         ? null
         : noWorkflowsText(workflowsEnabled)
-      : !withSettings.length
-        ? "No workflow reads settings yet."
-        : off
-          ? "Install the t3 CLI to edit workflow settings."
-          : null;
+      : off && withSettings.length
+        ? "Install the t3 CLI to edit workflow settings."
+        : null;
 
   return (
     <SettingsGroup title="Workflows">
@@ -237,16 +238,27 @@ export function WorkflowSettings({
         </p>
       ) : null}
       {!scanError &&
-        withSettings.map((w) => (
-          <WorkflowForm
-            key={w.name}
-            w={w}
-            settings={w.settings ?? []}
-            values={values ?? NO_VALUES}
-            disabled={off || values === null}
-            reload={reload}
-          />
-        ))}
+        workflows?.map((w) => {
+          const eye = <EyeButton name={w.name} onOpen={() => setAbout(w)} />;
+          return w.settings?.length ? (
+            <WorkflowForm
+              key={w.name}
+              w={w}
+              settings={w.settings}
+              values={values ?? NO_VALUES}
+              disabled={off || values === null}
+              reload={reload}
+              eye={eye}
+            />
+          ) : (
+            /** `pr-[34px]` puts the eye in the column of the fold's eye. */
+            <div key={w.name} className="flex items-center justify-between gap-2 py-1.5 pr-[34px] pl-3">
+              <span className="text-[13px]">{w.name}</span>
+              {eye}
+            </div>
+          );
+        })}
+      <WorkflowInfo w={about} values={values} onClose={() => setAbout(null)} />
     </SettingsGroup>
   );
 }

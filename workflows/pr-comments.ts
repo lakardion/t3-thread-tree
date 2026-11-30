@@ -98,6 +98,17 @@ const Fixed = Schema.Struct({
 
 const Diff = Schema.Struct({ path: Schema.String, stat: Schema.String });
 
+/**
+ * Checks each open review comment of a PR with a critic agent. Then it
+ * fixes the valid ones in a new worktree and asks you before it pushes.
+ * It writes reply drafts and posts nothing.
+ *
+ * Needs:
+ * - gh with access to the repo
+ * - the t3 CLI at ~/.t3/bin/t3
+ * - push access to the PR branch, which is not in a fork
+ * - the project is a T3 project of the repo
+ */
 export default workflow(
   "pr-comments",
   {

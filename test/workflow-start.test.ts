@@ -12,9 +12,12 @@ import {
   type StartPoint,
 } from "../src/page/workflow-start.ts";
 import {
+  addImports,
   launchList,
   oldCli,
+  parseDescription,
   resolveEntries,
+  scanAbout,
   scanFields,
   scanSettings,
   settingType,
@@ -49,6 +52,8 @@ const wf = (fields: Workflow["fields"], over: Partial<Workflow> = {}): Workflow 
   fields,
   settings: null,
   webhookOnly: false,
+  description: null,
+  file: null,
   ...over,
 });
 
@@ -275,10 +280,10 @@ describe("scanSettings", () => {
 });
 
 describe("resolveEntries", () => {
-  test("swaps an installed entry file for the source it names", () => {
-    const files = [{ source: entryFile("x.ts"), workflows: ["x@1"] }];
-    expect(resolveEntries(files, (name) => `source of ${name}`)).toEqual([
-      { source: "source of x.ts", workflows: ["x@1"] },
+  test("swaps an installed entry file for the source it names, and names the file it read", () => {
+    const files = [{ name: "x.ts", source: entryFile("x.ts"), workflows: ["x@1"] }];
+    expect(resolveEntries(files, (path) => `source of ${path}`)).toEqual([
+      { name: "t3-thread-tree/x.ts", source: "source of t3-thread-tree/x.ts", workflows: ["x@1"] },
     ]);
   });
 
@@ -290,5 +295,73 @@ describe("resolveEntries", () => {
   test("keeps the entry file when the read gives null", () => {
     const files = [{ source: entryFile("x.ts"), workflows: ["x@1"] }];
     expect(resolveEntries(files, () => null)).toEqual(files);
+  });
+});
+
+describe("addImports", () => {
+  const top = `import { body } from "./lib/x.ts";\nimport { readFile } from "node:fs";\nexport default workflow("x", {}, body);`;
+  const lib = `const extra = store.entry("settings/x/extra-prompt", Schema.String);\nconst payload = { text: Text };`;
+  const read = (path: string) => (path === "t3-thread-tree/lib/x.ts" ? lib : null);
+
+  test("reads the local imports next to the file, and the settings scan sees them", () => {
+    const files = addImports([{ name: "t3-thread-tree/x.ts", source: top, workflows: ["x@1"] }], read);
+    expect(files[0].imports).toBe(lib);
+    expect(
+      scanSettings(files)
+        .get("x")
+        ?.map((s) => s.field),
+    ).toEqual(["extra-prompt"]);
+  });
+
+  test("the field scan reads only the top-level file", () => {
+    const files = addImports([{ name: "t3-thread-tree/x.ts", source: top, workflows: ["x@1"] }], read);
+    expect(scanFields(files).get("x")).toEqual([]);
+  });
+
+  test("skips a file with no name", () => {
+    const files = [{ source: top, workflows: ["x@1"] }];
+    expect(addImports(files, read)).toEqual(files);
+  });
+});
+
+describe("parseDescription", () => {
+  const source = `/** Not this one. */
+const a = 1;
+
+/**
+ * Does one thing, then
+ * another.
+ *
+ * Second paragraph.
+ *
+ * Needs:
+ * - gh with access
+ *   to the repo
+ * - git
+ */
+export default workflow("x", {}, body);`;
+
+  test("reads the block right above the call, not an earlier one", () => {
+    expect(parseDescription(source)).toEqual({
+      what: ["Does one thing, then another.", "Second paragraph."],
+      needs: ["gh with access to the repo", "git"],
+    });
+  });
+
+  test("gives null when the only block is not right above the call", () => {
+    expect(parseDescription(`/** Helper. */\nconst a = 1;\nexport default workflow("x", {}, body);`)).toBeNull();
+  });
+
+  test("reads a one-line block with no Needs list", () => {
+    expect(parseDescription(`/** Says hi. */\nexport default workflow("x", {}, body);`)).toEqual({
+      what: ["Says hi."],
+      needs: null,
+    });
+  });
+
+  test("scanAbout gives each workflow its description and file path", () => {
+    const about = scanAbout([{ name: "t3-thread-tree/x.ts", source, workflows: ["x@2"] }], "/home/.t3/workflows");
+    expect(about.get("x")?.file).toBe("/home/.t3/workflows/t3-thread-tree/x.ts");
+    expect(about.get("x")?.description?.needs).toEqual(["gh with access to the repo", "git"]);
   });
 });
