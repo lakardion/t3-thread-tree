@@ -118,6 +118,7 @@ import {
   linearHref,
   prTone,
   railRows,
+  type RailItem,
   type RailRow,
   railView,
   shortDate,
@@ -133,6 +134,7 @@ import {
   ForkLines,
   foldBranches,
   lines,
+  type Lines,
   orderForks,
   ProtoSwitcher,
   tallies,
@@ -205,7 +207,7 @@ import {
   type Codec,
   type Rule,
 } from "./prefs.ts";
-import { Presence, useMotion } from "./presence.tsx";
+import { Presence, useMotion, usePhase } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
@@ -2300,6 +2302,11 @@ function PileButton({
   );
 }
 
+/** PROTOTYPE (ticket 005): a rail body item that clips its dots and lines while its row grows in or collapses out. */
+function RailLi({ className, ...props }: ComponentProps<"li">) {
+  return <li className={cn(className, usePhase() && "overflow-clip")} {...props} />;
+}
+
 /** "Copied stack #N" for 2 s. */
 function CopiedToast({ number, onClose }: { number: number; onClose: () => void }) {
   const closeRef = useRef(onClose);
@@ -2381,6 +2388,11 @@ function StackRail({
   const branchKey = (r: RailRow) => chainKey(r, allRows, id);
   const view = foldBranches(railView(rows, { open, mergedOpen }), depth, branchKey, (k) => closed.has(k));
   const layout = lines(view, depth);
+  /** A branch pile takes the key of its first row, so that row turns into the pile in place and the rest collapse under it. */
+  const railKey = (it: RailItem) =>
+    it.kind === "row" ? it.row.t.id : it.what === "branch" ? it.rows[0].t.id : `pile:${it.what}`;
+  const lastLines = useRef(new Map<string, Lines>());
+  view.forEach((it, i) => lastLines.current.set(railKey(it), layout[i]));
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
   /**
    * ponytail: fixed threshold; measure fit with a ResizeObserver if a fixed count proves too coarse.
@@ -2538,26 +2550,16 @@ function StackRail({
         </div>
         {view.length > 0 && (
           <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
-            <Presence
-              items={view}
-              keyOf={(it) => (it.kind === "pile" ? `pile:${it.key ?? it.what}` : it.row.t.id)}
-            >
+            <Presence items={view} keyOf={railKey}>
               {(item) => {
-                /** An item that leaves keeps no rail lines while it fades out. */
-                const l = layout[view.indexOf(item)] ?? {
-                  depth: 0,
-                  through: [],
-                  above: false,
-                  aboveDotted: false,
-                  below: false,
-                  belowDotted: false,
-                };
+                /** An item that leaves keeps its last rail lines while it collapses. */
+                const l = layout[view.indexOf(item)] ?? lastLines.current.get(railKey(item))!;
                 const line = { y: 18, above: l.above, below: l.below };
                 if (item.kind === "pile" && item.what === "branch") {
                   const count = item.rows.filter((r) => !r.t.settled).length;
                   const mark = item.rows[0].t.fork?.kind === "gh" ? "⧉" : "⑂";
                   return (
-                    <li className="relative flex min-h-9 items-center" style={{ paddingLeft: 24 + l.depth * 20 }}>
+                    <RailLi className="relative flex min-h-9 items-center" style={{ paddingLeft: 24 + l.depth * 20 }}>
                       <ForkLines l={{ ...l, above: false, below: false }} color={prTone(item.rows[0].t.prs[0])} y={18} />
                       <PileButton
                         rail
@@ -2567,7 +2569,7 @@ function StackRail({
                         expanded={false}
                         onClick={() => toggle(item.key!)}
                       />
-                    </li>
+                    </RailLi>
                   );
                 }
                 if (item.kind === "pile") {
@@ -2575,7 +2577,7 @@ function StackRail({
                   /** PROTOTYPE (ticket 005): held rows are not counted. */
                   const count = item.rows.filter((r) => !r.t.settled).length;
                   return (
-                    <li className="relative flex min-h-9 items-center pl-6 max-narrow:pl-5">
+                    <RailLi className="relative flex min-h-9 items-center pl-6 max-narrow:pl-5">
                       <RailNode {...line} color="var(--muted-foreground)" bare />
                       <PileButton
                         rail
@@ -2585,7 +2587,7 @@ function StackRail({
                         label={`Show ${count} ${merged ? "merged" : "more"} PRs`}
                         onClick={showAll}
                       />
-                    </li>
+                    </RailLi>
                   );
                 }
                 const r = item.row;
@@ -2593,7 +2595,7 @@ function StackRail({
                   const held = r.t.settled;
                   const hollow = held && VARIANT === "A" && !!r.t.fork;
                   return (
-                    <li className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
+                    <RailLi className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
                       <ForkLines l={l} color={prTone(r.t.prs[0])} y={18} />
                       <span className="absolute inset-y-0" style={{ left: l.depth * 20 }}>
                         {hollow ? (
@@ -2625,11 +2627,11 @@ function StackRail({
                       <ul className="m-0 list-none p-0">
                         <ThreadRow t={r.t} chip={r.chip} inStack />
                       </ul>
-                    </li>
+                    </RailLi>
                   );
                 }
                 return (
-                  <li className="relative pl-6 max-narrow:pl-5">
+                  <RailLi className="relative pl-6 max-narrow:pl-5">
                     <span style={{ opacity: r.t.settled && VARIANT === "A" ? 0.5 : 1 }}>
                     <RailNode
                       {...line}
@@ -2647,7 +2649,7 @@ function StackRail({
                     <ul className="m-0 list-none p-0">
                       <ThreadRow t={r.t} chip={r.chip} inStack />
                     </ul>
-                  </li>
+                  </RailLi>
                 );
               }}
             </Presence>
