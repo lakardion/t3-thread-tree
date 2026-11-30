@@ -8,12 +8,14 @@ import {
   buildTree,
   defaultRules,
   issueKey,
+  liveLinks,
   statusOf,
   type BuildInput,
 } from "../src/server/build-tree.ts";
 import { prNode } from "../src/server/build-tree.ts";
 import { launchedIds } from "../src/server/lineage.ts";
 import { decodeItem, decodeListResult, decodeThread, type RunsSnapshot, type Thread } from "../src/server/t3.ts";
+import { prKey } from "../src/server/virtual-stacks.ts";
 import {
   NO_MILESTONE,
   NO_PROJECT,
@@ -2118,5 +2120,34 @@ describe("decodeListResult", () => {
     expect(decodeListResult({ entries: [], errors: ["a", { message: "b" }, { x: 1 }] }).error).toBe("a; b");
     expect(decodeListResult({ entries: [], errors: [] }).error).toBeNull();
     expect(decodeListResult(null)).toEqual({ rows: [], error: null });
+  });
+});
+
+describe("virtual stacks", () => {
+  const layer = (number: number) => ({ number, state: "open", headBranch: `h${number}` });
+  const layers = [layer(1), layer(2)];
+  const withBranch = (head: string, base: string, stack: object | null = null) => {
+    const p = pr(
+      head === "h1" ? 1 : head === "h2" ? 2 : 10,
+      "created",
+      "open",
+      stack ?? { base: "main", number: 1, layers },
+    );
+    return { ...p, snapshot: { ...p.snapshot, headBranch: head, baseBranch: base } };
+  };
+  const raws = [
+    shell("a", "Stack one", { pullRequests: [withBranch("h1", "main")] }),
+    shell("b", "Stack two", { pullRequests: [withBranch("h2", "h1")] }),
+    shell("v", "Virtual", { pullRequests: [withBranch("h10", "h2", { base: null, number: null })] }),
+  ];
+
+  test("the stored links leave the tree as it is", () => {
+    const links = new Map([[prKey("github.com", "org/repo", 10), 2]]);
+    expect(buildTree(inputOf(raws, {}, { links }), defaultRules())).toEqual(build(raws));
+  });
+
+  test("liveLinks gives the PRs whose live base is a parent PR head", () => {
+    const { threads } = inputOf(raws);
+    expect([...liveLinks(threads, new Map())]).toEqual([[prKey("github.com", "org/repo", 10), 2]]);
   });
 });

@@ -34,11 +34,11 @@ import {
   type RunsSnapshot,
   type Thread,
 } from "./t3.ts";
+import { matchUnits, STACK_SOURCES, type Links, type Stack } from "./virtual-stacks.ts";
 
 /** Review threads sit in Reviews, whatever their key. */
 const isReview = (t: { title: string }) => isReviewTitle(t.title);
 const KEY = /\b[A-Z][A-Z0-9]+-\d+\b/;
-const STACK_SOURCES = new Set(["created", "stack", "agent"]);
 
 export const issueKey = (title: string): string | null => title.match(KEY)?.[0] ?? null;
 
@@ -101,13 +101,13 @@ export type BuildInput = {
   mapKeyOf?: (id: string) => string | null;
   /** The T3 thread table row of an id, archived and deleted rows included. Unset: only the threads in `threads` are known. */
   rowOf?: (id: string) => { title: string; projectId: string; createdAt: string } | null;
+  /** The stored virtual links. Unset: none. */
+  links?: Links;
 };
 
 /** `si` is the stack index of a child in a stack rail of a Lineage group. */
 type Node = ThreadNode & { t: Thread; first: string; si?: number; slot?: number };
 type KeyGroup = { key: string; nodes: Node[]; first: string; kind: GroupKind };
-/** `order` holds the open PRs, which get numbers. `slots` adds merged PRs at their place in the stack. */
-type Stack = { set: Set<number>; threads: Thread[]; order: number[]; slots: number[] };
 
 const stackPrs = (t: Thread) => t.prs.filter((p) => STACK_SOURCES.has(p.source) && p.state === "open").map((p) => p.n);
 /** The open stack PRs of a thread and every PR in the stack slots of its stack PRs, merged ones too. */
@@ -401,7 +401,9 @@ function prepare(input: BuildInput) {
     else if (settled || !t.settledAt) visible.set(t.id, t);
   }
 
-  const stacks = computeStacks([...visible.values(), ...stepThreads]);
+  const pool = [...visible.values(), ...stepThreads];
+  const stacks = computeStacks(pool);
+  const { units } = matchUnits(stacks, pool, input.links ?? new Map());
   const stackIdOf = new Map<string, number>();
   stacks.forEach((st, i) => st.threads.forEach((t) => stackIdOf.set(t.id, i)));
 
@@ -576,7 +578,15 @@ function prepare(input: BuildInput) {
     return { claims, added, marks };
   };
 
-  return { stacks, stackIdOf, nodes, all, groupLineage };
+  return { stacks, stackIdOf, nodes, all, groupLineage, units };
+}
+
+/** The virtual links the unsettled threads show live: the pool of `prepare` with `settled` off. */
+export function liveLinks(threads: Iterable<Thread>, stored: Links): Links {
+  const pool = [...threads].filter(
+    (t) => !t.parentThreadId && !t.sideChat && !t.gone && (t.workflowRun || !t.settledAt),
+  );
+  return matchUnits(computeStacks(pool), pool, stored).live;
 }
 
 /** Stack mates in a stack, then creation. */

@@ -14,6 +14,7 @@ import {
   hrefOf,
   issueKey,
   parseRules,
+  liveLinks,
 } from "./server/build-tree.ts";
 import { catchUpService } from "./server/catch-up.ts";
 import { findRoutes } from "./server/find.ts";
@@ -49,6 +50,7 @@ import {
   USERDATA,
 } from "./server/t3.ts";
 import { parseToken, readToken, tokenResponse, writeToken } from "./server/token.ts";
+import { nextLinks, readLinks, serializeLinks, writeLinks } from "./server/virtual-links.ts";
 import {
   type About,
   addImports,
@@ -207,6 +209,11 @@ const clients = new Set<Client>();
 
 const linear = parseLinear(process.env.LINEAR_WORKSPACE, process.env.LINEAR_TEAMS);
 
+/** Virtual links of nested PRs, kept so a nested PR stays attached after its base changes. */
+const virtualLinksFile =
+  process.env.VIRTUAL_LINKS_FILE ?? join(homedir(), ".config", "t3-thread-tree", "virtual-links");
+let links = readLinks(virtualLinksFile);
+
 const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = [], wantsLinear = false): Tree => ({
   conn: ready ? conn : "connecting",
   lastUpdate,
@@ -237,6 +244,7 @@ const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = []
       origin: runsOrigin,
       mapKeyOf,
       rowOf,
+      links,
     },
     rules,
   ),
@@ -350,10 +358,23 @@ function syncScan(snapshot: RunsSnapshot) {
     });
 }
 
+/** Runs after a snapshot only: an empty stream at start must not drop stored links. */
+function syncLinks() {
+  const next = nextLinks(links, liveLinks(threads.values(), links), threads.values());
+  if (serializeLinks(next) === serializeLinks(links)) return;
+  links = next;
+  try {
+    writeLinks(virtualLinksFile, links);
+  } catch (e) {
+    log(`could not write the virtual links: ${(e as Error).message}`);
+  }
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 function changed() {
   clearTimeout(timer);
   timer = setTimeout(() => {
+    if (gotSnapshot) syncLinks();
     const tree = treeFor(false).projects;
     catchUp.sync(tree.flatMap(allThreads), lineage.lastEntries, Date.now());
     syncSteps(tree.flatMap(allRuns));
