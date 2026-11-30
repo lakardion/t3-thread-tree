@@ -9,7 +9,7 @@ The repo holds general T3 Code workflows in `workflows/`. They need only T3, git
 - **land-stack** lands a PR stack from the bottom, one PR at a time, with squash merges. It asks you only when a PR needs you. It needs the [`gh stack`](https://github.com/github/gh-stack) extension.
 - **review-pr** reviews a PR in a worktree, against the docs of the repo and the issues of the PR. Then it asks you once. If you choose Post, it posts one review as a comment, with inline comments. It never approves and never requests changes. The `checks` setting adds rules: text, a file path or a skill name. A linked environment cannot read a local path.
 - **pr-comments** checks each open review comment of a PR with a critic agent, fixes the valid ones in a new worktree, and asks you before it pushes. It writes reply drafts and posts nothing.
-- **morning-catch-up** runs at 09:00 on weekdays, T3 server time. One Run question lists the threads that look done, the threads that wait and the paused runs. Your answer settles or snoozes them. Its agent steps need the repo checkout to be a T3 project.
+- **morning-catch-up** runs at 09:00 on weekdays, T3 server time. One Run question lists the threads that look done, the threads that wait and the paused runs. Your answer settles or snoozes them. Its agent steps need the repo checkout to be a T3 project. To turn off the schedule, switch on "Pause schedule" in Settings › Workflows. A start by hand still runs.
 - **wrap-up** works on the threads that you check in the Looks done list. It asks you once, then removes the worktree and local branch of each thread whose PR merged, and settles all the threads. A thread with uncommitted changes, an open or closed PR, or new commits keeps its worktree and branch.
 
 Start a workflow from the Row menu of a row or a PR stack, from the Looks done list, or type `>` in Cmd+K.
@@ -87,7 +87,7 @@ export default [landStack, withWiki];
 
 ## Change the time of a workflow
 
-The morning catch-up workflow runs at 09:00 on weekdays. To change the time, write your own top-level file `morning-catch-up.ts`. Import the options and the body from `./t3-thread-tree/lib/morning-catch-up.ts` and set your own trigger:
+The morning catch-up workflow runs at 09:00 on weekdays. To stop the runs without a change of time, switch on "Pause schedule" in Settings › Workflows. A start by hand still runs. To change the time, write your own top-level file `morning-catch-up.ts`. Import the options and the body from `./t3-thread-tree/lib/morning-catch-up.ts` and set your own trigger:
 
 ```ts
 import { body, options } from "./t3-thread-tree/lib/morning-catch-up.ts";

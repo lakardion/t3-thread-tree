@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { choiceLabels, nextWeekdayAt9, pick } from "./catch-up-rules.ts";
 
-const { step, agent, ask, title, daily, runs, store, Tick } = T3;
+const { step, agent, ask, title, daily, runs, store, skip, Tick } = T3;
 
 const THREAD_TITLE = "Morning catch-up";
 
@@ -40,12 +40,23 @@ const READ_BRIEF = `Find the threads that need a look. Change nothing.
 
 export const options = {
   version: 1,
-  payload: Tick,
+  payload: Schema.Struct({ ...Tick.fields, byHand: Schema.optional(Schema.Boolean) }),
   triggers: [daily("09:00", { weekdays: [1, 2, 3, 4, 5] })],
   asks: { "catch-up": "Morning catch-up" },
 };
 
-export const body = Effect.fn(function* () {
+export const body = Effect.fn(function* (payload: { readonly byHand?: boolean }) {
+  const schedulePaused = yield* step(
+    "pause",
+    { returns: Schema.Boolean },
+    Effect.map(store.entry("settings/morning-catch-up/pause-schedule", Schema.Boolean).get, (value) =>
+      Option.getOrElse(value, () => false),
+    ),
+  );
+  if (schedulePaused && payload.byHand !== true) {
+    return yield* skip("The schedule is paused in Settings › Workflows.");
+  }
+
   yield* title(THREAD_TITLE);
 
   const extra = yield* step(
