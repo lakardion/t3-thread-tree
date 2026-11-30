@@ -123,6 +123,12 @@ Token use:
 
 The page header has a System / Light / Dark choice. The page stores it in `localStorage` under `thread-tree:theme`. An inline script in `index.html` sets the `dark` class on `<html>` before the first paint: for Dark, or for System when `prefers-color-scheme: dark` matches. With System, the page follows a change of the system theme.
 
+The `:root` block sets `color-scheme: light`. The `dark` class sets `color-scheme: dark`. Native widgets follow the theme.
+
+### Scrollbars
+
+Scrollbars are thin. The thumb is `--muted-foreground` at 40%. The track is transparent. The PR graph box hides its scrollbars (see Graph box).
+
 ### Contrast
 
 WCAG 2 contrast ratios, computed from the token values above. Text needs 4.5:1 or more. Shapes need 3:1 or more.
