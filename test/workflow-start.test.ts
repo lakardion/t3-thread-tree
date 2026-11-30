@@ -9,6 +9,7 @@ import {
   prChoices,
   prOf,
   stackPoint,
+  tickOf,
   type StartPoint,
 } from "../src/page/workflow-start.ts";
 import {
@@ -199,6 +200,28 @@ describe("contextOf and fillOf", () => {
     expect(fillOf(stackPoint([pr(3), pr(4)])!)).toEqual({ stack: "acme/shop #3 #4" });
     expect(fillOf({ kind: "threads", ids: ["a", "b"] })).toEqual({ threadIds: "a, b" });
     expect(fillOf({ kind: "none" })).toEqual({});
+  });
+});
+
+describe("tickOf", () => {
+  const at = Date.UTC(2026, 10, 30, 9);
+
+  test("a scheduled workflow gets the start time as scheduledAt", () => {
+    const iso = "2026-11-30T09:00:00.000Z";
+    expect(tickOf(wf([], { triggers: ["daily at 09:00 on Mon, Fri"] }), at)).toEqual({ scheduledAt: iso });
+    expect(tickOf(wf([], { triggers: ["webhook x", "every 1h"] }), at)).toEqual({ scheduledAt: iso });
+  });
+
+  test("other workflows get nothing", () => {
+    expect(tickOf(wf([]), at)).toEqual({});
+    expect(tickOf(wf([], { triggers: ["webhook x", "new issues in /p"] }), at)).toEqual({});
+  });
+
+  test("the fields go on top of it", () => {
+    expect(payloadOf(["text"], { text: "hi" }, { scheduledAt: "s" })).toEqual({
+      ok: true,
+      payload: { scheduledAt: "s", text: "hi" },
+    });
   });
 });
 

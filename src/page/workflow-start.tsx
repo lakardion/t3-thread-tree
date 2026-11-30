@@ -21,7 +21,7 @@ import { type Field, FIELDS, startKey, type Workflow } from "../shared/workflow-
 import { SEND_KEY } from "./find.tsx";
 import { ActionDialog, ActionForm, CliGate } from "./send-dialog.tsx";
 import { postWorkflowStart } from "./send.ts";
-import { contextOf, fillOf, fits, payloadOf, prText, type StartPoint, type Values } from "./workflow-start.ts";
+import { contextOf, fillOf, fits, payloadOf, prText, tickOf, type StartPoint, type Values } from "./workflow-start.ts";
 
 /** One start: the workflow, where it starts from, and what the start point adds to the dialog. */
 export type StartRequest = {
@@ -132,7 +132,7 @@ function StartForm({ req, onStarted }: { req: StartRequest; onStarted: (runId: s
   /** Null while untouched: the box then follows the fields. */
   const [json, setJson] = useState<string | null>(null);
   const [openedAt] = useState(Date.now);
-  const built = payloadOf(fields, values);
+  const built = payloadOf(fields, values, tickOf(workflow, openedAt));
   const edited = json !== null;
   let payload: Record<string, unknown> | null = built.ok ? built.payload : null;
   let jsonError: string | null = null;

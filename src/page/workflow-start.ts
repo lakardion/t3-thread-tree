@@ -100,9 +100,13 @@ export type Payload =
   | { ok: true; payload: Record<string, unknown> }
   | { ok: false; errors: Partial<Record<Field, string>> };
 
-/** The payload of the fields: an empty field is left out, `pr`, `stack` and `threadIds` are parsed. */
-export function payloadOf(fields: readonly Field[], values: Values): Payload {
-  const payload: Record<string, unknown> = {};
+/** T3 gives a schedule trigger `Tick` as the payload, so a start by hand sends its own time as `scheduledAt`. */
+export const tickOf = (w: Workflow, at: number): Record<string, unknown> =>
+  w.triggers.some((t) => /^(daily at|every) /.test(t)) ? { scheduledAt: new Date(at).toISOString() } : {};
+
+/** The payload of the fields on top of `base`: an empty field is left out, `pr`, `stack` and `threadIds` are parsed. */
+export function payloadOf(fields: readonly Field[], values: Values, base: Record<string, unknown> = {}): Payload {
+  const payload: Record<string, unknown> = { ...base };
   const errors: Partial<Record<Field, string>> = {};
   for (const f of fields) {
     const v = (values[f] ?? "").trim();
