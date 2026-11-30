@@ -234,7 +234,13 @@ export function WorkflowSettings({
       title={
         <>
           Workflows
-          <Badge variant="quiet" size="chip" title="Workflows are new. They can change or break.">
+          <Badge
+            variant="outline"
+            size="chip"
+            title="Workflows are new. They can change or break."
+            className="border-yellow-500/50 bg-yellow-100 text-yellow-800 dark:border-yellow-400/40 dark:bg-yellow-400/15 dark:text-yellow-300"
+          >
+            <TriangleAlert />
             Experimental
           </Badge>
         </>
