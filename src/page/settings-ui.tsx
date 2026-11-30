@@ -13,12 +13,12 @@ export const SettingsGroup = ({
   children,
   accent,
 }: {
-  title: string;
+  title: ReactNode;
   children: ReactNode;
   accent?: boolean;
 }) => (
   <section className="grid gap-1.5">
-    <h3 className="m-0 px-1 text-xs font-semibold text-muted-foreground">{title}</h3>
+    <h3 className="m-0 flex items-center gap-1.5 px-1 text-xs font-semibold text-muted-foreground">{title}</h3>
     <div className={cn("divide-y rounded-lg border bg-background", accent && "border-l-[3px] border-l-primary")}>
       {children}
     </div>

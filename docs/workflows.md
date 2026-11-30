@@ -1,5 +1,7 @@
 # Workflows setup
 
+Workflows are experimental. They can change or break between releases.
+
 The repo holds general T3 Code workflows in `workflows/`. They need only T3, git and `gh`.
 
 ## The workflows

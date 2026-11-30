@@ -2,6 +2,7 @@
 import { Terminal, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -229,7 +230,16 @@ export function WorkflowSettings({
         : null;
 
   return (
-    <SettingsGroup title="Workflows">
+    <SettingsGroup
+      title={
+        <>
+          Workflows
+          <Badge variant="quiet" size="chip" title="Workflows are new. They can change or break.">
+            Experimental
+          </Badge>
+        </>
+      }
+    >
       <InstallRows install={install} enabled={workflowsEnabled} />
       {empty !== null || loadError ? (
         <p className={cn(HINT, "m-0 flex gap-1.5 px-3 py-2.5")}>
