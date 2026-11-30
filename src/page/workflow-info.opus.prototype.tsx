@@ -90,12 +90,12 @@ function ProtoForm({ w }: { w: ProtoWorkflow }) {
 const EyeButton = ({ w, onOpen, className }: { w: ProtoWorkflow; onOpen: () => void; className?: string }) => (
   <Button
     type="button"
-    variant="ghost"
-    size="icon"
+    variant="quiet"
+    size="icon-sm"
     aria-label={`About ${w.name}`}
     title={`About ${w.name}`}
     onClick={onOpen}
-    className={cn("size-7 text-muted-foreground hover:text-foreground", className)}
+    className={className}
   >
     <Eye className="size-4" />
   </Button>
@@ -208,7 +208,7 @@ function VariantA({ workflows }: VariantProps) {
           {open && (
             <>
               <DialogHeader className="text-left">
-                <DialogTitle className="text-base">{open.name}</DialogTitle>
+                <DialogTitle>{open.name}</DialogTitle>
                 <DialogDescription className="sr-only">About the {open.name} workflow.</DialogDescription>
               </DialogHeader>
               <InfoStack w={open} />
