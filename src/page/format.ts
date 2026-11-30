@@ -82,8 +82,22 @@ export function railView(rows: RailRow[], { open, mergedOpen }: { open: boolean;
     else if (what === "merged" && !items.some((i) => i.kind === "pile"))
       items.push({ kind: "pile", what, rows: merged });
   }
-  /** PROTOTYPE (ticket 005): the `more` pile closes the rail, after the kept rows, as branch rows can sit early. */
-  if (more.length > 0) items.push({ kind: "pile", what: "more", rows: more });
+  /**
+   * PROTOTYPE (ticket 005): the `more` pile sits at its first row after the kept rows, as a branch row on a
+   * merged PR can sit before them.
+   */
+  if (more.length > 0) {
+    const last = Math.max(-1, ...items.flatMap((i) => (i.kind === "row" ? [rows.indexOf(i.row)] : [])));
+    const lead = more.find((r) => rows.indexOf(r) > last);
+    const at = lead ? items.findIndex((i) => i.kind === "row" && rows.indexOf(i.row) > rows.indexOf(lead)) : -1;
+    const pile: RailItem = {
+      kind: "pile",
+      what: "more",
+      rows: lead ? [lead, ...more.filter((r) => r !== lead)] : more,
+    };
+    if (at < 0) items.push(pile);
+    else items.splice(at, 0, pile);
+  }
   return items;
 }
 

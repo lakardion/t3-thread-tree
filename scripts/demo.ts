@@ -531,7 +531,19 @@ function protoForks<T>(projects: T): T {
     });
     return out;
   };
-  return walkGroups(projects as Group[]) as T;
+  /** Puts every group and thread that holds a prototype row first, so the demo opens on them. */
+  const has = (x: Group | ThreadNode): boolean =>
+    "groups" in x
+      ? !!PROTO_FORKS[x.stack?.number ?? 0] || x.groups.some(has) || x.threads.some(has)
+      : !!x.fork || !!PROTO_FORKS[x.rail?.number ?? 0] || x.children.some(has);
+  const lift = (gs: Group[]): Group[] => {
+    gs.forEach((g) => {
+      g.groups = lift(g.groups);
+      g.threads = g.threads.toSorted((a, b) => Number(has(b)) - Number(has(a)));
+    });
+    return gs.toSorted((a, b) => Number(has(b)) - Number(has(a)));
+  };
+  return lift(walkGroups(projects as Group[])) as T;
 }
 
 const buildFor = (settled: boolean, rules = defaultRules(), labels: string[] = [], wantsLinear = false) =>

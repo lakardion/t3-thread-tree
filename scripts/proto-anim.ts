@@ -11,12 +11,16 @@ const context = await browser.newContext({
 const page = await context.newPage();
 await page.goto("http://127.0.0.1:4791/?variant=A");
 await page.waitForTimeout(1500);
-const rail0 = page.locator('li:has(> div > [data-stop^="rail:"])').filter({ hasText: "#91" }).first();
+const rail0 = page.locator('li:has(> div > [data-stop^="rail:"])').filter({ hasText: process.argv[3] ?? "#91" }).first();
 await rail0.scrollIntoViewIfNeeded();
 console.log(JSON.stringify(await rail0.boundingBox()));
 await page.waitForTimeout(500);
-const rail = page.locator('li:has(> div > [data-stop^="rail:"])').filter({ hasText: "#91" }).first();
-for (const [step, name] of [["fold", "Collapse branch"], ["open", /branch PRs on/]] as const) {
+const rail = page.locator('li:has(> div > [data-stop^="rail:"])').filter({ hasText: process.argv[3] ?? "#91" }).first();
+const steps =
+  process.argv[3] === "#87"
+    ? ([["fold", "Collapse PR stack"], ["open", /^Show \d+ more PRs/], ["mfold", /merged PRs/], ["mopen", /merged PRs/]] as const)
+    : ([["fold", "Collapse branch"], ["open", /branch PRs on/]] as const);
+for (const [step, name] of steps) {
   await rail.getByRole("button", { name }).first().click();
   await page.waitForTimeout(800);
 }

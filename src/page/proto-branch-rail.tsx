@@ -87,7 +87,8 @@ export type Lines = {
   belowDotted: boolean;
 };
 
-const firstRow = (it: RailItem | undefined) => (it?.kind === "row" ? it.row : it?.what === "branch" ? it.rows[0] : undefined);
+const firstRow = (it: RailItem | undefined) =>
+  it?.kind === "row" ? it.row : it?.what === "branch" ? it.rows[0] : undefined;
 const virtualRow = (it: RailItem | undefined) => firstRow(it)?.t.fork?.kind === "virtual";
 const chainStart = (it: RailItem | undefined) => firstRow(it)?.t.fork?.pos === 1;
 
@@ -175,7 +176,9 @@ export function ForkBadge({ fork }: { fork: { on: number; kind: "virtual" | "gh"
     <span
       className="inline-flex flex-none items-center rounded-full border px-1.5 font-mono text-[11px] leading-5 text-muted-foreground"
       style={{ borderStyle: VARIANT === "A" && virtual ? "dashed" : "solid" }}
-      title={virtual ? `Virtual stack ${fork.pos} of ${fork.total}, based on #${fork.on}` : `Joined gh stack on #${fork.on}`}
+      title={
+        virtual ? `Virtual stack ${fork.pos} of ${fork.total}, based on #${fork.on}` : `Joined gh stack on #${fork.on}`
+      }
     >
       {text}
     </span>

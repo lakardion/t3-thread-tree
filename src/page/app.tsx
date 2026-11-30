@@ -127,20 +127,6 @@ import {
   stripKey,
 } from "./format.ts";
 import { GroupingSection } from "./grouping.tsx";
-import {
-  chainKey,
-  depths,
-  ForkBadge,
-  ForkLines,
-  foldBranches,
-  lines,
-  type Lines,
-  orderForks,
-  ProtoSwitcher,
-  tallies,
-  Tally,
-  VARIANT,
-} from "./proto-branch-rail.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
 import { RestartToast } from "./install-offer.tsx";
@@ -209,6 +195,20 @@ import {
 } from "./prefs.ts";
 import { Presence, useMotion, usePhase } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
+import {
+  chainKey,
+  depths,
+  ForkBadge,
+  ForkLines,
+  foldBranches,
+  lines,
+  type Lines,
+  orderForks,
+  ProtoSwitcher,
+  tallies,
+  Tally,
+  VARIANT,
+} from "./proto-branch-rail.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
@@ -2388,9 +2388,8 @@ function StackRail({
   const branchKey = (r: RailRow) => chainKey(r, allRows, id);
   const view = foldBranches(railView(rows, { open, mergedOpen }), depth, branchKey, (k) => closed.has(k));
   const layout = lines(view, depth);
-  /** A branch pile takes the key of its first row, so that row turns into the pile in place and the rest collapse under it. */
-  const railKey = (it: RailItem) =>
-    it.kind === "row" ? it.row.t.id : it.what === "branch" ? it.rows[0].t.id : `pile:${it.what}`;
+  /** A pile takes the key of its first row, so that row turns into the pile in place and the rest collapse under it. */
+  const railKey = (it: RailItem) => (it.kind === "row" ? it.row.t.id : it.rows[0].t.id);
   const lastLines = useRef(new Map<string, Lines>());
   view.forEach((it, i) => lastLines.current.set(railKey(it), layout[i]));
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
@@ -2560,7 +2559,11 @@ function StackRail({
                   const mark = item.rows[0].t.fork?.kind === "gh" ? "⧉" : "⑂";
                   return (
                     <RailLi className="relative flex min-h-9 items-center" style={{ paddingLeft: 24 + l.depth * 20 }}>
-                      <ForkLines l={{ ...l, above: false, below: false }} color={prTone(item.rows[0].t.prs[0])} y={18} />
+                      <ForkLines
+                        l={{ ...l, above: false, below: false }}
+                        color={prTone(item.rows[0].t.prs[0])}
+                        y={18}
+                      />
                       <PileButton
                         rail
                         tones={item.rows.map((r) => prTone(r.t.prs[0]))}
@@ -2633,18 +2636,18 @@ function StackRail({
                 return (
                   <RailLi className="relative pl-6 max-narrow:pl-5">
                     <span style={{ opacity: r.t.settled && VARIANT === "A" ? 0.5 : 1 }}>
-                    <RailNode
-                      {...line}
-                      color={prTone(r.stop.p)}
-                      n={r.n}
-                      merged={isMergedRow(r)}
-                      {...(isMergedRow(r)
-                        ? { onClick: () => toggle(`merged:${id}`), label: "Collapse merged PRs" }
-                        : {
-                            onClick: () => toggle(`rail:${id}`),
-                            label: open ? "Collapse PR stack" : "Expand PR stack",
-                          })}
-                    />
+                      <RailNode
+                        {...line}
+                        color={prTone(r.stop.p)}
+                        n={r.n}
+                        merged={isMergedRow(r)}
+                        {...(isMergedRow(r)
+                          ? { onClick: () => toggle(`merged:${id}`), label: "Collapse merged PRs" }
+                          : {
+                              onClick: () => toggle(`rail:${id}`),
+                              label: open ? "Collapse PR stack" : "Expand PR stack",
+                            })}
+                      />
                     </span>
                     <ul className="m-0 list-none p-0">
                       <ThreadRow t={r.t} chip={r.chip} inStack />
