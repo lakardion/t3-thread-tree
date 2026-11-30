@@ -244,6 +244,7 @@ import {
   type Layout,
   type SortBy,
 } from "./view.ts";
+import { WorkflowInfoProto } from "./workflow-info.prototype.tsx";
 import { WorkflowSettings } from "./workflow-settings.tsx";
 import { stackPoint } from "./workflow-start.ts";
 import { WorkflowStarter, StartDialog, StartedToast, useFit, type StartRequest } from "./workflow-start.tsx";
@@ -1296,6 +1297,7 @@ function SettingsPanel(p: PanelProps) {
           }
           t3cli={p.t3cli}
         />
+        <WorkflowInfoProto />
       </div>
     </aside>
   );
@@ -3005,7 +3007,7 @@ function App() {
   const linear = linearSet ?? tree?.linear ?? null;
   const [labels, setLabelsState] = useState(() => parseLabels(load(LABELS_KEY) ?? ""));
   const labelsParam = labels.join(",");
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).has("variant"));
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const [tokenOpen, setTokenOpen] = useState(false);
