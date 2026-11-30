@@ -93,29 +93,53 @@ export const isMergedStop = (s: RailStop): boolean => !s.n && s.p?.state === "me
 /** A row with no number whose thread's first PR is merged. */
 export const isMergedRow = (r: RailRow): boolean => !r.n && r.t.prs[0]?.state === "merged";
 
-export type RailItem = { kind: "row"; row: RailRow } | { kind: "pile"; what: "merged" | "more"; rows: RailRow[] };
+export type RailItem =
+  | { kind: "row"; row: RailRow }
+  | { kind: "pile"; what: "merged" | "branch" | "more"; rows: RailRow[] };
 
 /**
- * The body items of a rail. Merged rows form one pile when `mergedOpen` is off or the rail is closed.
- * A closed rail keeps the rows of its first two other stops; the remaining rows form one `more` pile after them.
+ * The body items of a rail. Each pile sits at its first row.
+ * A closed rail piles its main merged rows, keeps the rows of its first two other main stops and piles every
+ * other row, branch rows included, into one `more` pile after them.
+ * An open rail folds each chain of `closedChains`, with the chains nested under it, into a `branch` pile.
+ * When `mergedOpen` is off, the merged rows left form one `merged` pile for each rail.
  */
-export function railView(rows: RailRow[], { open, mergedOpen }: { open: boolean; mergedOpen: boolean }): RailItem[] {
-  const merged = open && mergedOpen ? [] : rows.filter(isMergedRow);
-  const rest = rows.filter((r) => !merged.includes(r));
+export function railView(
+  rows: RailRow[],
+  {
+    open,
+    mergedOpen,
+    closedChains = new Set(),
+  }: { open: boolean; mergedOpen: boolean; closedChains?: ReadonlySet<number> },
+): RailItem[] {
   const kept = new Set(
-    rest
-      .filter((r) => !r.t.branch)
+    rows
+      .filter((r) => !r.t.branch && !isMergedRow(r))
       .map((r) => r.stop.id)
       .filter((id, i, ids) => ids.indexOf(id) === i)
       .slice(0, 2),
   );
-  const more = open ? [] : rest.filter((r) => r.t.branch || !kept.has(r.stop.id));
+  /** The branch pile of each PR that sits in one. */
+  const piled = new Map<number, string>();
+  const keyOf = (r: RailRow) => {
+    const b = r.t.branch;
+    if (!open) return b ? "more" : isMergedRow(r) ? "merged:0" : kept.has(r.stop.id) ? undefined : "more";
+    const key = b && (piled.get(b.parent) ?? (closedChains.has(b.chain) ? `branch:${b.chain}` : undefined));
+    if (key) r.t.prs.forEach((p) => piled.set(p.n, key));
+    return key ?? (!mergedOpen && isMergedRow(r) ? `merged:${b?.chain ?? 0}` : undefined);
+  };
   const items: RailItem[] = [];
+  const piles = new Map<string, RailRow[]>();
+  const more: RailRow[] = [];
   for (const row of rows) {
-    const what = merged.includes(row) ? "merged" : more.includes(row) ? "more" : null;
-    if (!what) items.push({ kind: "row", row });
-    else if (what === "merged" && !items.some((i) => i.kind === "pile"))
-      items.push({ kind: "pile", what, rows: merged });
+    const key = keyOf(row);
+    if (!key) items.push({ kind: "row", row });
+    else if (key === "more") more.push(row);
+    else if (piles.has(key)) piles.get(key)!.push(row);
+    else {
+      piles.set(key, [row]);
+      items.push({ kind: "pile", what: key.split(":")[0] as "merged" | "branch", rows: piles.get(key)! });
+    }
   }
   /** The `more` pile comes last; its first row is the first one after the last kept row. */
   if (more.length > 0) {
@@ -143,7 +167,8 @@ export type RailLines = {
  * A line is dotted when the row it leads to is virtual.
  */
 export function railLines(items: RailItem[]): RailLines[] {
-  const branchOf = (it: RailItem | undefined) => (it?.kind === "row" ? it.row.t.branch : undefined);
+  const branchOf = (it: RailItem | undefined) =>
+    it?.kind === "row" ? it.row.t.branch : it?.what === "more" ? undefined : it?.rows[0].t.branch;
   const depth = (it: RailItem) => branchOf(it)?.depth ?? 0;
   const seen = new Set<number>();
   const starts = items.map((it) => {

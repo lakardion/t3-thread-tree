@@ -194,7 +194,7 @@ import {
   type Codec,
   type Rule,
 } from "./prefs.ts";
-import { Presence, useMotion } from "./presence.tsx";
+import { Presence, useMotion, usePhase } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
@@ -2375,6 +2375,12 @@ function BranchLines({ l, color, y }: { l: RailLines; color: string; y: number }
   );
 }
 
+/** A rail body item. It clips its dots and lines while its row grows in or collapses out. */
+function RailLi({ className, ...props }: ComponentProps<"li">) {
+  const motion = useMotion();
+  return <li ref={motion} className={cn(className, usePhase() && "overflow-clip")} {...props} />;
+}
+
 /** "Copied stack #N" for 2 s. */
 function CopiedToast({ number, onClose }: { number: number; onClose: () => void }) {
   const closeRef = useRef(onClose);
@@ -2399,7 +2405,7 @@ function CopiedToast({ number, onClose }: { number: number; onClose: () => void 
  * Key groups of one PR stack. The header is a line of stops from the base to the top PR; the body lists the
  * threads on a numbered line, one number per PR. Both are colored by PR state.
  */
-const railKey = (it: RailItem) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id);
+const railKey = (it: RailItem) => (it.kind === "pile" ? it.rows[0].t.id : it.row.t.id);
 
 function StackRail({
   run,
@@ -2444,7 +2450,10 @@ function StackRail({
     .slice(1, -1)
     .map((s) => s.label)
     .join("\n");
-  const view = railView(rows, { open, mergedOpen });
+  const closedChains = new Set(
+    rows.flatMap((r) => (r.t.branch && closed.has(`branch:${id}:${r.t.branch.chain}`) ? [r.t.branch.chain] : [])),
+  );
+  const view = railView(rows, { open, mergedOpen, closedChains });
   const layout = railLines(view);
   /** An item that leaves keeps its last lines while it collapses. */
   const lastLines = useRef(new Map<string, RailLines>());
@@ -2620,24 +2629,38 @@ function StackRail({
                 if (item.kind === "pile") {
                   const merged = item.what === "merged";
                   const count = item.rows.length;
+                  const first = item.rows[0].t.branch;
+                  const chainKey = `branch:${id}:${first?.chain}`;
+                  const indented = l.depth > 0;
                   return (
-                    <li className="relative flex min-h-9 items-center pl-6 max-narrow:pl-5">
-                      <RailNode {...line} color="var(--muted-foreground)" bare />
+                    <RailLi
+                      className={cn("relative flex min-h-9 items-center", !indented && "pl-6 max-narrow:pl-5")}
+                      style={indented ? { paddingLeft: 24 + l.depth * 20 } : undefined}
+                    >
+                      {indented ? (
+                        <BranchLines l={l} color={prTone(item.rows[0].t.prs[0])} y={18} />
+                      ) : (
+                        <RailNode {...line} color="var(--muted-foreground)" bare />
+                      )}
                       <PileButton
                         rail
                         merged={merged}
                         tones={item.rows.map((r) => (merged ? "var(--pr-merged)" : prTone(r.stop.p)))}
-                        caption={`${count} ${item.what}`}
-                        label={`Show ${count} ${merged ? "merged" : "more"} PRs`}
-                        onClick={showAll}
+                        caption={item.what === "branch" ? `⑂ ${count} more` : `${count} ${item.what}`}
+                        label={
+                          item.what === "branch"
+                            ? `Show ${count} branch PRs on #${first!.parent}`
+                            : `Show ${count} ${merged ? "merged" : "more"} PRs`
+                        }
+                        onClick={item.what === "branch" ? () => toggle(chainKey) : showAll}
                       />
-                    </li>
+                    </RailLi>
                   );
                 }
                 const r = item.row;
                 if (l.depth > 0) {
                   return (
-                    <li className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
+                    <RailLi className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
                       <BranchLines l={l} color={prTone(r.t.prs[0])} y={18} />
                       <span className="absolute inset-y-0" style={{ left: l.depth * 20 }}>
                         <RailNode
@@ -2646,16 +2669,19 @@ function StackRail({
                           below={false}
                           color={prTone(r.t.prs[0])}
                           n={r.t.branch?.pos ?? r.n}
+                          {...(l.elbow
+                            ? { onClick: () => toggle(`branch:${id}:${r.t.branch!.chain}`), label: "Collapse branch" }
+                            : {})}
                         />
                       </span>
                       <ul className="m-0 list-none p-0">
                         <ThreadRow t={r.t} chip={r.chip} inStack />
                       </ul>
-                    </li>
+                    </RailLi>
                   );
                 }
                 return (
-                  <li className="relative pl-6 max-narrow:pl-5">
+                  <RailLi className="relative pl-6 max-narrow:pl-5">
                     <RailNode
                       {...line}
                       color={prTone(r.stop.p)}
@@ -2671,7 +2697,7 @@ function StackRail({
                     <ul className="m-0 list-none p-0">
                       <ThreadRow t={r.t} chip={r.chip} inStack />
                     </ul>
-                  </li>
+                  </RailLi>
                 );
               }}
             </Presence>

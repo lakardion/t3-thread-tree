@@ -646,6 +646,11 @@ describe("pathFolds", () => {
   test("lists the groups from the project down", () => expect(pathFolds(tree, "x")).toEqual(["p2", REVIEWS, "r"]));
   test("adds the rail of a stack, and finds a subthread", () =>
     expect(pathFolds(tree, "c")).toEqual(["p2", "s1", "rail:st", "merged:st"]));
+  test("opens the branch folds of a stack group that holds a branch thread", () => {
+    const b = { ...thread("v"), branch: { kind: "virtual", pos: 1, total: 1, depth: 1, parent: 1, chain: 7, at: 0 } };
+    const t = [project("p", [branch("s", [thread("m", 1), b as ThreadNode], [], "st")])];
+    expect(pathFolds(t, "m")).toEqual(["p", "s", "rail:st", "merged:st", "branch:st:7"]);
+  });
   test("is empty for an unknown thread", () => expect(pathFolds(tree, "zz")).toEqual([]));
   test("leaves out a loose wrapper but keeps the Map heads of its thread", () => {
     const head: ThreadNode = {

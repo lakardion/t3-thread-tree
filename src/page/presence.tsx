@@ -48,6 +48,9 @@ export function merge<T>(shown: Entry<T>[], items: T[], keyOf: (t: T) => string,
 
 const PhaseContext = createContext<Phase | undefined>(undefined);
 
+/** The phase of the `Presence` entry around the caller. */
+export const usePhase = () => useContext(PhaseContext);
+
 /** Renders `items` and keeps a removed item in its slot until its exit ends. The first render and any change during a drag or with reduced motion do not animate. */
 export function Presence<T>({
   items,
