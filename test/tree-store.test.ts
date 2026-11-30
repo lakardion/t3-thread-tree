@@ -3,8 +3,17 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 
 import { pinnedList } from "../src/page/order.ts";
-import { flatFacts, indexIn, listOf, sameProps, share, treeStore, type Cfg } from "../src/page/tree-store.ts";
-import { FLAT, flatten, sequence, type FlatItem } from "../src/page/view.ts";
+import {
+  flatFacts,
+  indexIn,
+  listOf,
+  orderDiff,
+  sameProps,
+  share,
+  treeStore,
+  type Cfg,
+} from "../src/page/tree-store.ts";
+import { FLAT, flatten, sequence, type FlatItem, type OrderDiff } from "../src/page/view.ts";
 import type { Group, Status, ThreadNode, Tree } from "../src/shared/tree.ts";
 
 const thread = (id: string, over: Partial<ThreadNode> = {}, status: Status = "working"): ThreadNode => ({
@@ -199,12 +208,16 @@ describe("treeStore", () => {
     const store = treeStore();
     const source: Source = { onmessage: null, onerror: null, readyState: 0, close: () => {} };
     const transitions: (() => void)[] = [];
+    const diffs: (OrderDiff | undefined)[] = [];
     const states: [string, string | null][] = [];
     const conn = store.connect({
       url: "/events",
       open: () => source as unknown as EventSource,
       onState: (s, last) => states.push([s, last]),
-      transition: (change) => transitions.push(change),
+      transition: (change, diff) => {
+        transitions.push(change);
+        diffs.push(diff);
+      },
     });
     const push = (t: Tree) => {
       const data = JSON.stringify(t);
@@ -213,7 +226,7 @@ describe("treeStore", () => {
     };
     let notified = 0;
     store.subscribe(() => notified++);
-    return { store, conn, source, push, transitions, states, notified: () => notified };
+    return { store, conn, source, push, transitions, diffs, states, notified: () => notified };
   };
 
   test("a byte-identical frame does not notify but updates the last push time", async () => {
@@ -281,6 +294,16 @@ describe("treeStore", () => {
     h.conn.close();
   });
 
+  test("orderDiff counts moved rows and keeps the stable ones", () => {
+    const d = (a: string, b: string) => orderDiff(a.split(""), b.split(""));
+    expect(d("abc", "abc")).toEqual({ moved: 0, stable: new Set(["a", "b", "c"]) });
+    expect(d("abcdef", "dabcef")).toEqual({ moved: 1, stable: new Set(["e", "f"]) });
+    expect(d("abc", "abxc")).toEqual({ moved: 1, stable: new Set(["a", "b", "c"]) });
+    expect(d("abxc", "abc")).toEqual({ moved: 1, stable: new Set(["a", "b", "c"]) });
+    expect(d("abcde", "ebcda")).toEqual({ moved: 2, stable: new Set(["b", "c", "d"]) });
+    expect(d("abcde", "edcba")).toEqual({ moved: 4, stable: new Set(["c"]) });
+  });
+
   test("an order change calls transition and a title change does not", () => {
     const h = setup();
     h.push(sample());
@@ -291,6 +314,9 @@ describe("treeStore", () => {
     reordered.projects[0].groups[0].threads.reverse();
     h.push(reordered);
     expect(h.transitions).toHaveLength(1);
+    expect(h.diffs[0]!.moved).toBeGreaterThan(0);
+    expect(h.diffs[0]!.stable.has("a")).toBe(false);
+    expect(h.diffs[0]!.stable.has("b")).toBe(false);
     /** The tree changes only when the transition runs its callback. */
     expect(h.store.tree()!.projects[0].groups[0].threads[0].id).toBe("a");
     h.transitions[0]();

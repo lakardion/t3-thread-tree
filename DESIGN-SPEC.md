@@ -251,7 +251,7 @@ A component animates a value change only while it is mounted. A first load and a
 - The row flashes once in the new status color. The flash goes from 2 × `--wash` to 0 over 1 s with ease-out.
 - With reduced motion, none of this runs. The new value shows at once.
 
-A change of the row order animates with the View Transitions API. Each thread row and each PR stack has a `view-transition-name`. The rows slide in 250 ms to their new place when the sort changes, or when a push changes the row order. A push that keeps the order starts no transition. No transition runs during a drag, with the page hidden, or with reduced motion (`animation: none` on the transition pseudo-elements). A leaving row, and each named row inside it, has the name `none`, so no two elements share a name. The row gets its names back if it returns before it has gone.
+A change of the row order animates with the View Transitions API. The rows slide in 250 ms to their new place when the sort changes, or when a push changes the row order. A push that keeps the order starts no transition. No transition runs during a drag, with the page hidden, or with reduced motion (`animation: none` on the transition pseudo-elements). A row gets its `view-transition-name` only during a transition. A push names only the rows that change place, enter or leave, plus the PR stack rails and the section headers. Above 60 moved rows, a push commits with no transition. A sort or view switch names every row. A leaving row is `inert` and gets no name.
 
 A project card, a group or a thread row that a push adds or removes also moves.
 

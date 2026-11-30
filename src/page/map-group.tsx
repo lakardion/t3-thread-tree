@@ -75,9 +75,10 @@ const MAP_DOT =
 
 /**
  * A Lineage group: the root row, or a Lineage or Map header, then the members. A group with a map key gets the amber
- * look, any other group the neutral look. `Row` renders a member, a sub-map or a thread row; `Rail` renders consecutive members of one PR stack. `liRef`, `liClass`, `liStyle` and
- * `handle` and `pin` come from the caller, which owns the drag and the row frame. In a status section, a row folds behind
- * "+N other threads" when it and its subthreads are context rows.
+ * look, any other group the neutral look. `Row` renders a member, a sub-map or a thread row; `Rail` renders
+ * consecutive members of one PR stack. `liRef`, `liClass`, `liStyle`, `liVt`, `handle` and `pin` come from the caller,
+ * which owns the drag and the row frame. In a status section, a row folds behind "+N other threads" when it and its
+ * subthreads are context rows.
  */
 export function MapGroup({
   t,
@@ -92,6 +93,7 @@ export function MapGroup({
   liRef,
   liClass,
   liStyle,
+  liVt,
   handle,
   pin,
 }: {
@@ -109,6 +111,8 @@ export function MapGroup({
   liRef: Ref<HTMLLIElement>;
   liClass?: string;
   liStyle?: CSSProperties;
+  /** The `view-transition-name` that a transition sets on the row. */
+  liVt?: string;
   handle?: ReactNode;
   /** The pin of the group. False for none. */
   pin?: { id: string; group?: boolean } | false;
@@ -165,7 +169,7 @@ export function MapGroup({
 
   return (
     <Collapsible asChild open={open}>
-      <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle}>
+      <li ref={liRef} className={cn("relative my-px list-none", liClass)} style={liStyle} data-vt={liVt}>
         <div className="relative pl-7 max-narrow:pl-6">
           <span className={cn(MAP_DOT, "max-narrow:left-0", isMap ? "border-amber-500/60" : "border-border")}>
             <Icon className={cn("size-3", tone)} aria-hidden />

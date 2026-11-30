@@ -43,8 +43,9 @@ const Strip = ({ steps }: { steps: RunStep[] }) => (
 );
 
 /**
- * A run node: a tinted row with the step strip, and a rail with one line per step. `Row` renders a step's thread or child
- * run. `liRef`, `liClass`, `liStyle`, `handle` and `pin` come from the caller, which owns the drag and the row frame.
+ * A run node: a tinted row with the step strip, and a rail with one line per step. `Row` renders a step's thread or
+ * child run. `liRef`, `liClass`, `liStyle`, `liVt`, `handle` and `pin` come from the caller, which owns the drag and
+ * the row frame.
  */
 export function RunRow({
   t,
@@ -53,6 +54,7 @@ export function RunRow({
   liRef,
   liClass,
   liStyle,
+  liVt,
   handle,
   pin,
 }: {
@@ -63,6 +65,8 @@ export function RunRow({
   liRef: Ref<HTMLLIElement>;
   liClass?: string;
   liStyle?: CSSProperties;
+  /** The `view-transition-name` that a transition sets on the row. */
+  liVt?: string;
   handle?: ReactNode;
   pin?: { id: string; group?: boolean } | false;
 }) {
@@ -73,7 +77,7 @@ export function RunRow({
   const { icon: Icon, color } = LOOK[run.state];
   return (
     <Collapsible asChild open={open}>
-      <li ref={liRef} className={cn("my-px", liClass)} style={liStyle}>
+      <li ref={liRef} className={cn("my-px", liClass)} style={liStyle} data-vt={liVt}>
         <div
           className="thread-row group/row relative flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] border border-status-plan/30 bg-status-plan/5 py-1 pr-[7px] pl-2 text-[13px] leading-5"
           data-status={t.status}

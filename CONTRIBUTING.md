@@ -47,7 +47,7 @@ Set `STRESS_LIVE` to run the demo on seeded synthetic threads: `STRESS_LIVE=50 S
 - `STRESS_CHURN=1`: a push adds a thread or settles one.
 - `STRESS_SEED`: the seed. The default is `1`.
 
-`bun run scripts/bench.ts A B C --seconds 30 --out bench.json` measures the scenarios A (50 live, 1,300 settled), B (200, 3,000) and C (500, 5,000). It starts the real server on a stub T3, the demo and Chrome, and prints one JSON object per scenario and a table. `--churn` makes every push add or settle a thread, as `STRESS_CHURN=1` does. `T` is a tiny scenario for a quick check. One run at a time: a lock folder in the temp folder holds other runs back. The data is synthetic. The child processes get a temp folder as `HOME`.
+`bun run scripts/bench.ts A B C --seconds 30 --out bench.json` measures the scenarios A (50 live, 1,300 settled), B (200, 3,000) and C (500, 5,000). It starts the real server on a stub T3, the demo and Chrome, and prints one JSON object per scenario and a table. `--churn` makes every push add or settle a thread, as `STRESS_CHURN=1` does. `--motion` runs Chrome without reduced motion, so pushes run View Transitions, and the table then shows transitions per push. `T` is a tiny scenario for a quick check. One run at a time: a lock folder in the temp folder holds other runs back. The data is synthetic. The child processes get a temp folder as `HOME`.
 
 ## Commands
 

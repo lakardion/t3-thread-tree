@@ -114,6 +114,30 @@ export function sortTree(projects: Group[], snoozed = true, pins: ReadonlySet<st
 /** The `view-transition-name` of a thread row (`t`), a stack rail (`s`) or a section header (`sec`). */
 export const vtName = (kind: "t" | "s" | "sec", id: string): string => `${kind}-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
+/** How a push changes the row order: `moved` rows left their relative place, `stable` ids keep their place. */
+export type OrderDiff = { moved: number; stable: Set<string> };
+
+/** Above this many moved rows a push commits with no transition. */
+export const MAX_MOVED = 60;
+
+/** The names that stay off in a transition, or `null` when the transition must not run. No diff is a user switch. */
+export const vtSkip = (diff?: OrderDiff): ReadonlySet<string> | null =>
+  !diff ? new Set() : diff.moved > MAX_MOVED ? null : new Set([...diff.stable].map((id) => vtName("t", id)));
+
+/**
+ * Sets the `view-transition-name` of each `[data-vt]` row that is not in `skip` and not inside a leaving (`inert`) row.
+ * In the flat layout `stable` also holds section keys; their `t-` names match no row.
+ */
+export const nameRows = (root: ParentNode, skip: ReadonlySet<string>) => {
+  for (const el of root.querySelectorAll<HTMLElement>("[data-vt]"))
+    if (!skip.has(el.dataset.vt!) && !el.closest("[inert]")) el.style.viewTransitionName = el.dataset.vt!;
+};
+
+/** Removes every `view-transition-name` that `nameRows` set. */
+export const clearNames = (root: ParentNode) => {
+  for (const el of root.querySelectorAll<HTMLElement>("[data-vt]")) el.style.viewTransitionName = "";
+};
+
 /** One row of the flat list: a thread, or a PR stack that moves as one block. */
 export type FlatUnit =
   | { kind: "thread"; id: string; t: ThreadNode; project: Group; review: boolean }
