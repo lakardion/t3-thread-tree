@@ -23,7 +23,7 @@ The **Status** of a thread whose run waits on another thread. The row says "Wait
 _Avoid_: waiting (that word is for **Wait**)
 
 **Settled**:
-A thread that T3 marks as finished, by the user or by an agent. It leaves the default view and stays findable.
+A thread that T3 marks as finished, by the user or by an agent. It leaves the default view and stays findable. On a stack rail it can stay as a **Held row**.
 _Avoid_: archived, closed, done (done is a **Status**)
 
 **Snoozed**:
@@ -58,10 +58,31 @@ A tracker key in a thread title, such as `JED-4313` or `ENG-6081`. It groups the
 _Avoid_: ticket id, slug
 
 **PR stack**:
-A chain of dependent PRs. T3 reports every PR in a thread's stack.
+A chain of dependent PRs that `gh stack` links. T3 reports every PR in a thread's stack. It is always linear.
+_Avoid_: gh stack (that is the tool)
+
+**Virtual stack**:
+A chain of PRs whose base is the head branch of a PR in a **PR stack**, but that `gh stack` does not link to it. It shows as a **Branch rail** inside the group of that stack.
+_Avoid_: nested stack, sub-stack, plain base (that is a **PR graph** edge kind), nest (that is spawner nesting)
+
+**Joined stack**:
+A **PR stack** whose base is the head branch of a PR in another **PR stack** or a **Virtual stack**. It has no group of its own and shows as a **Branch rail**.
+_Avoid_: child stack, second stack
+
+**Stack unit**:
+A **PR stack** whose base is not a PR branch, with all its **Virtual stacks** and **Joined stacks**, at any depth. It places, folds and leaves the tree as one stack.
+_Avoid_: stack family, stack tree
+
+**Branch rail**:
+The indented rail of a **Virtual stack** or a **Joined stack**. It forks from the row of its parent PR, with a dotted line for a virtual link and a solid line for a joined one.
+_Avoid_: sub-rail, fork rail, nested rail
+
+**Held row**:
+A settled thread that stays on a stack rail while one or more threads of its **Stack unit** are not settled. It shows muted and does not count.
+_Avoid_: kept row, ghost row, settled row
 
 **Pile**:
-Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, for example "3 merged" or "2 more".
+Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, for example "3 merged", "2 more" or "⑂ 2 more" for a folded **Branch rail**.
 
 **Group**:
 A named set of rows in the tree: a **Project**, an **Issue key**, a **PR stack**, a **Lineage group**, the Reviews group, No project, or a Linear project or milestone.
@@ -72,7 +93,7 @@ A group of the flat view, with "Group by Status", that holds the threads of one 
 _Avoid_: status group, bucket
 
 **Context row**:
-A row that shows only to give context: a thread outside the statuses of its **Status section**, a settled thread, or a kept spawner in the "Needs you" filter. It shows muted and does not count.
+A row that shows only to give context: a thread outside the statuses of its **Status section**, a settled thread, a **Held row**, or a kept spawner in the "Needs you" filter. It shows muted and does not count.
 
 ### Placement
 
@@ -332,6 +353,7 @@ _Avoid_: mini window, small window, Needs-you window
 - A **PR graph** at All has one **Band** per **Project**. A **Map label** and a **Lineage group** are each one **Graph scope**.
 - A **Lineage group** never splits. It can hold several **Map labels**, and a **Map label** can hold the label of a sub-map, at the place of its **Map thread**.
 - One **Map key** can label parts of two **Lineage groups**; its map scope spans both.
+- The **Virtual stacks** and **Joined stacks** of a **Stack unit** share the group of the **PR stack** at its base and leave the tree with it, all at once.
 - The keyless threads of one **PR stack** share one group, named after the bottom open PR, or the first PR of the stack when no PR is open (`PR stack #61`).
 
 ## Example dialogue
