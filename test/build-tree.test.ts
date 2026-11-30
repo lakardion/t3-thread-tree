@@ -2162,7 +2162,10 @@ describe("virtual stacks", () => {
     const tree = build(raws);
     const group = stackOf(tree);
     expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Virtual"]);
-    expect(group.threads[2]).toMatchObject({ stack: null, branch: { kind: "virtual", pos: 1, total: 1, parent: 2 } });
+    expect(group.threads[2]).toMatchObject({
+      stack: null,
+      branch: { kind: "virtual", pos: 1, total: 1, parent: 2, chain: 10, depth: 1 },
+    });
     expect(group.threads[1].branch).toBeUndefined();
   });
 
@@ -2185,8 +2188,8 @@ describe("virtual stacks", () => {
     expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Virtual", "Joined one", "Joined two"]);
     expect(group.threads.map((t) => t.stack?.total)).toEqual([2, 2, undefined, undefined, undefined]);
     expect(group.threads.slice(3).map((t) => t.branch)).toEqual([
-      { kind: "joined", pos: 1, total: 2, parent: 2, at: 1 },
-      { kind: "joined", pos: 2, total: 2, parent: 2, at: 2 },
+      { kind: "joined", pos: 1, total: 2, parent: 2, chain: 20, depth: 1, at: 1 },
+      { kind: "joined", pos: 2, total: 2, parent: 2, chain: 20, depth: 1, at: 2 },
     ]);
   });
 

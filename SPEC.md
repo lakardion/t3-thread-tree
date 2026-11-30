@@ -743,7 +743,7 @@ GitHub changes the base of a nested PR when the branch of its parent PR is delet
 
 - **Branch rail.** A virtual or joined stack shows under the row of its parent PR, 20 px in for each depth. A curved elbow joins it to the parent column. A dotted line marks a virtual link only. A joined stack uses a solid line. A branch on a merged parent PR stays under that row.
 - **Chip.** A virtual stack row shows a dashed chip with its place in its chain and its parent PR, for example `⑂ 1/2 on #102`. A joined stack row shows a solid chip, for example `⧉ 1/2 on #104`. The chip shows on every rail, the small stack rail of a Lineage group included. Main rail rows keep the look of today, and their `⧉ n/m` counts only the parent gh stack PRs.
-- **Tally.** The header stops stay the parent gh stack PRs. A stop with branches adds a tally, for example `⑂3 ⧉2` (virtual and joined branches). The merged pile shows the tally of its merged parent PRs.
+- **Tally.** The header stops stay the parent gh stack PRs. A stop with branches adds a tally, for example `⑂3 ⧉2` (virtual and joined stack PRs under the stop, at any depth). The merged pile shows the tally of its merged parent PRs.
 
 ### Folds
 

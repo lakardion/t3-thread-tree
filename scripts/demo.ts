@@ -197,6 +197,10 @@ const threads: Thread[] = [
     createdAt: ago(290),
     prs: [pr(2121, "created", "open", { head: "shop-card-icons-dark", base: "shop-card-icons" })],
   }),
+  t("Card icon sizes", {
+    createdAt: ago(285),
+    prs: [pr(2122, "created", "open", { head: "shop-card-icons-sizes", base: "shop-card-icons" })],
+  }),
   t("SHOP-420 · Wallet pass export", { createdAt: ago(280), prs: walletStack(2130) }),
   t("Wallet pass layout", { createdAt: ago(270), prs: walletStack(2131) }),
   t("Review #2088 SHOP-398", { prs: [pr(2088, "agent")] }),

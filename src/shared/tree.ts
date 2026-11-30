@@ -111,8 +111,17 @@ export type ThreadNode = {
   /**
    * Set on a thread of a virtual or joined stack that places with its parent gh stack. `pos` is the place of its PR
    * in the branch, null when it has none. `at` is its index in the unit's thread order. `parent` is the number of the PR the branch forks from.
+   * `chain` is the number of the first PR of the branch. `depth` is 1 on the parent gh stack and one more per nesting.
    */
-  branch?: { kind: "virtual" | "joined"; pos: number | null; total: number; parent: number; at: number };
+  branch?: {
+    kind: "virtual" | "joined";
+    pos: number | null;
+    total: number;
+    parent: number;
+    chain: number;
+    depth: number;
+    at: number;
+  };
   prs: PrNode[];
   detail: Detail;
   children: ThreadNode[];

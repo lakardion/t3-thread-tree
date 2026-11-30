@@ -117,6 +117,9 @@ import {
   labelPill,
   linearHref,
   prTone,
+  railLines,
+  type RailItem,
+  type RailLines,
   railRows,
   railView,
   shortDate,
@@ -2264,9 +2267,12 @@ function PileButton({
   merged,
   rail,
   onClick,
+  tally,
 }: {
   tones: string[];
   caption: string;
+  /** The branch tally after the caption. */
+  tally?: ReactNode;
   label: string;
   expanded?: boolean;
   merged?: boolean;
@@ -2307,8 +2313,65 @@ function PileButton({
         )}
       >
         {caption}
+        {tally}
       </span>
     </button>
+  );
+}
+
+/** The count of virtual (`⑂`) and joined (`⧉`) stack PRs under a stop. Nothing when there are none. */
+function Tally({ tally }: { tally?: { v: number; g: number } }) {
+  if (!tally) return null;
+  const { v, g } = tally;
+  return (
+    <span
+      className="ml-1 border-l pl-1 text-muted-foreground"
+      title={[v > 0 && `${v} virtual stack PRs`, g > 0 && `${g} joined stack PRs`].filter(Boolean).join(", ")}
+    >
+      {v > 0 && `⑂${v}`}
+      {v > 0 && g > 0 && " "}
+      {g > 0 && `⧉${g}`}
+    </span>
+  );
+}
+
+const branchX = (col: number) => col * 20 + 9;
+const branchBorder = (dotted: boolean, c: string) => `2px ${dotted ? "dotted" : "solid"} ${c}`;
+
+/** The lines of a branch row, in a gutter of 20 px per column: lines passing by, the elbow of a chain start, and the node column. */
+function BranchLines({ l, color, y }: { l: RailLines; color: string; y: number }) {
+  const tone = `color-mix(in oklch, ${color} 45%, transparent)`;
+  const muted = "color-mix(in oklch, var(--muted-foreground) 45%, transparent)";
+  const seg = (top: number, height: number | string, col: number, dotted: boolean, c = tone) => ({
+    position: "absolute" as const,
+    left: branchX(col),
+    top,
+    height,
+    width: 0,
+    borderLeft: branchBorder(dotted, c),
+  });
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {l.through.map((t) => (
+        <span key={t.col} style={seg(0, "100%", t.col, t.dotted, muted)} />
+      ))}
+      {l.elbow && (
+        <span
+          style={{
+            position: "absolute",
+            left: branchX(l.depth - 1),
+            top: 0,
+            width: 18,
+            height: y,
+            borderLeft: branchBorder(l.elbow.dotted, tone),
+            borderBottom: branchBorder(l.elbow.dotted, tone),
+            borderBottomLeftRadius: 10,
+          }}
+        />
+      )}
+      {l.above && <span style={seg(0, y, l.depth, l.aboveDotted)} />}
+      {l.below && <span style={seg(y, `calc(100% - ${y}px)`, l.depth, l.belowDotted)} />}
+    </span>
   );
 }
 
@@ -2336,6 +2399,8 @@ function CopiedToast({ number, onClose }: { number: number; onClose: () => void 
  * Key groups of one PR stack. The header is a line of stops from the base to the top PR; the body lists the
  * threads on a numbered line, one number per PR. Both are colored by PR state.
  */
+const railKey = (it: RailItem) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id);
+
 function StackRail({
   run,
   closed,
@@ -2369,6 +2434,9 @@ function StackRail({
   const mergedOpen = !closed.has(`merged:${id}`);
   const mergedRows = rows.filter(isMergedRow);
   const prCount = total + mergedRows.length;
+  const mergedTally = stops
+    .filter(isMergedStop)
+    .reduce((a, s) => ({ v: a.v + (s.tally?.v ?? 0), g: a.g + (s.tally?.g ?? 0) }), { v: 0, g: 0 });
   const openStops = stops.filter((s) => !isMergedStop(s));
   /** Below the narrow width a chain of 3+ open PRs shows only its first and last, with `+N` for the rest. */
   const short = openStops.length > 2;
@@ -2377,6 +2445,11 @@ function StackRail({
     .map((s) => s.label)
     .join("\n");
   const view = railView(rows, { open, mergedOpen });
+  const layout = railLines(view);
+  /** An item that leaves keeps its last lines while it collapses. */
+  const lastLines = useRef(new Map<string, RailLines>());
+  /* oxlint-disable-next-line react/refs -- a render-time cache that Presence reads for a leaving item */
+  view.forEach((it, i) => lastLines.current.set(railKey(it), layout[i]));
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
   /**
    * ponytail: fixed threshold; measure fit with a ResizeObserver if a fixed count proves too coarse.
@@ -2442,12 +2515,13 @@ function StackRail({
                 merged
                 tones={mergedRows.map(() => "var(--pr-merged)")}
                 caption={`${mergedRows.length} merged`}
+                tally={mergedTally.v + mergedTally.g > 0 ? <Tally tally={mergedTally} /> : undefined}
                 label={`${open && mergedOpen ? "Hide" : "Show"} ${mergedRows.length} merged PRs`}
                 expanded={open && mergedOpen}
                 onClick={open ? () => toggle(`merged:${id}`) : showAll}
               />
             )}
-            {openStops.map(({ id: stopId, label, p, n }, i) => (
+            {openStops.map(({ id: stopId, label, p, n, tally }, i) => (
               <span
                 key={stopId}
                 className={cn(
@@ -2467,7 +2541,10 @@ function StackRail({
                   <span
                     className={cn(
                       "h-0.5 w-4 transition-[margin,width] motion-reduce:transition-none",
-                      overlap && i > 0 && "w-0 group-focus-within/stops:w-4 group-hover/stops:w-4",
+                      overlap &&
+                        i > 0 &&
+                        !openStops[i - 1].tally &&
+                        "w-0 group-focus-within/stops:w-4 group-hover/stops:w-4",
                     )}
                     style={{ background: prTone(p) }}
                   />
@@ -2479,13 +2556,17 @@ function StackRail({
                   title={n ? `${n} of ${total} · ${label}` : label}
                   className={cn(
                     "relative z-10 inline-flex items-center gap-1 rounded-full border bg-card px-1.5 py-px font-mono text-[11px] transition-[margin,width] hover:underline motion-reduce:transition-none",
-                    overlap && i > 0 && "-ml-2.5 group-focus-within/stops:ml-0 group-hover/stops:ml-0",
+                    overlap &&
+                      i > 0 &&
+                      !openStops[i - 1].tally &&
+                      "-ml-2.5 group-focus-within/stops:ml-0 group-hover/stops:ml-0",
                     p?.draft && "border-dashed",
                   )}
                   style={{ borderColor: prTone(p) }}
                 >
                   <span className="size-1.5 rounded-full" style={{ background: prTone(p) }} />
                   {stopLabel(n, p?.n)}
+                  <Tally tally={tally} />
                 </a>
               </span>
             ))}
@@ -2532,9 +2613,10 @@ function StackRail({
         </div>
         {view.length > 0 && (
           <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
-            <Presence items={view} keyOf={(it) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id)}>
+            <Presence items={view} keyOf={railKey}>
               {(item) => {
-                const line = { y: 18, above: item !== view[0], below: item !== view.at(-1) };
+                const l = layout[view.indexOf(item)] ?? lastLines.current.get(railKey(item))!;
+                const line = { y: 18, above: l.above, below: l.below };
                 if (item.kind === "pile") {
                   const merged = item.what === "merged";
                   const count = item.rows.length;
@@ -2553,6 +2635,25 @@ function StackRail({
                   );
                 }
                 const r = item.row;
+                if (l.depth > 0) {
+                  return (
+                    <li className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
+                      <BranchLines l={l} color={prTone(r.t.prs[0])} y={18} />
+                      <span className="absolute inset-y-0" style={{ left: l.depth * 20 }}>
+                        <RailNode
+                          y={18}
+                          above={false}
+                          below={false}
+                          color={prTone(r.t.prs[0])}
+                          n={r.t.branch?.pos ?? r.n}
+                        />
+                      </span>
+                      <ul className="m-0 list-none p-0">
+                        <ThreadRow t={r.t} chip={r.chip} inStack />
+                      </ul>
+                    </li>
+                  );
+                }
                 return (
                   <li className="relative pl-6 max-narrow:pl-5">
                     <RailNode

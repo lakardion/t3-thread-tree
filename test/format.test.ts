@@ -15,6 +15,7 @@ import {
   prTone,
   type RailRow,
   railRows,
+  railLines,
   railView,
   stackRuns,
   stopLabel,
@@ -163,7 +164,7 @@ describe("railRows", () => {
       ...t("v", null),
       stack: null,
       prs: [pr(200)],
-      branch: { kind: "virtual", pos: 1, total: 1, parent: 102, at: 0 },
+      branch: { kind: "virtual", pos: 1, total: 1, parent: 102, chain: 200, depth: 1, at: 0 },
     } as unknown as ThreadNode;
     const { stops, rows } = railRows([g("PR stack #101", [t("a", 1), t("b", 2), branch])]);
     expect(stops.map((s) => s.p?.n)).toEqual([101, 102]);
@@ -179,7 +180,7 @@ describe("railRows", () => {
       ({
         ...t(id, null),
         stack: null,
-        branch: { kind: "joined", pos: at + 1, total: 2, parent: 1, at },
+        branch: { kind: "joined", pos: at + 1, total: 2, parent: 1, chain: 300, depth: 1, at },
       }) as unknown as ThreadNode;
     const { rows } = railRows([g("PR stack #101", [t("a", 1), br("late", 1)]), g("WEB-1", [br("early", 0)])]);
     expect(rows.map((r) => r.t.id)).toEqual(["a", "early", "late"]);
@@ -189,7 +190,7 @@ describe("railRows", () => {
     const branch = {
       ...t("v", null),
       stack: null,
-      branch: { kind: "joined", pos: 1, total: 1, parent: 1, at: 0 },
+      branch: { kind: "joined", pos: 1, total: 1, parent: 1, chain: 300, depth: 1, at: 0 },
     } as unknown as ThreadNode;
     expect(railRows([g("WEB-1", [branch])]).stops).toEqual([]);
   });
@@ -455,5 +456,112 @@ describe("railView", () => {
   });
   test("no merged rows give no merged pile", () => {
     expect(show(rows.slice(2), true, false)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("branch rail", () => {
+  const pr = (n: number) => ({ n }) as PrNode;
+  const main = (id: string, pos: number) =>
+    ({ id, key: null, stack: { pos, total: 3 }, prs: [pr(100 + pos)], children: [] }) as unknown as ThreadNode;
+  type B = {
+    kind?: "virtual" | "joined";
+    pos?: number | null;
+    parent: number;
+    chain: number;
+    depth?: number;
+    at: number;
+  };
+  const br = (id: string, n: number, b: B) =>
+    ({
+      id,
+      key: null,
+      stack: null,
+      prs: [pr(n)],
+      children: [],
+      branch: { kind: "virtual", pos: 1, total: 1, depth: 1, ...b },
+    }) as unknown as ThreadNode;
+  const g = (threads: ThreadNode[]): Group => ({ id: "s", label: "PR stack #101", kind: "key", groups: [], threads });
+  const ids = (threads: ThreadNode[]) => railRows([g(threads)]).rows.map((r) => r.t.id);
+  const mains = [main("a", 1), main("b", 2), main("c", 3)];
+
+  test("a chain sits right after the row that holds its parent PR; a nested chain follows its parent row", () => {
+    expect(
+      ids([
+        ...mains,
+        br("v1", 200, { parent: 102, chain: 200, at: 0 }),
+        br("v2", 201, { parent: 102, chain: 200, pos: 2, at: 1 }),
+        br("n1", 300, { parent: 200, chain: 300, depth: 2, at: 2 }),
+      ]),
+    ).toEqual(["a", "b", "v1", "n1", "v2", "c"]);
+  });
+
+  test("two chains on one parent keep `at` order and do not interleave", () => {
+    expect(
+      ids([
+        ...mains,
+        br("y1", 400, { parent: 101, chain: 400, at: 2 }),
+        br("x1", 200, { parent: 101, chain: 200, at: 0 }),
+        br("x2", 201, { parent: 101, chain: 200, pos: 2, at: 1 }),
+      ]),
+    ).toEqual(["a", "x1", "x2", "y1", "b", "c"]);
+  });
+
+  test("a chain whose parent PR has no row goes at the end", () => {
+    expect(ids([...mains, br("lost", 200, { parent: 999, chain: 200, at: 0 })])).toEqual(["a", "b", "c", "lost"]);
+  });
+
+  test("a stop tallies the branch rows with a PR under it, at any depth", () => {
+    const { stops } = railRows([
+      g([
+        ...mains,
+        br("v1", 200, { parent: 102, chain: 200, at: 0 }),
+        br("j1", 300, { kind: "joined", parent: 200, chain: 300, depth: 2, at: 1 }),
+        br("none", 301, { kind: "joined", pos: null, parent: 200, chain: 300, depth: 2, at: 2 }),
+      ]),
+    ]);
+    expect(stops.map((s) => s.tally)).toEqual([undefined, { v: 1, g: 1 }, undefined]);
+  });
+
+  test("a closed rail keeps the two bottom main stops and piles the branch rows after the last kept row", () => {
+    const rows = railRows([g([...mains, br("v1", 200, { parent: 102, chain: 200, at: 0 })])]).rows;
+    const view = railView(rows, { open: false, mergedOpen: false });
+    expect(view.map((i) => (i.kind === "row" ? i.row.t.id : i.what))).toEqual(["a", "b", "more"]);
+    expect(view[2]).toMatchObject({ rows: [{ t: { id: "v1" } }, { t: { id: "c" } }] });
+  });
+
+  test("a branch under the top kept stop leaves the more pile at the end", () => {
+    const rows = railRows([g([...mains, br("v1", 200, { parent: 101, chain: 200, at: 0 })])]).rows;
+    const view = railView(rows, { open: false, mergedOpen: false });
+    expect(view.map((i) => (i.kind === "row" ? i.row.t.id : i.what))).toEqual(["a", "b", "more"]);
+    expect(view[2]).toMatchObject({ rows: [{ t: { id: "c" } }, { t: { id: "v1" } }] });
+  });
+
+  test("railLines: elbow on the first row of a chain, a through line while the main rail goes on", () => {
+    const rows = railRows([
+      g([
+        ...mains,
+        br("v1", 200, { parent: 101, chain: 200, at: 0 }),
+        br("j1", 300, { kind: "joined", parent: 101, chain: 300, at: 1 }),
+      ]),
+    ]).rows;
+    const items = rows.map((row) => ({ kind: "row" as const, row }));
+    const l = railLines(items);
+    expect(items.map((i) => i.row.t.id)).toEqual(["a", "v1", "j1", "b", "c"]);
+    expect(l[0]).toMatchObject({ depth: 0, above: false, below: true });
+    expect(l[1]).toMatchObject({
+      depth: 1,
+      elbow: { dotted: true },
+      through: [{ col: 0, dotted: false }],
+      above: false,
+    });
+    expect(l[2]).toMatchObject({ elbow: { dotted: false } });
+    expect(l[4]).toMatchObject({ depth: 0, above: true, below: false });
+  });
+
+  test("railLines: a main row has a line below when only a branch follows it", () => {
+    const rows = railRows([g([main("a", 1), br("v1", 200, { parent: 101, chain: 200, at: 0 })])]).rows;
+    const l = railLines(rows.map((row) => ({ kind: "row" as const, row })));
+    expect(l[0].below).toBe(true);
+    expect(l[1]).toMatchObject({ elbow: { dotted: true }, below: false });
   });
 });

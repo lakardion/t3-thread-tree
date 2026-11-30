@@ -21,14 +21,22 @@ export const ownPos = (g: Group): number | undefined =>
 /** The label of a stack stop: its PR number, or its position when it has no PR. */
 export const stopLabel = (n: number | undefined, pr: number | undefined): string => (pr ? `#${pr}` : n ? `${n}` : "");
 
-export type RailStop = { id: string; label: string; p: PrNode | undefined; n: number | undefined };
+/** `tally` counts the virtual (`v`) and joined (`g`) branch rows with a PR that hang under a main stop. */
+export type RailStop = {
+  id: string;
+  label: string;
+  p: PrNode | undefined;
+  n: number | undefined;
+  tally?: { v: number; g: number };
+};
 export type RailRow = { t: ThreadNode; chip: string | undefined; stop: RailStop; n: number | undefined };
 
 /**
  * The stops and rows of one stack run. Each thread with a stack position is a stop, in position order;
  * a group with no such thread is one stop. A row with no stop of its own takes its group's first stop.
  * A stop's number is its stack position, so it stays right when a filter hides other stops.
- * Branch rows follow the main rows of the run, in unit order.
+ * Each branch chain sits after the row that holds its parent PR, a nested chain after its parent branch row.
+ * A chain whose parent has no row goes last. Chains keep unit order, rows in a chain keep their place.
  */
 export function railRows(run: Group[]): { stops: RailStop[]; rows: RailRow[] } {
   const stops: RailStop[] = [];
@@ -52,7 +60,31 @@ export function railRows(run: Group[]): { stops: RailStop[]; rows: RailRow[] } {
     });
   }
   branches.sort((a, b) => a.t.branch!.at - b.t.branch!.at);
-  return { stops, rows: [...rows, ...branches] };
+  const chains = new Map<number, RailRow[]>();
+  for (const r of branches) chains.set(r.t.branch!.chain, [...(chains.get(r.t.branch!.chain) ?? []), r]);
+  for (const c of chains.values()) c.sort((a, b) => (a.t.branch!.pos ?? Infinity) - (b.t.branch!.pos ?? Infinity));
+  const out: RailRow[] = [];
+  const placed = new Set<number>();
+  const place = (r: RailRow, root: RailStop | undefined) => {
+    out.push(r);
+    const b = r.t.branch;
+    if (root && b && b.pos !== null) {
+      root.tally ??= { v: 0, g: 0 };
+      root.tally[b.kind === "virtual" ? "v" : "g"] += 1;
+    }
+    for (const [chain, c] of chains) {
+      if (placed.has(chain) || !r.t.prs.some((p) => p.n === c[0].t.branch!.parent)) continue;
+      placed.add(chain);
+      c.forEach((x) => place(x, root));
+    }
+  };
+  for (const r of rows) place(r, r.stop);
+  for (const [chain, c] of chains)
+    if (!placed.has(chain)) {
+      placed.add(chain);
+      c.forEach((x) => place(x, undefined));
+    }
+  return { stops, rows: out };
 }
 
 /** A stop with no number whose PR is merged. */
@@ -72,19 +104,82 @@ export function railView(rows: RailRow[], { open, mergedOpen }: { open: boolean;
   const rest = rows.filter((r) => !merged.includes(r));
   const kept = new Set(
     rest
+      .filter((r) => !r.t.branch)
       .map((r) => r.stop.id)
       .filter((id, i, ids) => ids.indexOf(id) === i)
       .slice(0, 2),
   );
-  const more = open ? [] : rest.filter((r) => !kept.has(r.stop.id));
+  const more = open ? [] : rest.filter((r) => r.t.branch || !kept.has(r.stop.id));
   const items: RailItem[] = [];
   for (const row of rows) {
     const what = merged.includes(row) ? "merged" : more.includes(row) ? "more" : null;
     if (!what) items.push({ kind: "row", row });
-    else if (!items.some((i) => i.kind === "pile" && i.what === what))
-      items.push({ kind: "pile", what, rows: what === "merged" ? merged : more });
+    else if (what === "merged" && !items.some((i) => i.kind === "pile"))
+      items.push({ kind: "pile", what, rows: merged });
+  }
+  /** The `more` pile comes last; its first row is the first one after the last kept row. */
+  if (more.length > 0) {
+    const last = Math.max(-1, ...items.flatMap((i) => (i.kind === "row" ? [rows.indexOf(i.row)] : [])));
+    const lead = more.find((r) => rows.indexOf(r) > last);
+    items.push({ kind: "pile", what: "more", rows: lead ? [lead, ...more.filter((r) => r !== lead)] : more });
   }
   return items;
+}
+
+export type RailLines = {
+  depth: number;
+  /** Columns left of the node whose line passes the row. */
+  through: { col: number; dotted: boolean }[];
+  /** The elbow from the column left of the node, on the first row of a chain. */
+  elbow?: { dotted: boolean };
+  above: boolean;
+  aboveDotted: boolean;
+  below: boolean;
+  belowDotted: boolean;
+};
+
+/**
+ * The rail lines of each item: the node column, the lines that pass by it and the elbow of a chain.
+ * A line is dotted when the row it leads to is virtual.
+ */
+export function railLines(items: RailItem[]): RailLines[] {
+  const branchOf = (it: RailItem | undefined) => (it?.kind === "row" ? it.row.t.branch : undefined);
+  const depth = (it: RailItem) => branchOf(it)?.depth ?? 0;
+  const seen = new Set<number>();
+  const starts = items.map((it) => {
+    const c = branchOf(it)?.chain;
+    return c !== undefined && !seen.has(c) && !!seen.add(c);
+  });
+  const dotted = (i: number | undefined) => i !== undefined && branchOf(items[i])?.kind === "virtual";
+  /** The next item at column `c` before the rail leaves it. A chain start at `c` hangs off the column to its left. */
+  const nextAt = (i: number, c: number) => {
+    for (let j = i + 1; j < items.length; j++) {
+      const d = depth(items[j]);
+      if (d < c) return undefined;
+      if (d === c) return c > 0 && starts[j] ? undefined : j;
+    }
+    return undefined;
+  };
+  return items.map((it, i) => {
+    const d = depth(it);
+    const start = d > 0 && starts[i];
+    const through: RailLines["through"] = [];
+    for (let c = 0; c < d; c++) {
+      const next = nextAt(i, c);
+      if (next !== undefined) through.push({ col: c, dotted: dotted(next) });
+    }
+    const next = nextAt(i, d);
+    const childStart = i + 1 < items.length && depth(items[i + 1]) === d + 1 && starts[i + 1];
+    return {
+      depth: d,
+      through,
+      elbow: start ? { dotted: dotted(i) } : undefined,
+      above: d === 0 ? i > 0 : !start,
+      aboveDotted: !start && dotted(i),
+      below: next !== undefined || childStart,
+      belowDotted: dotted(next),
+    };
+  });
 }
 
 /**
