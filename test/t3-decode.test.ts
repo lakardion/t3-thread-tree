@@ -87,7 +87,12 @@ const full = {
       stack: {
         base: "main",
         number: 4,
-        layers: [{ number: 6, state: "merged" }, { number: 7, state: "open" }, { number: "8", state: "open" }, null],
+        layers: [
+          { number: 6, state: "merged", headBranch: "h6" },
+          { number: 7, state: "open" },
+          { number: "8", state: "open" },
+          null,
+        ],
       },
       snapshot: {
         state: "merged",
@@ -170,6 +175,7 @@ describe("decodeThread", () => {
           stackNumber: 4,
           stackLayers: [7],
           stackSlots: [6, 7],
+          stackHeads: ["h6", null],
           title: "Fix",
           additions: 10,
           deletions: 2,
@@ -273,6 +279,7 @@ describe("decodeThread", () => {
       stackNumber: null,
       stackLayers: null,
       stackSlots: null,
+      stackHeads: null,
       title: null,
       additions: null,
       deletions: null,
@@ -292,9 +299,9 @@ describe("decodeThread", () => {
         { number: 2, stack: { layers: [] } },
       ],
     })!.prs;
-    expect(prs.map((p) => [p.stackLayers, p.stackSlots])).toEqual([
-      [null, null],
-      [[], []],
+    expect(prs.map((p) => [p.stackLayers, p.stackSlots, p.stackHeads])).toEqual([
+      [null, null, null],
+      [[], [], []],
     ]);
   });
 

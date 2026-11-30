@@ -36,6 +36,8 @@ export type Pr = {
   stackLayers: number[] | null;
   /** All PR numbers of the stack, merged ones too, base first. */
   stackSlots: number[] | null;
+  /** Head branch of each stack slot, parallel to `stackSlots`. */
+  stackHeads: (string | null)[] | null;
   title: string | null;
   additions: number | null;
   deletions: number | null;
@@ -167,7 +169,7 @@ const PrSchema = v.pipe(
     stack: obj({
       base: S,
       number: N,
-      layers: v.fallback(v.nullable(v.array(obj({ state: Any, number: N }))), null),
+      layers: v.fallback(v.nullable(v.array(obj({ state: Any, number: N, headBranch: S }))), null),
     }),
     snapshot: obj({
       state: S,
@@ -205,6 +207,7 @@ const PrSchema = v.pipe(
     stackNumber: stack.number,
     stackLayers: stack.layers?.flatMap((l) => (l.state === "open" && l.number !== null ? [l.number] : [])) ?? null,
     stackSlots: stack.layers?.flatMap((l) => (l.number !== null ? [l.number] : [])) ?? null,
+    stackHeads: stack.layers?.flatMap((l) => (l.number !== null ? [l.headBranch] : [])) ?? null,
     title: s.title,
     additions: s.additions,
     deletions: s.deletions,

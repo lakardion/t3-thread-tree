@@ -112,6 +112,7 @@ const pr = (n: number, source: string, state = "open", over: Partial<Pr> = {}): 
   stackNumber: null,
   stackLayers: null,
   stackSlots: null,
+  stackHeads: null,
   title: null,
   additions: null,
   deletions: null,
@@ -132,6 +133,7 @@ const dsPr = (n: number, head: string, base: string, over: Partial<Pr> = {}) =>
     stackNumber: 91,
     stackLayers: DS_STACK,
     stackSlots: DS_STACK,
+    stackHeads: null,
     ...over,
   });
 const request = (kind: string, blocking: boolean | null = null) => ({ kind, createdAt: ago(12), blocking });
