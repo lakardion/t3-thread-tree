@@ -22,7 +22,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Looks done.** Find the threads that look finished and settle them in one step, with undo.
 - **Your own order.** Pin rows, drag rows, and pick the grouping rules in Settings.
 - **Keyboard first.** Cmd+K finds any thread. Press `?` to see every key.
-- **Workflows.** Land a PR stack, review a PR, address PR comments and run a morning catch-up. Settings tells what each workflow does and what it needs. See [Workflows setup](docs/workflows.md).
+- **Workflows (experimental).** Land a PR stack, review a PR, address PR comments and run a morning catch-up. Settings tells what each workflow does and what it needs. See [Workflows setup](docs/workflows.md).
 
 ![The Needs you filter in dark mode, with Catch-up lines under the waiting rows](docs/needs-you.png)
 
