@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { VARIANTS_opus } from "./workflow-info.opus.prototype.tsx";
 import { PROTO_WORKFLOWS, type ProtoWorkflow } from "./workflow-info.prototype-data.ts";
 
 /** Each variant renders the whole Workflows group from the fake workflows. */
@@ -12,7 +13,7 @@ export type VariantProps = { workflows: ProtoWorkflow[] };
 type Variant = { id: string; label: string; model: string; Component: ComponentType<VariantProps> };
 
 /** Variants register here. */
-const VARIANTS: Variant[] = [];
+const VARIANTS: Variant[] = [...VARIANTS_opus];
 
 export function WorkflowInfoProto() {
   const [id, setId] = useState(() => new URLSearchParams(location.search).get("variant") ?? VARIANTS[0]?.id);
