@@ -1841,6 +1841,7 @@ function ThreadRow({
                   <Layers role="img" aria-label={noPrLabel} />
                 </Badge>
               ))}
+            {t.branch && <BranchChip b={t.branch} />}
             <LabelPill t={t} />
             {t.prs.slice(0, 2).map((p, i) => (
               <PrChip key={p.n} p={p} className={cn(i > 0 && "max-slim:hidden")} />
@@ -1893,6 +1894,22 @@ function ThreadRow({
     </Collapsible>
   );
   return <Sortable sort={sort}>{render}</Sortable>;
+}
+
+/** The chip of a thread in a virtual or joined stack: its place in the branch and the PR the branch forks from. */
+function BranchChip({ b }: { b: NonNullable<ThreadNode["branch"]> }) {
+  const virtual = b.kind === "virtual";
+  const place = b.pos === null ? "" : `${b.pos}/${b.total}`;
+  return (
+    <Badge
+      variant="quiet"
+      size="chip"
+      className={cn("font-mono", virtual && "border-dashed")}
+      title={`${virtual ? "Virtual" : "Joined"} stack${place && ` ${b.pos} of ${b.total}`}, on #${b.parent}`}
+    >
+      {`${virtual ? "⑂" : "⧉"}${place && ` ${place}`} on #${b.parent}`}
+    </Badge>
+  );
 }
 
 /** The PR stack rail of consecutive members in a Map group: it folds through its dots and piles, with no drag. */

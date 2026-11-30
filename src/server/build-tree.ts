@@ -34,7 +34,7 @@ import {
   type RunsSnapshot,
   type Thread,
 } from "./t3.ts";
-import { matchUnits, STACK_SOURCES, type Links, type Stack } from "./virtual-stacks.ts";
+import { matchUnits, STACK_SOURCES, type Links, type Stack, type Unit } from "./virtual-stacks.ts";
 
 /** Review threads sit in Reviews, whatever their key. */
 const isReview = (t: { title: string }) => isReviewTitle(t.title);
@@ -497,10 +497,10 @@ function prepare(input: BuildInput) {
       isStep: (id) => !!all.get(id)?.workflowRun,
       keyOf: input.mapKeyOf ?? (() => null),
       createdKey: created,
-      stacks: stacks.map((st) =>
-        st.threads
-          .filter((t) => visible.has(t.id))
-          .map((t) => nodes.get(t.id)!)
+      stacks: stacks.map((_, si) =>
+        [...visible.keys()]
+          .filter((id) => stackIdOf.get(id) === si)
+          .map((id) => nodes.get(id)!)
           .toSorted(byPos)
           .map((n) => n.id),
       ),
@@ -578,8 +578,44 @@ function prepare(input: BuildInput) {
     return { claims, added, marks };
   };
 
-  return { stacks, stackIdOf, nodes, all, groupLineage, units };
+  /**
+   * Puts the threads of each stack unit in the stack of its parent gh stack, after its own threads. Branch threads
+   * leave the main rail count: it counts the parent gh stack only.
+   */
+  const joinUnits = () => {
+    for (const u of units) {
+      const { slots, threads } = stacks[u.root];
+      for (const t of threads) {
+        const n = nodes.get(t.id);
+        if (n && n.slot === undefined) n.slot = slots.length;
+      }
+      u.threads.forEach((id, j) => {
+        stackIdOf.set(id, u.root);
+        const n = nodes.get(id);
+        if (!n) return;
+        n.slot = slots.length + 1 + j;
+        n.stack = null;
+        n.branch = branchOf(u, n.t, j);
+      });
+    }
+  };
+
+  return { stacks, stackIdOf, nodes, all, groupLineage, joinUnits };
 }
+
+/** The branch of `u` that holds a thread's PR, with the place of the thread's own PR in it. */
+const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
+  const own = ownPr(t)[0];
+  const nums = t.prs.filter((p) => p.source === "stack" && p.state === "open").map((p) => p.n);
+  if (own !== undefined) nums.unshift(own);
+  for (const n of nums) {
+    const b = u.branches.find((x) => x.prs.includes(n));
+    if (!b) continue;
+    const i = own === undefined ? -1 : b.prs.indexOf(own);
+    return { kind: b.kind, pos: i < 0 ? null : i + 1, total: b.prs.length, parent: b.parent, at };
+  }
+  return undefined;
+};
 
 /** The virtual links the unsettled threads show live: the pool of `prepare` with `settled` off. */
 export function liveLinks(threads: Iterable<Thread>, stored: Links): Links {
@@ -673,6 +709,7 @@ export function parseRules(raw: string | null): RuleId[] {
 /** Runs the rules on the pool in order, then lays the claims out as groups. */
 export function place(input: BuildInput, rules: RuleId[], layout: Layout): Group[] {
   const f: Facts = { ...prepare(input), input, layout, rules };
+  if (rules.includes("stack")) f.joinUnits();
   const pool = new Set(f.nodes.values());
   const entered = new Set(pool);
   const claims = new Map<Node, Claim>();
@@ -702,7 +739,7 @@ export function place(input: BuildInput, rules: RuleId[], layout: Layout): Group
       (n) => f.stackIdOf.get(n.id)!,
     );
     for (const [si, ns] of bySi)
-      if (ns.length > 1)
+      if (ns.length > 1 && ns.some((n) => !n.branch))
         for (const n of ns) {
           n.si = si;
           n.rail = railOf(f.stacks[si]);

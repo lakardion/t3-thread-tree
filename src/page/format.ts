@@ -28,24 +28,31 @@ export type RailRow = { t: ThreadNode; chip: string | undefined; stop: RailStop;
  * The stops and rows of one stack run. Each thread with a stack position is a stop, in position order;
  * a group with no such thread is one stop. A row with no stop of its own takes its group's first stop.
  * A stop's number is its stack position, so it stays right when a filter hides other stops.
+ * Branch rows follow the main rows of the run, in unit order.
  */
 export function railRows(run: Group[]): { stops: RailStop[]; rows: RailRow[] } {
   const stops: RailStop[] = [];
   const rows: RailRow[] = [];
+  const branches: RailRow[] = [];
   for (const g of run) {
     const chip = isKeyGroup(g) ? g.label : undefined;
     const byPos = g.threads.filter((t) => t.stack?.pos).toSorted((a, b) => a.stack!.pos! - b.stack!.pos!);
     const own = new Map(byPos.map((t) => [t.id, { id: t.id, label: g.label, p: t.prs[0], n: t.stack!.pos! }]));
     const merged = g.threads[0]?.prs[0]?.state === "merged" ? g.threads[0].prs[0] : undefined;
     const first = own.values().next().value ?? { id: g.id, label: g.label, p: ownPr(g) ?? merged, n: ownPos(g) };
-    stops.push(...(own.size ? own.values() : [first]));
+    if (!g.threads.every((t) => t.branch)) stops.push(...(own.size ? own.values() : [first]));
     [...byPos, ...g.threads.filter((x) => !own.has(x.id))].forEach((t, j) => {
+      if (t.branch) {
+        branches.push({ t, chip, stop: { id: t.id, label: g.label, p: t.prs[0], n: undefined }, n: undefined });
+        return;
+      }
       const stop = own.get(t.id);
       const numbered = stop ?? (!own.size && j === 0 ? first : undefined);
       rows.push({ t, chip, stop: stop ?? first, n: numbered?.n });
     });
   }
-  return { stops, rows };
+  branches.sort((a, b) => a.t.branch!.at - b.t.branch!.at);
+  return { stops, rows: [...rows, ...branches] };
 }
 
 /** A stop with no number whose PR is merged. */
