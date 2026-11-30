@@ -52,6 +52,24 @@ export function railGroups(parentId: string, run: ThreadNode[]): Group[] {
   }));
 }
 
+const RAIL_TONE = {
+  amber: ["bg-amber-500/40", "border-amber-500/40"],
+  muted: ["bg-muted-foreground/40", "border-muted-foreground/40"],
+} as const;
+
+/** The rail beside one item of a list: a straight line past it, or a rounded elbow into the last item. The parent `li` is `relative`. */
+export function RailLine({ last, tone }: { last: boolean; tone: keyof typeof RAIL_TONE }) {
+  const [bg, border] = RAIL_TONE[tone];
+  return last ? (
+    <span
+      aria-hidden
+      className={cn("absolute top-0 left-0 h-[18px] w-2 rounded-bl-[8px] border-b-2 border-l-2", border)}
+    />
+  ) : (
+    <span aria-hidden className={cn("absolute inset-y-0 left-0 w-0.5", bg)} />
+  );
+}
+
 const MAP_DOT =
   "absolute top-[18px] left-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-card";
 
@@ -238,23 +256,7 @@ export function MapGroup({
             <ul className="m-0 ml-[13px] list-none p-0 max-narrow:ml-[9px]">
               {items.map((el, i) => (
                 <li key={el.key} className="relative list-none pl-3 max-narrow:pl-2">
-                  {i < items.length - 1 ? (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "absolute inset-y-0 left-0 w-0.5",
-                        isMap ? "bg-amber-500/40" : "bg-muted-foreground/40",
-                      )}
-                    />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "absolute top-0 left-0 h-[18px] w-2 rounded-bl-[8px] border-b-2 border-l-2",
-                        isMap ? "border-amber-500/40" : "border-muted-foreground/40",
-                      )}
-                    />
-                  )}
+                  <RailLine last={i === items.length - 1} tone={isMap ? "amber" : "muted"} />
                   <ul className="m-0 flex list-none flex-col p-0">{el}</ul>
                 </li>
               ))}

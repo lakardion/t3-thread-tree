@@ -135,7 +135,7 @@ import { liveStream, type LiveState } from "./live.ts";
 import { SetupDialog } from "./local-setup-dialog.tsx";
 import { looksDone, parseSkip, pruneSkip, SKIP_KEY, type Skip } from "./looks-done.ts";
 import { LooksDoneButton, LooksDoneDialog, UndoToast } from "./looks-done.tsx";
-import { MapGroup, railGroups, railRuns } from "./map-group.tsx";
+import { MapGroup, RailLine, railGroups, railRuns } from "./map-group.tsx";
 import {
   countHeader,
   emptyKind,
@@ -1703,6 +1703,7 @@ function ThreadRow({
   review?: boolean;
 }) {
   const now = useContext(Now);
+  const runs = railRuns(t.children);
   const time = blockTime(block ?? t, useContext(ShowSnoozed));
   const { open, toggle, show } = useContext(Details);
   const section = useContext(Section);
@@ -1871,15 +1872,20 @@ function ThreadRow({
           <DetailBlock t={t} age={time.by ? ageTip(t, time) : undefined} />
         </CollapsibleContent>
         {t.children.length > 0 && (
-          <ul className="m-0 list-none pl-2.5 max-narrow:pl-1.5">
-            <Presence items={railRuns(t.children)} keyOf={(e) => e[0].id}>
-              {(e) =>
-                e.length > 1 ? (
-                  <MapRail run={railGroups(t.id, e)} />
-                ) : (
-                  <NodeRow t={e[0]} inStack={inStack} pin={false} />
-                )
-              }
+          <ul className="m-0 ml-[13px] list-none p-0 max-narrow:ml-[9px]">
+            <Presence items={runs} keyOf={(e) => e[0].id}>
+              {(e) => (
+                <li className="relative list-none pl-2 max-narrow:pl-1.5">
+                  <RailLine last={e === runs.at(-1)} tone="muted" />
+                  <ul className="m-0 flex list-none flex-col p-0">
+                    {e.length > 1 ? (
+                      <MapRail run={railGroups(t.id, e)} />
+                    ) : (
+                      <NodeRow t={e[0]} inStack={inStack} pin={false} />
+                    )}
+                  </ul>
+                </li>
+              )}
             </Presence>
           </ul>
         )}
