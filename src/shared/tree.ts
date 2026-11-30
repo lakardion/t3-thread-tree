@@ -108,6 +108,11 @@ export type ThreadNode = {
   snoozedUntil: string | null;
   /** `pos` is null when the thread created no PR in the stack. */
   stack: { pos: number | null; total: number } | null;
+  /**
+   * Set on a thread of a virtual or joined stack that places with its parent gh stack. `pos` is the place of its PR
+   * in the branch, null when it has none. `at` is its index in the unit's thread order. `parent` is the number of the PR the branch forks from.
+   */
+  branch?: { kind: "virtual" | "joined"; pos: number | null; total: number; parent: number; at: number };
   prs: PrNode[];
   detail: Detail;
   children: ThreadNode[];

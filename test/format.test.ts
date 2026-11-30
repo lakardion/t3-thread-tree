@@ -158,6 +158,42 @@ describe("railRows", () => {
     });
   });
 
+  test("a branch row makes no stop in the header and has a stop of its own", () => {
+    const branch = {
+      ...t("v", null),
+      stack: null,
+      prs: [pr(200)],
+      branch: { kind: "virtual", pos: 1, total: 1, parent: 102, at: 0 },
+    } as unknown as ThreadNode;
+    const { stops, rows } = railRows([g("PR stack #101", [t("a", 1), t("b", 2), branch])]);
+    expect(stops.map((s) => s.p?.n)).toEqual([101, 102]);
+    expect(rows.map((r) => [r.t.id, r.n ?? null, r.stop.id, r.stop.p?.n])).toEqual([
+      ["a", 1, "a", 101],
+      ["b", 2, "b", 102],
+      ["v", null, "v", 200],
+    ]);
+  });
+
+  test("branch rows follow the main rows in unit order, across groups", () => {
+    const br = (id: string, at: number) =>
+      ({
+        ...t(id, null),
+        stack: null,
+        branch: { kind: "joined", pos: at + 1, total: 2, parent: 1, at },
+      }) as unknown as ThreadNode;
+    const { rows } = railRows([g("PR stack #101", [t("a", 1), br("late", 1)]), g("WEB-1", [br("early", 0)])]);
+    expect(rows.map((r) => r.t.id)).toEqual(["a", "early", "late"]);
+  });
+
+  test("a group of branch rows only adds no stop", () => {
+    const branch = {
+      ...t("v", null),
+      stack: null,
+      branch: { kind: "joined", pos: 1, total: 1, parent: 1, at: 0 },
+    } as unknown as ThreadNode;
+    expect(railRows([g("WEB-1", [branch])]).stops).toEqual([]);
+  });
+
   test("numbers keep the stack position when a filter hides other stops", () => {
     expect(show([g("WEB-2", [t("b", 2, "WEB-2")])])).toEqual({ stops: [102], rows: [["b", 2, "WEB-2"]] });
   });

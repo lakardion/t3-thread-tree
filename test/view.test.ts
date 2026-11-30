@@ -346,6 +346,15 @@ describe("flatten", () => {
     expect(flags[0]).toEqual(["t:rv", true, "p1"]);
     expect(flags.at(-1)).toEqual(["t:f", false, "p2"]);
   });
+  test("a unit with branch threads is one stack unit", () => {
+    const virtual = {
+      ...thread("v"),
+      stack: null,
+      branch: { kind: "virtual", pos: 1, total: 1, parent: 2 },
+    } as ThreadNode;
+    const [unit] = flatten([project("p", [branch("s1", [thread("c"), virtual], [], "st")])]);
+    expect(unit.kind === "stack" && unit.run.flatMap((g) => g.threads.map((t) => t.id))).toEqual(["c", "v"]);
+  });
   test("makes a stack run one unit and leaves subthreads in place", () => {
     const stack = out.find((u) => u.kind === "stack");
     expect(stack?.kind === "stack" && ids(stack.run)).toEqual(["s1", "s2"]);

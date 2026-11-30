@@ -2135,15 +2135,127 @@ describe("virtual stacks", () => {
     );
     return { ...p, snapshot: { ...p.snapshot, headBranch: head, baseBranch: base } };
   };
+  const withJoined = (n: number, head: string, base: string) => {
+    const p = pr(n, "created", "open", {
+      base: "h2",
+      number: 2,
+      layers: [layer(20), layer(21)],
+    });
+    return { ...p, snapshot: { ...p.snapshot, headBranch: head, baseBranch: base } };
+  };
   const raws = [
     shell("a", "Stack one", { pullRequests: [withBranch("h1", "main")] }),
     shell("b", "Stack two", { pullRequests: [withBranch("h2", "h1")] }),
     shell("v", "Virtual", { pullRequests: [withBranch("h10", "h2", { base: null, number: null })] }),
   ];
 
-  test("the stored links leave the tree as it is", () => {
-    const links = new Map([[prKey("github.com", "org/repo", 10), 2]]);
-    expect(buildTree(inputOf(raws, {}, { links }), defaultRules())).toEqual(build(raws));
+  const links = new Map([[prKey("github.com", "org/repo", 10), 2]]);
+  const stackOf = (tree: Group[]) => child(tree, "frontend", "PR stack #1");
+  const virtualRaws = (title: string) => [raws[0], raws[1], { ...raws[2], title }];
+  const joinedRaws = [
+    ...raws,
+    shell("j1", "Joined one", { pullRequests: [withJoined(20, "h20", "h2")] }),
+    shell("j2", "Joined two", { pullRequests: [withJoined(21, "h21", "h20")] }),
+  ];
+
+  test("a keyless virtual thread sits after the gh threads in the PR stack group, with its branch", () => {
+    const tree = build(raws);
+    const group = stackOf(tree);
+    expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Virtual"]);
+    expect(group.threads[2]).toMatchObject({ stack: null, branch: { kind: "virtual", pos: 1, total: 1, parent: 2 } });
+    expect(group.threads[1].branch).toBeUndefined();
+  });
+
+  test("a keyed virtual thread gets its own key group with the unit's rail, after the stack group", () => {
+    const tree = build(virtualRaws("SHOP-1 Virtual"));
+    expect(labels(tree[0].groups)).toEqual(["PR stack #1", "SHOP-1"]);
+    expect(tree[0].groups.map((g) => g.stack?.id)).toEqual(["s1", "s1"]);
+  });
+
+  test("the PR stack group shows for a keyless virtual thread when the gh threads are keyed", () => {
+    const tree = build([{ ...raws[0], title: "SHOP-1 one" }, { ...raws[1], title: "SHOP-2 two" }, raws[2]]);
+    expect(labels(tree[0].groups)).toEqual(["SHOP-1", "SHOP-2", "PR stack #1"]);
+    expect(titles(stackOf(tree).threads)).toEqual(["Virtual"]);
+  });
+
+  test("a joined stack shares the rail id; its threads keep the gh stack counts", () => {
+    const tree = build(joinedRaws);
+    const group = stackOf(tree);
+    expect(group.stack?.id).toBe("s1");
+    expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Virtual", "Joined one", "Joined two"]);
+    expect(group.threads.map((t) => t.stack?.total)).toEqual([2, 2, undefined, undefined, undefined]);
+    expect(group.threads.slice(3).map((t) => t.branch)).toEqual([
+      { kind: "joined", pos: 1, total: 2, parent: 2, at: 1 },
+      { kind: "joined", pos: 2, total: 2, parent: 2, at: 2 },
+    ]);
+  });
+
+  test("with PR stack off the virtual thread is loose and the joined stack keeps its own stack", () => {
+    const tree = buildTree(
+      inputOf(joinedRaws),
+      defaultRules().filter((r) => r !== "stack"),
+    );
+    expect(allThreads(tree[0]).every((t) => t.branch === undefined)).toBe(true);
+    expect(titles(tree[0].threads)).toContain("Virtual");
+    expect(allThreads(tree[0]).find((t) => t.title === "Joined one")?.stack).toEqual({ pos: 1, total: 2 });
+  });
+
+  test("a stored link keeps the thread in the PR stack group", () => {
+    const moved = [
+      raws[0],
+      raws[1],
+      { ...raws[2], pullRequests: [withBranch("h10", "main", { base: null, number: null })] },
+    ];
+    const tree = buildTree(inputOf(moved, {}, { links }), defaultRules());
+    expect(titles(stackOf(tree).threads)).toEqual(["Stack one", "Stack two", "Virtual"]);
+    expect(stackOf(tree).threads[2].branch).toMatchObject({ kind: "virtual", parent: 2 });
+  });
+
+  describe("Linear layout", () => {
+    const linear = (rs: object[]) =>
+      buildLinearTree(
+        inputOf(rs, {}, { linearOf: (k) => ({ project: { id: k, name: `Proj ${k}`, url: "u" }, milestone: null }) }),
+        defaultRules(),
+      );
+
+    test("the unit places by the key of its gh thread", () => {
+      const tree = linear([{ ...raws[0], title: "SHOP-1 one" }, raws[1], { ...raws[2], title: "SHOP-2 virtual" }]);
+      expect(labels(tree)).toEqual(["Proj SHOP-1"]);
+      expect(allThreads(tree[0]).map((t) => t.title)).toEqual(["SHOP-1 one", "Stack two", "SHOP-2 virtual"]);
+    });
+
+    test("a gh thread with no slot still comes before the virtual thread", () => {
+      const noSlot = shell("g", "SHOP-1 g", { pullRequests: [pr(1, "stack"), pr(2, "stack")] });
+      const tree = linear([raws[0], noSlot, { ...raws[2], title: "SHOP-2 virtual" }]);
+      expect(labels(tree)).toEqual(["Proj SHOP-1"]);
+    });
+  });
+
+  test("project key groups put a gh thread with no slot before the virtual thread", () => {
+    const noSlot = shell("g", "SHOP-1 g", { pullRequests: [pr(1, "stack"), pr(2, "stack")] });
+    const tree = build([raws[0], noSlot, { ...raws[2], title: "SHOP-2 virtual" }]);
+    expect(labels(tree[0].groups)).toEqual(["PR stack #1", "SHOP-1", "SHOP-2"]);
+  });
+
+  describe("Lineage group", () => {
+    const loose = (tree: Group[]) => tree[0].threads;
+
+    test("a keyless virtual thread with no spawner joins the group of a gh stack member, on its rail", () => {
+      const tree = build([shell("root", "root"), ...raws], { a: "root" });
+      const [head] = loose(tree);
+      expect(titles(head.children)).toEqual(["Stack one", "Stack two", "Virtual"]);
+      expect(head.children.map((c) => c.rail?.id)).toEqual(["s1", "s1", "s1"]);
+    });
+
+    test("virtual threads that are members of another group, with no gh mate there, have no rail", () => {
+      const v2 = shell("v2", "Virtual two", {
+        pullRequests: [withBranch("h11", "h10", { base: null, number: null })],
+      });
+      const tree = build([shell("c1", "one"), shell("c2", "two"), ...raws, v2], { a: "c1", v: "c2", v2: "c2" });
+      const [, two] = loose(tree);
+      expect(titles(two.children)).toEqual(["Virtual", "Virtual two"]);
+      expect(two.children.map((c) => c.rail)).toEqual([undefined, undefined]);
+    });
   });
 
   test("liveLinks gives the PRs whose live base is a parent PR head", () => {

@@ -123,6 +123,19 @@ const stacked = (own: number, over: Partial<Pr> = {}) => [
   pr(own, "created", "open", { stackBase: "main", stackNumber: 87, ...over }),
   ...STACK.filter((n) => n !== own).map((n) => pr(n, "stack")),
 ];
+/** A gh stack of two PRs, number 88, based on the head of PR 2104: a joined stack. */
+const WALLET = [2130, 2131];
+const walletStack = (own: number) => [
+  pr(own, "created", "open", {
+    head: `shop-wallet-${own}`,
+    base: own === 2130 ? "shop-apple-pay" : "shop-wallet-2130",
+    stackBase: "shop-apple-pay",
+    stackNumber: 88,
+    stackLayers: WALLET,
+    stackSlots: WALLET,
+  }),
+  ...WALLET.filter((n) => n !== own).map((n) => pr(n, "stack")),
+];
 /** A gh stack of three member PRs. Its fourth slot (5104) has no member, and its fifth (5105) is in no row. */
 const DS_STACK = [5101, 5102, 5103, 5104, 5105];
 const dsPr = (n: number, head: string, base: string, over: Partial<Pr> = {}) =>
@@ -161,12 +174,12 @@ const threads: Thread[] = [
     status: "running",
     stopRequested: true,
     model: "claude-sonnet-5-5",
-    prs: stacked(2102, { checks: "passing", review: "approved" }),
+    prs: stacked(2102, { head: "shop-saved-cards", checks: "passing", review: "approved" }),
   }),
   t("SHOP-415 · Apple Pay button behind a feature flag", {
     ...completed,
     lastVisitedAt: ago(5),
-    prs: stacked(2104, { draft: true }),
+    prs: stacked(2104, { head: "shop-apple-pay", draft: true }),
   }),
   t("SHOP-418 · Order summary sidebar in the new design", {
     status: "interrupted",
@@ -176,6 +189,16 @@ const threads: Thread[] = [
   t("SHOP-410 · Move the cart totals into one helper", {
     prs: [pr(2099, "created", "merged", { stackBase: "main", stackNumber: 87 }), ...STACK.map((n) => pr(n, "stack"))],
   }),
+  t("Fix the card icons on saved cards", {
+    createdAt: ago(300),
+    prs: [pr(2120, "created", "open", { head: "shop-card-icons", base: "shop-saved-cards" })],
+  }),
+  t("Card icon dark-mode colors", {
+    createdAt: ago(290),
+    prs: [pr(2121, "created", "open", { head: "shop-card-icons-dark", base: "shop-card-icons" })],
+  }),
+  t("SHOP-420 · Wallet pass export", { createdAt: ago(280), prs: walletStack(2130) }),
+  t("Wallet pass layout", { createdAt: ago(270), prs: walletStack(2131) }),
   t("Review #2088 SHOP-398", { prs: [pr(2088, "agent")] }),
   t("Review #2093 SHOP-401", { status: "running", prs: [pr(2093, "agent")] }),
   t("Review #2095 SHOP-401", { latestRunCompletedAt: ago(120), prs: [pr(2095, "agent", "merged")] }),
