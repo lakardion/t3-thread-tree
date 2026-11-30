@@ -30,6 +30,28 @@ type RowProps = {
   graph?: string | null;
 };
 
+/** Consecutive children with one `rail.id` form one run. Any other child is a run of one. */
+export function railRuns(children: ThreadNode[]): ThreadNode[][] {
+  return children.reduce<ThreadNode[][]>((out, c) => {
+    const last = out.at(-1);
+    if (c.rail && last?.[0].rail?.id === c.rail.id) last.push(c);
+    else out.push([c]);
+    return out;
+  }, []);
+}
+
+/** The stack groups of a run, one per member, for a stack rail under `parentId`. */
+export function railGroups(parentId: string, run: ThreadNode[]): Group[] {
+  return run.map((c) => ({
+    id: `${parentId}:${c.id}`,
+    label: c.key ?? c.title,
+    kind: "stack",
+    stack: c.rail,
+    groups: [],
+    threads: [c],
+  }));
+}
+
 const MAP_DOT =
   "absolute top-[18px] left-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-card";
 
@@ -83,32 +105,13 @@ export function MapGroup({
   const iconLabel = isMap ? "Map" : "Lineage group";
   const link = info.root ? "Open root thread in T3" : "Open map thread in T3";
   const count = t.children.flatMap(flat).length;
-  const entries = t.children.reduce<ThreadNode[][]>((out, c) => {
-    const last = out.at(-1);
-    if (c.rail && last?.[0].rail?.id === c.rail.id) last.push(c);
-    else out.push([c]);
-    return out;
-  }, []);
+  const entries = railRuns(t.children);
   const hidden = section ? entries.filter((e) => e.every((c) => folds(c, section))) : [];
   const shown = showOther ? entries : entries.filter((e) => !hidden.includes(e));
   const hiddenRows = hidden.flat().length;
   const items = [
     ...shown.map((e) =>
-      e.length > 1 ? (
-        <Rail
-          key={e[0].id}
-          run={e.map((c) => ({
-            id: `${t.id}:${c.id}`,
-            label: c.key ?? c.title,
-            kind: "stack",
-            stack: c.rail,
-            groups: [],
-            threads: [c],
-          }))}
-        />
-      ) : (
-        <Row key={e[0].id} t={e[0]} nested />
-      ),
+      e.length > 1 ? <Rail key={e[0].id} run={railGroups(t.id, e)} /> : <Row key={e[0].id} t={e[0]} nested />,
     ),
     ...(hidden.length > 0
       ? [

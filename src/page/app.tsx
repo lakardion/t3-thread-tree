@@ -135,7 +135,7 @@ import { liveStream, type LiveState } from "./live.ts";
 import { SetupDialog } from "./local-setup-dialog.tsx";
 import { looksDone, parseSkip, pruneSkip, SKIP_KEY, type Skip } from "./looks-done.ts";
 import { LooksDoneButton, LooksDoneDialog, UndoToast } from "./looks-done.tsx";
-import { MapGroup } from "./map-group.tsx";
+import { MapGroup, railGroups, railRuns } from "./map-group.tsx";
 import {
   countHeader,
   emptyKind,
@@ -1872,8 +1872,14 @@ function ThreadRow({
         </CollapsibleContent>
         {t.children.length > 0 && (
           <ul className="m-0 list-none pl-2.5 max-narrow:pl-1.5">
-            <Presence items={t.children} keyOf={(c) => c.id}>
-              {(c) => <NodeRow t={c} inStack={inStack} pin={false} />}
+            <Presence items={railRuns(t.children)} keyOf={(e) => e[0].id}>
+              {(e) =>
+                e.length > 1 ? (
+                  <MapRail run={railGroups(t.id, e)} />
+                ) : (
+                  <NodeRow t={e[0]} inStack={inStack} pin={false} />
+                )
+              }
             </Presence>
           </ul>
         )}
