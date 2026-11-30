@@ -9,7 +9,7 @@ import { lastMessageRoutes } from "../src/server/last-message.ts";
 import { runItems } from "../src/server/runs.ts";
 import { cliPath, type CliRun, projectChoices, sendService } from "../src/server/send.ts";
 import { settleRoutes } from "../src/server/settle.ts";
-import { settledPage, settledRoutes, settledSignature } from "../src/server/settled.ts";
+import { settledProjection, settledRevision, settledRoutes, settledSignature } from "../src/server/settled.ts";
 import type { Pr, Project, RunsSnapshot, Thread } from "../src/server/t3.ts";
 import { launchList, scanAbout, scanFields, scanSettings, settingType } from "../src/server/workflow-start.ts";
 import { workflowRoutes } from "../src/server/workflows.ts";
@@ -497,6 +497,12 @@ const projectsFor = (settled: boolean, rules = defaultRules(), labels: string[] 
     },
     rules,
   );
+/** The settled rows for `/settled` and `/find`, rebuilt only when a settled row can change. */
+const settledRows = settledProjection({
+  revision: () => settledRevision(threads, projects),
+  build: () => projectsFor(true),
+  threads: () => new Map(threads.map((th) => [th.id, th])),
+});
 /** The fake `workflows.get` steps of the runs that have step threads. */
 const RUN_STEPS: Record<string, { name: string; status: string; threadId: string | null }[]> = {
   "run-8": [
@@ -1048,7 +1054,7 @@ const server = Bun.serve({
     },
     ...sender.routes,
     ...lastMessageRoutes({ read: lastMessage, has: (id) => threads.some((th) => th.id === id) }),
-    ...findRoutes(() => projectsFor(true)),
+    ...findRoutes((q) => settledRows.find(q)),
     ...settleRoutes({
       hasThread: (id) => threads.some((th) => th.id === id && !th.gone),
       dispatch: async (c) => {
@@ -1085,9 +1091,7 @@ const server = Bun.serve({
         return Response.json({ written: ["land-stack.ts", "review-pr.ts", "wrap-up.ts"], kept: [] });
       },
     },
-    ...settledRoutes({
-      page: (after, limit) => settledPage(projectsFor(true), new Map(threads.map((th) => [th.id, th])), after, limit),
-    }),
+    ...settledRoutes({ page: (after, limit) => settledRows.page(after, limit) }),
     "/pr-graph": async (req) => {
       await Bun.sleep(1000);
       const scope = parseScope(new URL(req.url).searchParams.get("scope"));

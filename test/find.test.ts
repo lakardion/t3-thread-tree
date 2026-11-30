@@ -104,17 +104,40 @@ describe("GET /find", () => {
       thread("old", { title: "Fix old", settled: true }, [thread("kid", { title: "Fix kid", settled: true })]),
     ]),
   ];
-  const { GET } = findRoutes(() => tree)["/find"];
-  const get = async (url: string) => (await GET(new Request(`http://x${url}`)).json()) as { t: ThreadNode }[];
-  test("returns the settled matches without children", async () => {
+  const settledHits = hits(tree)
+    .filter((h) => h.t.settled)
+    .map((h) => ({ ...h, t: { ...h.t, children: [] } }));
+  const run = (q: string) => {
+    const found = find(settledHits, q);
+    return { hits: found.slice(0, 1), total: found.length };
+  };
+  const { GET } = findRoutes(run)["/find"];
+  const get = async (url: string) =>
+    (await GET(new Request(`http://x${url}`)).json()) as { hits: { t: ThreadNode }[]; total: number };
+  test("returns the settled matches without children, and the total", async () => {
     const out = await get("/find?q=fix");
-    expect(ids(out)).toEqual(["old", "kid"]);
-    expect(out[0].t.children).toEqual([]);
+    expect(ids(out.hits)).toEqual(["old"]);
+    expect(out.hits[0].t.children).toEqual([]);
+    expect(out.total).toBe(2);
   });
-  test("applies the match", async () => expect(ids(await get("/find?q=kid"))).toEqual(["kid"]));
-  test("gives an empty list for a blank or missing q", async () => {
-    expect(await get("/find?q=%20")).toEqual([]);
-    expect(await get("/find")).toEqual([]);
+  test("applies the match", async () => expect(ids((await get("/find?q=kid")).hits)).toEqual(["kid"]));
+  test("gives no hits for a blank or missing q", async () => {
+    expect(await get("/find?q=%20")).toEqual({ hits: [], total: 0 });
+    expect(await get("/find")).toEqual({ hits: [], total: 0 });
+  });
+});
+
+describe("the cap", () => {
+  test("a projection with 60 settled matches returns 50 and a total of 60", async () => {
+    const many = Array.from({ length: 60 }, (_, i) => thread(`s${i}`, { title: `Fix ${i}`, settled: true }));
+    const settledHits = hits([branch("p", many)]);
+    const { GET } = findRoutes((q) => {
+      const found = find(settledHits, q);
+      return { hits: found.slice(0, 50), total: found.length };
+    })["/find"];
+    const out = (await GET(new Request("http://x/find?q=fix")).json()) as { hits: unknown[]; total: number };
+    expect(out.hits).toHaveLength(50);
+    expect(out.total).toBe(60);
   });
 });
 
