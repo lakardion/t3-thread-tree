@@ -125,6 +125,7 @@ import {
   stripKey,
 } from "./format.ts";
 import { GroupingSection } from "./grouping.tsx";
+import { depths, ForkBadge, ForkLines, lines, orderForks, ProtoSwitcher, tallies, Tally, VARIANT } from "./proto-branch-rail.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
 import { RestartToast } from "./install-offer.tsx";
@@ -1821,7 +1822,8 @@ function ThreadRow({
                 until {until(t.snoozedUntil)}
               </Badge>
             )}
-            {t.settled && (
+            {inStack && t.fork && <ForkBadge fork={t.fork} />}
+            {t.settled && !(inStack && VARIANT === "A") && (
               <Badge variant="quiet" size="chip">
                 Settled
               </Badge>
@@ -2233,9 +2235,12 @@ function PileButton({
   merged,
   rail,
   onClick,
+  tally,
 }: {
   tones: string[];
   caption: string;
+  /** PROTOTYPE (ticket 005): the branch tally of variant A. */
+  tally?: ReactNode;
   label: string;
   expanded?: boolean;
   merged?: boolean;
@@ -2276,6 +2281,7 @@ function PileButton({
         )}
       >
         {caption}
+        {tally}
       </span>
     </button>
   );
@@ -2328,7 +2334,13 @@ function StackRail({
     );
   };
   const open = !closed.has(`rail:${id}`);
-  const { stops, rows: allRows } = railRows(run);
+  const { stops: allStops, rows: railAll } = railRows(run);
+  /** PROTOTYPE (ticket 005): branch rows sit after the row they fork from, and their stops leave the header. */
+  const allRows = orderForks(railAll);
+  const forkStops = new Set(railAll.filter((r) => r.t.fork).map((r) => r.stop.id));
+  const stops = allStops.filter((s) => !forkStops.has(s.id));
+  const tally = tallies(allRows);
+  const depth = depths(allRows);
   const section = useContext(Section);
   const [showOther, setShowOther] = useState(false);
   const hidden = section ? allRows.filter((r) => folds(r.t, section)) : [];
@@ -2337,6 +2349,13 @@ function StackRail({
   const partial = numbered < total;
   const mergedOpen = !closed.has(`merged:${id}`);
   const mergedRows = rows.filter(isMergedRow);
+  const mergedTally = mergedRows.reduce(
+    (a, r) => {
+      const t = tally.get(r.t.prs[0]?.n);
+      return { v: a.v + (t?.v ?? 0), g: a.g + (t?.g ?? 0) };
+    },
+    { v: 0, g: 0 },
+  );
   const prCount = total + mergedRows.length;
   const openStops = stops.filter((s) => !isMergedStop(s));
   /** Below the narrow width a chain of 3+ open PRs shows only its first and last, with `+N` for the rest. */
@@ -2346,6 +2365,7 @@ function StackRail({
     .map((s) => s.label)
     .join("\n");
   const view = railView(rows, { open, mergedOpen });
+  const layout = lines(view, depth);
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
   /**
    * ponytail: fixed threshold; measure fit with a ResizeObserver if a fixed count proves too coarse.
@@ -2411,6 +2431,7 @@ function StackRail({
                 merged
                 tones={mergedRows.map(() => "var(--pr-merged)")}
                 caption={`${mergedRows.length} merged`}
+                tally={<Tally {...mergedTally} />}
                 label={`${open && mergedOpen ? "Hide" : "Show"} ${mergedRows.length} merged PRs`}
                 expanded={open && mergedOpen}
                 onClick={open ? () => toggle(`merged:${id}`) : showAll}
@@ -2455,6 +2476,7 @@ function StackRail({
                 >
                   <span className="size-1.5 rounded-full" style={{ background: prTone(p) }} />
                   {stopLabel(n, p?.n)}
+                  <Tally {...(tally.get(p?.n) ?? { v: 0, g: 0 })} />
                 </a>
               </span>
             ))}
@@ -2503,10 +2525,20 @@ function StackRail({
           <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
             <Presence items={view} keyOf={(it) => (it.kind === "pile" ? `pile:${it.what}` : it.row.t.id)}>
               {(item) => {
-                const line = { y: 18, above: item !== view[0], below: item !== view.at(-1) };
+                /** An item that leaves keeps no rail lines while it fades out. */
+                const l = layout[view.indexOf(item)] ?? {
+                  depth: 0,
+                  through: [],
+                  above: false,
+                  aboveDotted: false,
+                  below: false,
+                  belowDotted: false,
+                };
+                const line = { y: 18, above: l.above, below: l.below };
                 if (item.kind === "pile") {
                   const merged = item.what === "merged";
-                  const count = item.rows.length;
+                  /** PROTOTYPE (ticket 005): held rows are not counted. */
+                  const count = item.rows.filter((r) => !r.t.settled).length;
                   return (
                     <li className="relative flex min-h-9 items-center pl-6 max-narrow:pl-5">
                       <RailNode {...line} color="var(--muted-foreground)" bare />
@@ -2522,8 +2554,42 @@ function StackRail({
                   );
                 }
                 const r = item.row;
+                if (r.t.fork || l.through.length > 0 || l.aboveDotted || l.belowDotted) {
+                  const held = r.t.settled;
+                  const hollow = held && VARIANT === "A" && !!r.t.fork;
+                  return (
+                    <li className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
+                      <ForkLines l={l} color={prTone(r.t.prs[0])} y={18} />
+                      <span className="absolute inset-y-0" style={{ left: l.depth * 20 }}>
+                        {hollow ? (
+                          <span
+                            aria-hidden
+                            className="absolute left-1 size-3 -translate-y-1/2 rounded-full border-2 border-dashed border-muted-foreground bg-card"
+                            style={{ top: 18 }}
+                          />
+                        ) : (
+                          <span style={{ opacity: held && VARIANT === "A" ? 0.5 : 1 }}>
+                            <RailNode
+                              y={18}
+                              above={false}
+                              below={false}
+                              color={prTone(r.t.prs[0])}
+                              n={r.t.fork?.pos ?? r.n}
+                              onClick={() => toggle(`rail:${id}`)}
+                              label={open ? "Collapse PR stack" : "Expand PR stack"}
+                            />
+                          </span>
+                        )}
+                      </span>
+                      <ul className="m-0 list-none p-0">
+                        <ThreadRow t={r.t} chip={r.chip} inStack />
+                      </ul>
+                    </li>
+                  );
+                }
                 return (
                   <li className="relative pl-6 max-narrow:pl-5">
+                    <span style={{ opacity: r.t.settled && VARIANT === "A" ? 0.5 : 1 }}>
                     <RailNode
                       {...line}
                       color={prTone(r.stop.p)}
@@ -2536,6 +2602,7 @@ function StackRail({
                             label: open ? "Collapse PR stack" : "Expand PR stack",
                           })}
                     />
+                    </span>
                     <ul className="m-0 list-none p-0">
                       <ThreadRow t={r.t} chip={r.chip} inStack />
                     </ul>
@@ -3993,6 +4060,7 @@ const root = import.meta.hot ? (import.meta.hot.data.root ??= createRoot(contain
 root.render(
   <>
     <App />
+    <ProtoSwitcher />
     <Retouche config={retoucheConfig} />
   </>,
 );

@@ -65,18 +65,22 @@ export function railView(rows: RailRow[], { open, mergedOpen }: { open: boolean;
   const rest = rows.filter((r) => !merged.includes(r));
   const kept = new Set(
     rest
+      /** PROTOTYPE (ticket 005): branch rows never take a kept slot; a closed rail piles them all. */
+      .filter((r) => !r.t.fork)
       .map((r) => r.stop.id)
       .filter((id, i, ids) => ids.indexOf(id) === i)
       .slice(0, 2),
   );
-  const more = open ? [] : rest.filter((r) => !kept.has(r.stop.id));
+  const more = open ? [] : rest.filter((r) => r.t.fork || !kept.has(r.stop.id));
   const items: RailItem[] = [];
   for (const row of rows) {
     const what = merged.includes(row) ? "merged" : more.includes(row) ? "more" : null;
     if (!what) items.push({ kind: "row", row });
-    else if (!items.some((i) => i.kind === "pile" && i.what === what))
-      items.push({ kind: "pile", what, rows: what === "merged" ? merged : more });
+    else if (what === "merged" && !items.some((i) => i.kind === "pile"))
+      items.push({ kind: "pile", what, rows: merged });
   }
+  /** PROTOTYPE (ticket 005): the `more` pile closes the rail, after the kept rows, as branch rows can sit early. */
+  if (more.length > 0) items.push({ kind: "pile", what: "more", rows: more });
   return items;
 }
 

@@ -17,7 +17,7 @@ import type { LocalConfig, LocalState, ModelPick } from "../src/shared/model.ts"
 import { parseScope, type GroupGraphPart, type PrGraphData } from "../src/shared/pr-graph-data.ts";
 import { prId } from "../src/shared/pr-graph.ts";
 import type { RuleId } from "../src/shared/rules.ts";
-import { type CatchUp, parseLabels, type LinearIssue } from "../src/shared/tree.ts";
+import { type CatchUp, type Group, parseLabels, type LinearIssue, type ThreadNode } from "../src/shared/tree.ts";
 import type { InstallState } from "../src/shared/workflows-install.ts";
 
 const now = Date.now();
@@ -439,6 +439,102 @@ const CATCH_UP: Record<string, CatchUp> = {
 };
 
 const projectsFor = (settled: boolean, rules = defaultRules(), labels: string[] = [], wantsLinear = false) =>
+  protoForks(buildFor(settled, rules, labels, wantsLinear));
+
+/** PROTOTYPE (virtual stacks ticket 005): branch rows per stack number, as [pr, fork-on, kind, pos, total, key, title, settled]. */
+type ProtoFork = [number, number, "virtual" | "gh", number, number, string, string, boolean?];
+const PROTO_FORKS: Record<number, ProtoFork[]> = {
+  87: [
+    [2140, 2099, "virtual", 1, 1, "SHOP-430", "Restore the promo code after a reload"],
+    [2120, 2102, "virtual", 1, 2, "SHOP-421", "Validate the saved card expiry", true],
+    [2121, 2102, "virtual", 2, 2, "SHOP-422", "Suggest a card when the default expires"],
+    [2130, 2121, "virtual", 1, 1, "SHOP-423", "Retry the card lookup on timeout"],
+    [2150, 2104, "gh", 1, 2, "SHOP-425", "Apple Pay sheet for the express checkout"],
+    [2151, 2104, "gh", 2, 2, "SHOP-426", "Apple Pay receipts in the order mail"],
+  ],
+  91: [
+    [5120, 5102, "virtual", 1, 1, "DS-120", "Dialog focus trap on the new tokens"],
+    [5130, 5120, "virtual", 1, 1, "DS-130", "Dialog motion on the new tokens"],
+  ],
+};
+/** PROTOTYPE: PRs whose thread is shown as a held (settled) row. */
+const PROTO_HELD = new Set([2104]);
+
+function protoNode(tpl: ThreadNode, [n, on, kind, pos, total, key, title, held]: ProtoFork): ThreadNode {
+  return {
+    ...tpl,
+    id: `proto-${n}`,
+    key,
+    title: `${key} · ${title}`,
+    status: !held && n % 3 === 0 ? "your-turn" : "done",
+    phrase: !held && n % 3 === 0 ? "Your turn" : "Done",
+    since: null,
+    settled: !!held,
+    stack: null,
+    children: [],
+    snoozedUntil: null,
+    input: false,
+    prs: [
+      {
+        ...tpl.prs[0],
+        n,
+        url: gh(n),
+        state: "open",
+        draft: false,
+        stack: null,
+        title,
+        checks: "passing",
+        review: n % 2 === 0 ? "approved" : null,
+        conflicting: false,
+      },
+    ],
+    fork: { on, kind, pos, total },
+  };
+}
+
+/** PROTOTYPE: adds the branch rows of `PROTO_FORKS` after each stack run and marks the `PROTO_HELD` rows settled. */
+function protoForks<T>(projects: T): T {
+  const hold = (t: ThreadNode) => {
+    if (PROTO_HELD.has(t.prs[0]?.n ?? 0)) t.settled = true;
+    t.children.forEach(hold);
+  };
+  const walkNodes = (ts: ThreadNode[]): ThreadNode[] => {
+    const out: ThreadNode[] = [];
+    ts.forEach((t, i) => {
+      hold(t);
+      t.children = walkNodes(t.children);
+      out.push(t);
+      const num = t.rail?.number;
+      if (num && PROTO_FORKS[num] && ts[i + 1]?.rail?.id !== t.rail!.id)
+        out.push(...PROTO_FORKS[num].map((f) => ({ ...protoNode(t, f), rail: t.rail })));
+    });
+    return out;
+  };
+  const walkGroups = (gs: Group[]): Group[] => {
+    const out: Group[] = [];
+    gs.forEach((g, i) => {
+      g.groups = walkGroups(g.groups);
+      g.threads = walkNodes(g.threads);
+      out.push(g);
+      const num = g.stack?.number;
+      if (num && PROTO_FORKS[num] && gs[i + 1]?.stack?.id !== g.stack!.id)
+        out.push(
+          ...PROTO_FORKS[num].map((f) => ({
+            id: `${g.id}:proto-${f[0]}`,
+            label: f[5],
+            kind: "key" as const,
+            stack: g.stack,
+            groups: [],
+            threads: [protoNode(g.threads[0], f)],
+          })),
+        );
+    });
+    return out;
+  };
+  return walkGroups(projects as Group[]) as T;
+}
+
+const buildFor = (settled: boolean, rules = defaultRules(), labels: string[] = [], wantsLinear = false) =>
   (wantsLinear ? buildLinearTree : buildTree)(
     {
       threads,

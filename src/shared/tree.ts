@@ -125,6 +125,8 @@ export type ThreadNode = {
   map?: MapInfo;
   /** Set on a member that sits in a stack rail inside a Map group. Consecutive children with one `rail.id` share the rail. */
   rail?: Group["stack"];
+  /** PROTOTYPE (virtual stacks ticket 005): a branch rail row, based on PR `on`. `gh` marks a joined gh stack. */
+  fork?: { on: number; kind: "virtual" | "gh"; pos: number; total: number };
 };
 
 /** `header`: a Lineage header or a Map header, which is not a thread. `href` is the thread link, null with no thread. */
