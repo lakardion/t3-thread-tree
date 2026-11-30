@@ -1,12 +1,14 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import type { ThreadNode } from "../shared/tree.ts";
+import { useNow } from "./clock.ts";
 import { agoAt } from "./format.ts";
 import { ageTip, closedCounts, type Time } from "./view.ts";
 
-/** The row age. The tooltip text is also its accessible name, so a screen reader gets the full time. */
-export function RowAge({ t, time, now }: { t: ThreadNode; time: Time; now: number }) {
-  const age = agoAt(time.at, now);
+/** The row age. The tooltip text is also its accessible name, so a screen reader gets the full time. `now` replaces the clock. */
+export function RowAge({ t, time, now }: { t: ThreadNode; time: Time; now?: number }) {
+  const clock = useNow();
+  const age = agoAt(time.at, now ?? clock);
   const tip = ageTip(t, time);
   return (
     <Tooltip>
