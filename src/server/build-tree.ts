@@ -103,7 +103,12 @@ export type BuildInput = {
   rowOf?: (id: string) => { title: string; projectId: string; createdAt: string } | null;
   /** The stored virtual links. Unset: none. */
   links?: Links;
+  /** The `stackTopology` of the same threads and links. Unset, or with `settled`: the build computes it. */
+  topology?: Topology;
 };
+
+/** The stacks and units of one flush, and the settled stack mates to hold. */
+export type Topology = { held: Thread[]; stacks: Stack[]; units: Unit[] };
 
 /** `si` is the stack index of a child in a stack rail of a Lineage group. */
 type Node = ThreadNode & { t: Thread; first: string; si?: number; slot?: number };
@@ -188,19 +193,53 @@ const byFirst = <T extends { first: string }>(a: T, b: T) => a.first.localeCompa
  * lower number.
  */
 export function computeStacks(threads: Thread[]): Stack[] {
-  const stacks: Stack[] = [];
-  for (const t of threads) {
-    const s = stackMembers(t);
-    if (s.size < 2) continue;
-    const hit = stacks.filter((st) => repoOf(st.threads[0]) === repoOf(t) && [...st.set].some((n) => s.has(n)));
-    const merged: Stack = { set: s, threads: [t], order: [], slots: [] };
-    for (const h of hit) {
-      stacks.splice(stacks.indexOf(h), 1);
-      h.set.forEach((n) => s.add(n));
-      merged.threads.push(...h.threads);
+  /** A stack under construction: the thread that made it, and the stacks it absorbed. `into` points at the stack that absorbed this one. */
+  type Comp = { first: Thread; parts: Comp[]; at: number; into: Comp | null };
+  const find = (c: Comp): Comp => {
+    let root = c;
+    while (root.into) root = root.into;
+    for (let next: Comp | null; c !== root; c = next!) {
+      next = c.into;
+      c.into = root;
     }
-    stacks.push(merged);
-  }
+    return root;
+  };
+  const owner = new Map<string, Comp>();
+  const comps: Comp[] = [];
+  threads.forEach((t, at) => {
+    const members = stackMembers(t);
+    if (members.size < 2) return;
+    const repo = repoOf(t);
+    const keys = [...members].map((n) => `${repo}\t${n}`);
+    const parts = [
+      ...new Set(
+        keys.flatMap((k) => {
+          const o = owner.get(k);
+          return o ? [find(o)] : [];
+        }),
+      ),
+    ].toSorted((a, b) => a.at - b.at);
+    const comp: Comp = { first: t, parts, at, into: null };
+    for (const part of parts) part.into = comp;
+    comps.push(comp);
+    for (const k of keys) owner.set(k, comp);
+  });
+  /** The threads of a stack: its first thread, then those of each absorbed stack in order. */
+  const flat = (root: Comp): Thread[] => {
+    const out: Thread[] = [];
+    for (const todo = [root]; todo.length;) {
+      const c = todo.pop()!;
+      out.push(c.first);
+      todo.push(...c.parts.toReversed());
+    }
+    return out;
+  };
+  const stacks: Stack[] = comps
+    .filter((c) => !c.into)
+    .map((c) => {
+      const ts = flat(c);
+      return { set: new Set(ts.flatMap((t) => [...stackMembers(t)])), threads: ts, order: [], slots: [] };
+    });
   for (const st of stacks) {
     const prs = liveFirst(st).flatMap((t) => t.prs);
     const withLayers = prs.filter((p) => p.stackLayers?.length);
@@ -403,24 +442,9 @@ function prepare(input: BuildInput) {
     t.settledAt || watched.size === 0
       ? []
       : (input.labelsOf?.(p) ?? []).filter((l) => watched.has(l.name.toLowerCase()));
-  const visible = new Map<string, Thread>();
-  const stepThreads: Thread[] = [];
-  const settledTops: Thread[] = [];
-  const all = new Map<string, Thread>();
-  for (const t of input.threads) {
-    all.set(t.id, t);
-    if (t.parentThreadId || t.sideChat || t.gone) continue;
-    if (t.workflowRun) stepThreads.push(t);
-    else if (settled || !t.settledAt) visible.set(t.id, t);
-    else settledTops.push(t);
-  }
-
-  const live = [...visible.values(), ...stepThreads];
-  const heldSet = heldIds(live, settledTops, input.links ?? new Map());
-  const held = settledTops.filter((t) => heldSet.has(t.id));
-  const pool = [...live, ...held];
-  const stacks = computeStacks(pool);
-  const { units } = matchUnits(stacks, pool, input.links ?? new Map());
+  const parts = split(input.threads, settled);
+  const { all, visible, stepThreads } = parts;
+  const { held, stacks, units } = (!settled && input.topology) || topologyOf(parts, input.links ?? new Map());
   const stackIdOf = new Map<string, number>();
   stacks.forEach((st, i) => st.threads.forEach((t) => stackIdOf.set(t.id, i)));
 
@@ -656,11 +680,40 @@ const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
   return undefined;
 };
 
+/** The top-level threads of a build: all by id, the visible ones, the workflow step ones and the settled ones. */
+function split(threads: Iterable<Thread>, settled: boolean) {
+  const visible = new Map<string, Thread>();
+  const stepThreads: Thread[] = [];
+  const settledTops: Thread[] = [];
+  const all = new Map<string, Thread>();
+  for (const t of threads) {
+    all.set(t.id, t);
+    if (t.parentThreadId || t.sideChat || t.gone) continue;
+    if (t.workflowRun) stepThreads.push(t);
+    else if (settled || !t.settledAt) visible.set(t.id, t);
+    else settledTops.push(t);
+  }
+  return { all, visible, stepThreads, settledTops };
+}
+
+const topologyOf = ({ visible, stepThreads, settledTops }: ReturnType<typeof split>, links: Links): Topology => {
+  const live = [...visible.values(), ...stepThreads];
+  const heldSet = heldIds(live, settledTops, links);
+  const held = settledTops.filter((t) => heldSet.has(t.id));
+  const pool = [...live, ...held];
+  const stacks = computeStacks(pool);
+  return { held, stacks, units: matchUnits(stacks, pool, links).units };
+};
+
+/** The stacks and units of the unsettled view of `threads`, with the settled stack mates to hold. One flush shares it between its builds. */
+export const stackTopology = (threads: Iterable<Thread>, links: Links): Topology =>
+  topologyOf(split(threads, false), links);
+
 /**
  * The ids of the settled threads to hold: those of a stack unit, which is the threads of its parent gh stack, of its
  * joined stacks and of its virtual chains, while one thread of the unit is not settled.
  */
-export function heldIds(live: Thread[], settledTops: Thread[], links: Links): Set<string> {
+function heldIds(live: Thread[], settledTops: Thread[], links: Links): Set<string> {
   const held = new Set<string>();
   if (!settledTops.length) return held;
   const pool = [...live, ...settledTops];

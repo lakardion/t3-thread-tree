@@ -1,9 +1,10 @@
 /**
  * The perf measure script:
- * `bun run scripts/bench.ts [A] [B] [C] [T] [--seconds 30] [--churn] [--motion] [--out file.json]`.
+ * `bun run scripts/bench.ts [A] [B] [C] [S] [T] [--seconds 30] [--churn] [--motion] [--out file.json]`.
  * Each scenario reports the server build and flush cost, the real server on a stub T3, the page in Chrome on the
  * stress demo, and Find. `--motion` lets the page run View Transitions. One bundle size is reported once. All data is
- * synthetic. `T` is a tiny smoke scenario that runs only when named. One run at a time per machine: a lock folder in
+ * synthetic. `S` is every thread in a stack, to load the stack topology. `T` is a tiny smoke scenario that runs only
+ * when named. One run at a time per machine: a lock folder in
  * the temp folder holds the others back.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ import { join } from "node:path";
 import tailwind from "bun-plugin-tailwind";
 import { chromium } from "playwright-core";
 
-import { buildTree, defaultRules, liveLinks } from "../src/server/build-tree.ts";
+import { buildTree, computeStacks, defaultRules, liveLinks, stackTopology } from "../src/server/build-tree.ts";
 import type { Tree } from "../src/shared/tree.ts";
 import { decodeStress, type StressConfig, stressData } from "./stress.ts";
 import { startStubT3 } from "./stub-t3.ts";
@@ -31,6 +32,7 @@ const SCENARIOS: Record<string, { live: number; settled: number; stacks: number 
   A: { live: 50, settled: 1300, stacks: 0.16 },
   B: { live: 200, settled: 3000, stacks: 0.25 },
   C: { live: 500, settled: 5000, stacks: 0.25 },
+  S: { live: 200, settled: 600, stacks: 1 },
   T: { live: 20, settled: 50, stacks: 0.16 },
 };
 /** The CDP metrics that the page section reports per push. */
@@ -187,9 +189,9 @@ function inProcess(cfg: StressConfig) {
     settled: false,
     now: state.now,
   };
-  const body = (): string => {
+  const body = (given: typeof input): string => {
     const tree: Tree = {
-      projects: buildTree(input, rules),
+      projects: buildTree(given, rules),
       conn: "up",
       lastUpdate: null,
       linear: null,
@@ -204,16 +206,20 @@ function inProcess(cfg: StressConfig) {
     };
     return JSON.stringify(tree);
   };
-  /** The links sync, the build for the tree, and the build and stringify for one client. */
+  /** The links sync, one topology, the build for the tree, and the build and stringify for one client. */
   const flush = () => {
-    liveLinks(threads, new Map());
-    buildTree(input, rules);
-    return body();
+    const links = liveLinks(threads, new Map());
+    const given = { ...input, topology: stackTopology(threads, links) };
+    buildTree(given, rules);
+    return body(given);
   };
   return {
     buildMs: measure(() => buildTree(input, rules)),
     flushMs: measure(flush),
-    bodyKiB: round(Buffer.byteLength(body()) / 1024),
+    linksMs: measure(() => liveLinks(threads, new Map())),
+    topologyMs: measure(() => stackTopology(threads, new Map())),
+    stacksMs: measure(() => computeStacks(threads)),
+    bodyKiB: round(Buffer.byteLength(body(input)) / 1024),
   };
 }
 
@@ -232,7 +238,7 @@ async function readFrames(url: string, onFrame: (data: string) => void, signal: 
   }
 }
 
-type ServerStats = { at: number; builds: number; cpuUs: { user: number; system: number } };
+type ServerStats = { at: number; builds: number; linkMs: number[]; cpuUs: { user: number; system: number } };
 
 /** The real `src/server.ts` on a stub T3: builds per flush, pushes and CPU per minute, change to push delay. */
 async function realServer(cfg: StressConfig, seconds: number) {
@@ -298,6 +304,7 @@ async function realServer(cfg: StressConfig, seconds: number) {
     return {
       pushes,
       buildsPerFlush: round((after.builds - before.builds) / Math.max(1, pushes), 2),
+      syncLinksMs: round(median(after.linkMs.slice(before.linkMs.length)), 2),
       pushesPerMin: round((pushes * 60_000) / window),
       cpuMsPerMin: round((cpuMs * 60_000) / window, 0),
       delayMs: ms.length
@@ -536,8 +543,12 @@ function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>>) {
   const rows: [string, (r: Result) => string | number | null][] = [
     ["buildTree p50 ms", (r) => r.server.buildMs.p50],
     ["flush p50 ms", (r) => r.server.flushMs.p50],
+    ["links sync p50 ms", (r) => r.server.linksMs.p50],
+    ["topology p50 ms", (r) => r.server.topologyMs.p50],
+    ["computeStacks p50 ms", (r) => r.server.stacksMs.p50],
     ["body KiB", (r) => r.server.bodyKiB],
     ["builds per flush", (r) => r.real.buildsPerFlush],
+    ["syncLinks ms per flush", (r) => r.real.syncLinksMs],
     ["pushes per min", (r) => r.real.pushesPerMin],
     ["CPU ms per min", (r) => r.real.cpuMsPerMin],
     ["delay median ms", (r) => r.real.delayMs.median],

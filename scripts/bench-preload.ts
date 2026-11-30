@@ -2,12 +2,13 @@ import { writeFileSync } from "node:fs";
 
 /**
  * `bun --preload scripts/bench-preload.ts src/server.ts`: counts the `buildTree` and `buildLinearTree` calls of the
- * real server, and writes the counts with the CPU time to the file in `BENCH_STATS` every 500 ms.
+ * real server and times each `liveLinks` call (the cost of the links sync). It writes the count, the times and the
+ * CPU time to the file in `BENCH_STATS` every 500 ms.
  */
 import { plugin } from "bun";
 
-type Bench = { builds: number };
-const bench: Bench = ((globalThis as { __bench?: Bench }).__bench = { builds: 0 });
+type Bench = { builds: number; linkMs: number[] };
+const bench: Bench = ((globalThis as { __bench?: Bench }).__bench = { builds: 0, linkMs: [] });
 
 const HOOKS = ["buildTree", "buildLinearTree"] as const;
 
@@ -23,6 +24,17 @@ plugin({
         contents += `\nexport const ${name} = (input: BuildInput, rules: RuleId[]) => (
   (globalThis as unknown as { __bench: { builds: number } }).__bench.builds++, raw_${name}(input, rules));\n`;
       }
+      const links = "export function liveLinks(threads: Iterable<Thread>, stored: Links): Links {";
+      if (!contents.includes(links)) throw new Error(`Missing bench hook: ${links}`);
+      contents = contents.replace(links, "function raw_liveLinks(threads: Iterable<Thread>, stored: Links): Links {");
+      contents += `\nexport const liveLinks = (threads: Iterable<Thread>, stored: Links) => {
+  const start = performance.now();
+  try {
+    return raw_liveLinks(threads, stored);
+  } finally {
+    (globalThis as unknown as { __bench: { linkMs: number[] } }).__bench.linkMs.push(performance.now() - start);
+  }
+};\n`;
       return { contents, loader: "ts" };
     });
   },
@@ -36,6 +48,7 @@ if (file) {
       JSON.stringify({
         at: Date.now(),
         builds: bench.builds,
+        linkMs: bench.linkMs,
         cpuUs: process.cpuUsage(),
       }),
     );

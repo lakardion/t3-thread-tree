@@ -15,6 +15,8 @@ import {
   issueKey,
   parseRules,
   liveLinks,
+  stackTopology,
+  type Topology,
 } from "./server/build-tree.ts";
 import { catchUpService } from "./server/catch-up.ts";
 import { findRoutes } from "./server/find.ts";
@@ -214,7 +216,13 @@ const virtualLinksFile =
   process.env.VIRTUAL_LINKS_FILE ?? join(homedir(), ".config", "t3-thread-tree", "virtual-links");
 let links = readLinks(virtualLinksFile);
 
-const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = [], wantsLinear = false): Tree => ({
+const treeFor = (
+  settled: boolean,
+  rules = defaultRules(),
+  labels: string[] = [],
+  wantsLinear = false,
+  topology?: Topology,
+): Tree => ({
   conn: ready ? conn : "connecting",
   lastUpdate,
   linear,
@@ -245,6 +253,7 @@ const treeFor = (settled: boolean, rules = defaultRules(), labels: string[] = []
       mapKeyOf,
       rowOf,
       links,
+      topology,
     },
     rules,
   ),
@@ -375,13 +384,14 @@ function changed() {
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (gotSnapshot) syncLinks();
-    const tree = treeFor(false).projects;
+    const topology = stackTopology(threads.values(), links);
+    const tree = treeFor(false, undefined, undefined, undefined, topology).projects;
     catchUp.sync(tree.flatMap(allThreads), lineage.lastEntries, Date.now());
     syncSteps(tree.flatMap(allRuns));
     const cache = new Map<string, string>();
     for (const c of clients) {
       const key = `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}`;
-      if (!cache.has(key)) cache.set(key, JSON.stringify(treeFor(false, c.rules, c.labels, c.wantsLinear)));
+      if (!cache.has(key)) cache.set(key, JSON.stringify(treeFor(false, c.rules, c.labels, c.wantsLinear, topology)));
       c.send(cache.get(key)!);
     }
   }, 150);
