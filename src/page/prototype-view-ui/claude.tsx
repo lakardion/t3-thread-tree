@@ -2,9 +2,36 @@
  * PROTOTYPE, throwaway. Variants of the View UI.
  * A: view dropdown in the header, filter chips in a row above the list, conditions built in a facet → value popover.
  * B: view tabs in the header, one Filter panel that builds conditions as sentence rows; chips stay in the header.
+ * E: Linear-style. View pills, a Filter icon with a cascading facet → value menu, a Display popover, chips and Save above the list.
  */
-import { Check, ChevronDown, Filter, ListFilter, MoreHorizontal, Plus, Rows3, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  ArrowDownToLine,
+  Box,
+  Check,
+  ChevronDown,
+  CircleCheck,
+  CircleDashed,
+  Eye,
+  Filter,
+  GitMerge,
+  GitPullRequest,
+  Hash,
+  Hexagon,
+  Layers,
+  ListFilter,
+  MessagesSquare,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Rows3,
+  SlidersHorizontal,
+  Tag,
+  Trash2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { Popover as PopoverPrimitive } from "radix-ui";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +53,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import type { Variant, VariantProps } from "./index.tsx";
@@ -874,7 +905,499 @@ function VariantB({ listTop }: VariantProps) {
   );
 }
 
+/* ---------- Variant E: Linear-style view pills, filter cascade, Display popover ---------- */
+
+const FACET_ICON: Record<string, LucideIcon> = {
+  status: CircleDashed,
+  stack: Layers,
+  bottom: ArrowDownToLine,
+  pr: GitPullRequest,
+  checks: CircleCheck,
+  review: Eye,
+  conflicts: GitMerge,
+  t3: Box,
+  linear: Hexagon,
+  key: Hash,
+  thread: MessagesSquare,
+  label: Tag,
+};
+
+const STATUS_DOT: Record<string, string> = {
+  "Needs input": "bg-status-needs-input",
+  "Plan ready": "bg-status-needs-input/60",
+  "Your turn": "bg-amber-500",
+  Failed: "bg-destructive",
+  Working: "bg-sky-500",
+  "Idle and snoozed": "bg-muted-foreground/50",
+  Done: "bg-emerald-500",
+  Snoozed: "bg-muted-foreground/30",
+};
+
+/** Stub match count per value: stable, about one value in five has no match. */
+function stubCount(f: string, v: string) {
+  let h = 19;
+  for (const ch of f + v) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return h % 5 === 0 ? 0 : (h % 14) + 1;
+}
+const countText = (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`;
+
+/** Menu content that keeps typed characters in its search input, even after the pointer moves focus to an item. */
+function useMenuSearch() {
+  const [q, setQ] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  /** The menu focuses its content on open; the input takes focus after that. */
+  useEffect(() => {
+    const t = setTimeout(() => ref.current?.focus());
+    return () => clearTimeout(t);
+  }, []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target === ref.current) {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Escape" && e.key !== "Enter") e.stopPropagation();
+      return;
+    }
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      setQ((x) => x + e.key);
+      ref.current?.focus();
+    }
+  };
+  const input = (placeholder: string) => (
+    <input
+      ref={ref}
+      value={q}
+      onChange={(e) => setQ(e.target.value)}
+      onKeyDown={onKeyDown}
+      placeholder={placeholder}
+      className="h-9 w-full border-b bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground"
+    />
+  );
+  return { q: q.trim().toLowerCase(), reset: () => setQ(""), onKeyDown, input };
+}
+
+/** The positive condition of a facet: the filter menu ticks and unticks values here. */
+function toggleValue(m: Model, f: string, v: string) {
+  const i = m.draft.findIndex((c) => c.facet === f && !c.not);
+  if (i < 0) return m.addCond({ facet: f, not: false, values: [v] });
+  const c = m.draft[i];
+  const values = c.values.includes(v) ? c.values.filter((x) => x !== v) : [...c.values, v];
+  m.setCond(i, values.length ? { ...c, values } : null);
+}
+const ticked = (m: Model, f: string) => m.draft.find((c) => c.facet === f && !c.not)?.values ?? [];
+
+function ValueRow(p: { f: string; v: string; on: boolean; toggle: () => void; prefix?: string }) {
+  const n = stubCount(p.f, p.v);
+  return (
+    <DropdownMenuCheckboxItem
+      checked={p.on}
+      onSelect={(e) => e.preventDefault()}
+      onCheckedChange={p.toggle}
+      className="gap-2"
+    >
+      {p.f === "status" && <span className={cn("size-2 flex-none rounded-full", STATUS_DOT[p.v])} />}
+      <span className="truncate">
+        {p.prefix && <span className="text-muted-foreground">{p.prefix} › </span>}
+        {p.v}
+      </span>
+      <span className="ml-auto pl-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{countText(n)}</span>
+    </DropdownMenuCheckboxItem>
+  );
+}
+
+/** Values of one facet as menu content: own search, zero-count values hidden behind "Show N options with no matches". */
+function ValueMenu(p: { f: Facet; values: string[]; toggle: (v: string) => void; sub?: boolean }) {
+  const { f, values, toggle } = p;
+  const Content = p.sub ? DropdownMenuSubContent : DropdownMenuContent;
+  const s = useMenuSearch();
+  const [showEmpty, setShowEmpty] = useState(false);
+  const match = f.values.filter((v) => v.toLowerCase().includes(s.q));
+  const hidden = match.filter((v) => stubCount(f.id, v) === 0 && !values.includes(v));
+  const shown = showEmpty ? match : match.filter((v) => !hidden.includes(v));
+  return (
+    <Content className="w-64 p-0" onKeyDown={s.onKeyDown}>
+      {s.input("Filter…")}
+      <div className="max-h-72 overflow-y-auto p-1">
+        {shown.map((v) => (
+          <ValueRow key={v} f={f.id} v={v} on={values.includes(v)} toggle={() => toggle(v)} />
+        ))}
+        {match.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">No value</div>}
+      </div>
+      {hidden.length > 0 && (
+        <>
+          <DropdownMenuSeparator className="my-0" />
+          <DropdownMenuItem
+            onSelect={(e) => {
+              e.preventDefault();
+              setShowEmpty((o) => !o);
+            }}
+            className="m-1 text-muted-foreground"
+          >
+            {showEmpty ? "Hide" : "Show"} {hidden.length} {hidden.length === 1 ? "option" : "options"} with no matches
+          </DropdownMenuItem>
+        </>
+      )}
+    </Content>
+  );
+}
+
+function FilterMenuE({ m, openDisplay }: { m: Model; openDisplay: () => void }) {
+  const s = useMenuSearch();
+  const hits = s.q
+    ? FACETS.flatMap((f) => f.values.filter((v) => v.toLowerCase().includes(s.q)).map((v) => ({ f, v })))
+    : [];
+  const facets = FACETS.filter((f) => !s.q || f.label.toLowerCase().includes(s.q));
+  return (
+    <DropdownMenu modal={false} onOpenChange={(o) => !o && s.reset()}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Filter" className="pointer-coarse:min-h-11">
+              <ListFilter />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Filter</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="start" className="w-72 p-0" onKeyDown={s.onKeyDown}>
+        {s.input("Add filter…")}
+        <div className="max-h-[min(28rem,70vh)] overflow-y-auto p-1">
+          {facets.map((f) => {
+            const Icon = FACET_ICON[f.id];
+            const n = ticked(m, f.id).length;
+            return (
+              <DropdownMenuSub key={f.id}>
+                <DropdownMenuSubTrigger className="gap-2">
+                  <Icon className="text-muted-foreground" />
+                  {f.label}
+                  {n > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{n}</span>}
+                </DropdownMenuSubTrigger>
+                <ValueMenu sub f={f} values={ticked(m, f.id)} toggle={(v) => toggleValue(m, f.id, v)} />
+              </DropdownMenuSub>
+            );
+          })}
+          {hits.length > 0 && facets.length > 0 && <DropdownMenuSeparator />}
+          {hits.map(({ f, v }) => (
+            <ValueRow
+              key={f.id + v}
+              f={f.id}
+              v={v}
+              prefix={f.label}
+              on={ticked(m, f.id).includes(v)}
+              toggle={() => toggleValue(m, f.id, v)}
+            />
+          ))}
+          {s.q && !hits.length && !facets.length && (
+            <div className="px-2 py-1.5 text-sm text-muted-foreground">No filter</div>
+          )}
+        </div>
+        <div className="hidden border-t p-1 max-tight:block">
+          <DropdownMenuItem className="gap-2" onSelect={() => setTimeout(openDisplay)}>
+            <SlidersHorizontal className="text-muted-foreground" />
+            Display…
+          </DropdownMenuItem>
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** [Facet] [is | is not] [values] [×]: the facet and the values open the value list, the operator toggles. */
+function ChipE({ c, set }: { c: Cond; set: (c: Cond | null) => void }) {
+  const f = facet(c.facet);
+  const Icon = FACET_ICON[f.id];
+  const t = condText(c);
+  const [open, setOpen] = useState(false);
+  const seg = "flex h-full items-center gap-1 px-2 hover:bg-accent";
+  const toggle = (v: string) => {
+    const values = c.values.includes(v) ? c.values.filter((x) => x !== v) : [...c.values, v];
+    set(values.length ? { ...c, values } : null);
+  };
+  return (
+    <div className="flex h-7 items-center divide-x overflow-hidden rounded-md border bg-card text-xs">
+      <button type="button" className={cn(seg, "text-muted-foreground")} onClick={() => setOpen(true)}>
+        <Icon className="size-3.5" />
+        {f.label}
+      </button>
+      <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+        <button
+          type="button"
+          className={cn(seg, c.not && "text-destructive")}
+          title="Switch between is and is not"
+          onClick={() => set({ ...c, not: !c.not })}
+        >
+          {t.op}
+        </button>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className={cn(seg, "max-w-48 font-medium")}>
+            {c.facet === "status" && c.values.length <= 2 && (
+              <span className="flex -space-x-0.5">
+                {c.values.map((v) => (
+                  <span key={v} className={cn("size-2 rounded-full ring-1 ring-card", STATUS_DOT[v])} />
+                ))}
+              </span>
+            )}
+            <span className="truncate">{t.vals}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <ValueMenu f={f} values={c.values} toggle={toggle} />
+      </DropdownMenu>
+      <button
+        type="button"
+        aria-label={`Remove ${f.label} filter`}
+        onClick={() => set(null)}
+        className="flex h-full items-center px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+function DisplayRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+const ORDERING = ["Status", "Last activity", "Created", "Manual"];
+
+/** One labelled select of the Display popover. */
+const pick = (value: string, set: (v: string) => void, items: [string, string][], disabled?: boolean) => (
+  <Select value={value} onValueChange={set} disabled={disabled}>
+    <SelectTrigger size="sm" className="w-40">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent position="popper" align="end">
+      {items.map(([id, name]) => (
+        <SelectItem key={id} value={id}>
+          {name}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>
+);
+
+/** Anchored to the whole control group, so the Filter menu can open it below 560 px, where its button hides. */
+function DisplayE(p: { m: Model; open: boolean; setOpen: (o: boolean) => void; children: ReactNode }) {
+  const { m } = p;
+  const [order, setOrder] = useState(ORDERING[0]);
+  const changed = m.group !== "none" || order !== ORDERING[0];
+  return (
+    <Popover open={p.open} onOpenChange={p.setOpen}>
+      <PopoverPrimitive.Anchor asChild>
+        <div className="flex min-w-0 items-center gap-1">
+          {p.children}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Display"
+                  className="relative max-tight:hidden pointer-coarse:min-h-11"
+                >
+                  <SlidersHorizontal />
+                  {changed && (
+                    <span aria-label="Changed" className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
+                  )}
+                </Button>
+              </PopoverTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Display</TooltipContent>
+          </Tooltip>
+        </div>
+      </PopoverPrimitive.Anchor>
+      <PopoverContent align="end" className="grid w-80 gap-2.5 p-0 pt-3">
+        <div className="grid gap-2.5 px-3">
+          <DisplayRow label="Grouping">{pick(m.group, m.setGroup, GROUP_BY)}</DisplayRow>
+          <DisplayRow label="Sub-grouping">
+            {pick(
+              m.sub,
+              m.setSub,
+              [["none", "No grouping"], ...subOptions(m.group).map((f): [string, string] => [f.id, f.label])],
+              m.group === "none",
+            )}
+          </DisplayRow>
+          <DisplayRow label="Ordering (proposal)">
+            {pick(
+              order,
+              setOrder,
+              ORDERING.map((o): [string, string] => [o, o]),
+            )}
+          </DisplayRow>
+        </div>
+        <Separator />
+        <div className="px-3">
+          <DisplayRow label="Stub: empty result">
+            <Switch checked={m.empty} onCheckedChange={m.setEmpty} />
+          </DisplayRow>
+        </div>
+        <div className="flex justify-end border-t px-3 py-2">
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={!changed}
+            onClick={() => {
+              m.setGroup("none");
+              setOrder(ORDERING[0]);
+            }}
+          >
+            Reset
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Pills: built-ins, then saved views. Below 840 px only the built-ins and the active pill show; below 560 px no pill shows.
+ * The views menu holds every view below 840 px, and shows the active view as its label below 560 px.
+ */
+function PillsE({ m, dialog }: { m: Model; dialog: ReturnType<typeof useNameDialog> }) {
+  const base =
+    "flex h-7 max-w-40 items-center gap-1.5 rounded-full border px-2.5 text-sm whitespace-nowrap pointer-coarse:min-h-11";
+  const label = (v: View) => (
+    <>
+      <span className="truncate">{v.name}</span>
+      {v.id === "needs" && <NeedsBadge />}
+      {v.id === m.active.id && <ModifiedDot on={m.modified} />}
+    </>
+  );
+  const on = "border-border bg-accent text-foreground";
+  const off = "border-transparent text-muted-foreground hover:text-foreground";
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1 max-tight:hidden">
+        {m.views.map((v) => {
+          const active = v.id === m.active.id;
+          const hide = !v.builtin && !active && "max-compact:hidden";
+          if (active && !v.builtin)
+            return (
+              /** A click on the active saved pill opens its view options. */
+              <DropdownMenu key={v.id} modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={cn(base, on, "min-w-0")}>
+                    {label(v)}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => dialog.rename(v)}>
+                    <Pencil />
+                    Rename…
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onSelect={() => m.remove(v.id)}>
+                    <Trash2 />
+                    Delete view
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          return (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => m.pick(v.id)}
+              className={cn(base, active ? on : off, hide, "flex-none")}
+            >
+              {label(v)}
+            </button>
+          );
+        })}
+      </div>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-label="Views"
+            className="hidden h-7 min-w-0 gap-1.5 max-compact:flex max-tight:max-w-32 max-tight:rounded-full max-tight:border max-tight:bg-accent max-tight:text-sm max-tight:text-foreground"
+          >
+            <span className="hidden min-w-0 items-center gap-1.5 max-tight:flex">{label(m.active)}</span>
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-52">
+          <DropdownMenuRadioGroup value={m.active.id} onValueChange={m.pick}>
+            {m.views.map((v, i) => (
+              <div key={v.id}>
+                {i === BUILTIN.length && <DropdownMenuSeparator />}
+                <DropdownMenuRadioItem value={v.id}>
+                  <span className="truncate">{v.name}</span>
+                  {v.id === "needs" && <NeedsBadge />}
+                </DropdownMenuRadioItem>
+              </div>
+            ))}
+          </DropdownMenuRadioGroup>
+          {!m.active.builtin && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => dialog.rename(m.active)}>
+                <Pencil />
+                Rename “{m.active.name}”…
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => m.remove(m.active.id)}>
+                <Trash2 />
+                Delete view
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function VariantE({ listTop }: VariantProps) {
+  const m = useViews();
+  const dialog = useNameDialog(m);
+  const [display, setDisplay] = useState(false);
+  return (
+    <>
+      <DisplayE m={m} open={display} setOpen={setDisplay}>
+        <PillsE m={m} dialog={dialog} />
+        <FilterMenuE m={m} openDisplay={() => setDisplay(true)} />
+      </DisplayE>
+      {listTop &&
+        createPortal(
+          <>
+            {(m.draft.length > 0 || m.modified) && (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                {m.draft.map((c, i) => (
+                  <ChipE key={i} c={c} set={(x) => m.setCond(i, x)} />
+                ))}
+                {m.modified && (
+                  <div className="ml-auto flex items-center gap-1">
+                    <Button size="xs" variant="ghost" onClick={m.discard}>
+                      Discard
+                    </Button>
+                    <Button size="xs" variant={m.active.builtin ? "default" : "outline"} onClick={dialog.saveAs}>
+                      Save as new…
+                    </Button>
+                    {!m.active.builtin && (
+                      <Button size="xs" onClick={m.save}>
+                        Save
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {m.empty && <EmptyState m={m} />}
+          </>,
+          listTop,
+        )}
+      {dialog.node}
+      <UndoToast m={m} />
+    </>
+  );
+}
+
 export const variants: Variant[] = [
   { key: "A", name: "View dropdown + chip row", model: "Claude Opus 5.5", Component: VariantA },
   { key: "B", name: "View tabs + filter panel", model: "Claude Opus 5.5", Component: VariantB },
+  { key: "E", name: "Linear-style filter menu + Display", model: "Claude Opus 5.5", Component: VariantE },
 ];
