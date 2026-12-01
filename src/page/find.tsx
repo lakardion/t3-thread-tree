@@ -161,8 +161,12 @@ function FindBody({
   const [q, setQ] = useState("");
   const [sel, setSel] = useState("");
   const [settledMode, setSettledMode] = useState(false);
-  /** The settled hits with the query they answer, so a newer query never shows older hits. */
-  const [settledHits, setSettledHits] = useState<{ q: string; hits: Hit[] }>({ q: "", hits: [] });
+  /** The settled hits and their total, with the query they answer, so a newer query never shows older hits. */
+  const [settledHits, setSettledHits] = useState<{ q: string; hits: Hit[]; total: number }>({
+    q: "",
+    hits: [],
+    total: 0,
+  });
   const query = q.trim();
   /** A query that starts with `>` lists workflows only. */
   const startMode = query.startsWith(">");
@@ -171,9 +175,9 @@ function FindBody({
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       fetch(`/find?q=${encodeURIComponent(query)}`, { signal: ctl.signal })
-        .then((r) => r.json() as Promise<Hit[]>)
+        .then((r) => r.json() as Promise<{ hits: Hit[]; total: number }>)
         .then(
-          (hits) => setSettledHits({ q: query, hits }),
+          ({ hits, total }) => setSettledHits({ q: query, hits, total }),
           () => {},
         );
     }, 200);
@@ -184,7 +188,9 @@ function FindBody({
   }, [settledMode, query, startMode]);
 
   const active = query ? find(list, query) : recent(list);
-  const settled = settledMode && query && settledHits.q === query ? settledHits.hits : [];
+  const settledNow = settledMode && query && settledHits.q === query;
+  const settled = settledNow ? settledHits.hits : [];
+  const settledMore = settledNow ? settledHits.total - settled.length : 0;
   const offerSettled = query !== "" && !settledMode;
   const byValue = new Map([...active, ...settled].map((h) => [h.t.id, h]));
   const row = (h: Hit) => (
@@ -234,7 +240,12 @@ function FindBody({
           <CommandGroup heading={query ? "Threads" : "Recent"}>{active.map((h) => row(h))}</CommandGroup>
         )}
         {!startMode && settled.length > 0 && (
-          <CommandGroup heading="Settled">{settled.map((h) => row(h))}</CommandGroup>
+          <CommandGroup heading="Settled">
+            {settled.map((h) => row(h))}
+            {settledMore > 0 && (
+              <div className="px-2 py-1.5 text-[12px] text-muted-foreground">{settledMore} more, keep typing</div>
+            )}
+          </CommandGroup>
         )}
         {!startMode && graphActionMatches(query) && (
           <CommandGroup heading="Actions">

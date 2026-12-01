@@ -1,18 +1,10 @@
-import { find, hits } from "../shared/find.ts";
-import type { Group } from "../shared/tree.ts";
+import type { Hit } from "../shared/find.ts";
 
-/** `GET /find?q=`: the settled threads that match `q`. A missing or blank `q` gives an empty list. */
-export function findRoutes(settledTree: () => Group[]) {
+/** `GET /find?q=`: `{ hits, total }` of the settled threads that match `q`. A missing or blank `q` gives no hits. */
+export function findRoutes(find: (q: string) => { hits: Hit[]; total: number }) {
   return {
     "/find": {
-      GET: (req: Request) => {
-        const q = new URL(req.url).searchParams.get("q") ?? "";
-        const found = find(
-          hits(settledTree()).filter((h) => h.t.settled),
-          q,
-        );
-        return Response.json(found.map((h) => ({ ...h, t: { ...h.t, children: [] } })));
-      },
+      GET: (req: Request) => Response.json(find(new URL(req.url).searchParams.get("q") ?? "")),
     },
   };
 }

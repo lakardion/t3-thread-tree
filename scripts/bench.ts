@@ -311,7 +311,21 @@ async function realServer(cfg: StressConfig, seconds: number) {
     const pingCount = pings.filter(inWindow).length;
     const ms = delays.filter((d) => d.at >= before.at && d.at <= after.at).map((d) => d.ms);
     const cpuMs = (after.cpuUs.user + after.cpuUs.system - before.cpuUs.user - before.cpuUs.system) / 1000;
+    /** Response size and time of one GET. The body is read as text, not parsed. */
+    const timed = async (path: string) => {
+      const t0 = performance.now();
+      const text = await (await fetch(`http://127.0.0.1:${port}${path}`)).text();
+      return { ms: performance.now() - t0, kib: Buffer.byteLength(text) / 1024 };
+    };
+    const findE = await timed("/find?q=e");
+    const find12 = await timed("/find?q=12");
+    const settled: number[] = [];
+    for (let i = 0; i < 6; i++) settled.push((await timed("/settled?limit=50")).ms);
     return {
+      findE: { ms: round(findE.ms), kib: round(findE.kib) },
+      find12: { ms: round(find12.ms), kib: round(find12.kib) },
+      settledColdMs: round(settled[0]),
+      settledWarmMs: round(median(settled.slice(1))),
       pushes,
       pings: pingCount,
       buildsPerFlush: pushes + pingCount ? round((after.builds - before.builds) / (pushes + pingCount), 2) : null,
@@ -488,7 +502,7 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boo
     await page.getByText("Search settled threads").click();
     await page.waitForTimeout(800);
     const find = [];
-    for (const q of ["e", "a", "perf"]) {
+    for (const q of ["e", "12", "a", "perf"]) {
       await page.fill("[data-find] input", "qqq");
       await page.waitForTimeout(800);
       const before = await metrics();
@@ -584,6 +598,12 @@ function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>> | nu
     ["message to commit ms", (r) => r.page?.msgToCommitMs],
     ["ThreadRow renders per push", (r) => r.page?.rowRendersPerPush],
     ["find ms", (r) => r.page?.findMs],
+    ["find e ms", (r) => r.page?.find.find((f) => f.q === "e")?.ms],
+    ["find 12 ms", (r) => r.page?.find.find((f) => f.q === "12")?.ms],
+    ["find e KiB", (r) => r.real.findE.kib],
+    ["find 12 KiB", (r) => r.real.find12.kib],
+    ["settled cold ms", (r) => r.real.settledColdMs],
+    ["settled warm ms", (r) => r.real.settledWarmMs],
     ["RSS server MiB", (r) => r.real.rssMiB],
     ["RSS demo MiB", (r) => r.page?.demoRssMiB],
     ["RSS browser MiB", (r) => r.page?.browserRssMiB],

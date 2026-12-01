@@ -40,7 +40,7 @@ import { publisher } from "./server/publisher.ts";
 import { runItems } from "./server/runs.ts";
 import { checkCli, cliPath, projectChoices, sendService } from "./server/send.ts";
 import { settleRoutes } from "./server/settle.ts";
-import { settledPage, settledRoutes, settledSignature } from "./server/settled.ts";
+import { settledProjection, settledRevision, settledRoutes, settledSignature } from "./server/settled.ts";
 import {
   connectShell,
   decodeDefinitionFiles,
@@ -136,6 +136,14 @@ function checkReady() {
 
 const lineage = openLineage();
 const spawners = new Map<string, string | null>();
+/** Counts changes of a spawner or of the links, which move rows in the settled tree. */
+let placement = 0;
+/** Stores a spawner and bumps `placement` when the stored value changes. */
+function setSpawner(id: string, s: string | null) {
+  if (spawners.has(id) && spawners.get(id) === s) return;
+  spawners.set(id, s);
+  placement++;
+}
 /** Launched threads whose initial message was not written yet, with the retries left. */
 const unresolved = new Map<string, number>();
 /** Launched threads without a sender message. Only the full scan of launch tool calls can resolve them. */
@@ -155,7 +163,7 @@ function scanIfNeeded(settledView = false) {
     lineage.seed(e.data);
     log(`launch lineage scanned in ${Math.round(performance.now() - started)} ms`);
     for (const id of ids) {
-      spawners.set(id, lineage.spawner(id));
+      setSpawner(id, lineage.spawner(id));
       unscanned.delete(id);
     }
     changed();
@@ -188,7 +196,7 @@ function resolveSpawners() {
   for (const t of threads.values()) {
     if (t.parentThreadId || spawners.has(t.id) || unresolved.has(t.id) || !mayBeLaunched(t.id)) continue;
     const s = lineage.spawner(t.id);
-    if (s) spawners.set(t.id, s);
+    if (s) setSpawner(t.id, s);
     else unresolved.set(t.id, 3);
   }
   if (unresolved.size === 0 || retry) return;
@@ -197,7 +205,7 @@ function resolveSpawners() {
     for (const [id, left] of unresolved) {
       const s = lineage.spawner(id);
       if (s || left <= 1) {
-        spawners.set(id, s);
+        setSpawner(id, s);
         unresolved.delete(id);
       } else unresolved.set(id, left - 1);
       if (!s && left <= 1) unscanned.add(id);
@@ -260,6 +268,13 @@ const treeFor = (
     },
     rules,
   ),
+});
+
+/** The settled rows for `/settled` and `/find`, rebuilt only when a settled row or its placement can change. */
+const settledRows = settledProjection({
+  revision: () => `${settledRevision(threads.values(), projects)}|${placement}`,
+  build: () => treeFor(true).projects,
+  threads: () => threads,
 });
 
 const active = () => [...views].some((c) => c.labels.length > 0);
@@ -375,6 +390,7 @@ function syncLinks() {
   const next = nextLinks(links, liveLinks(threads.values(), links), threads.values());
   if (serializeLinks(next) === serializeLinks(links)) return;
   links = next;
+  placement++;
   try {
     writeLinks(virtualLinksFile, links);
   } catch (e) {
@@ -634,11 +650,11 @@ const server = Bun.serve({
       },
     }),
     ...settleRoutes({ dispatch: (c) => shell.dispatch(c), hasThread: (id) => threads.get(id)?.gone === false }),
-    ...findRoutes(() => treeFor(true).projects),
+    ...findRoutes((q) => settledRows.find(q)),
     ...settledRoutes({
       page: (after, limit) => {
         scanIfNeeded(true);
-        return settledPage(treeFor(true).projects, threads, after, limit);
+        return settledRows.page(after, limit);
       },
     }),
     ...prGraphRoutes({
