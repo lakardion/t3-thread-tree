@@ -17,7 +17,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -415,8 +415,8 @@ function ViewChip({ m, f, own }: { m: FilterModel; f: FacetId; own: Condition })
   );
 }
 
-/** One chip for each tweak, and Discard. Nothing shows while the view has no tweak. */
-export function ChipRow({ m, discard }: { m: FilterModel; discard: () => void }) {
+/** One chip for each tweak, and `actions` at the right. Nothing shows while the view has no tweak. */
+export function ChipRow({ m, actions }: { m: FilterModel; actions: ReactNode }) {
   if (m.active.tweaks.length === 0) return null;
   return (
     <div className="mb-3 flex flex-none flex-wrap items-center gap-1.5">
@@ -425,9 +425,7 @@ export function ChipRow({ m, discard }: { m: FilterModel; discard: () => void })
         const c = conditionOf(m, f);
         return own ? <ViewChip key={f} m={m} f={f} own={own} /> : c && <ConditionChip key={f} m={m} c={c} />;
       })}
-      <Button size="xs" variant="ghost" className="ml-auto" onClick={discard}>
-        Discard
-      </Button>
+      <div className="ml-auto flex gap-1">{actions}</div>
     </div>
   );
 }

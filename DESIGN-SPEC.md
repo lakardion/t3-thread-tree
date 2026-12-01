@@ -346,7 +346,7 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
   - **840 px and up:** the title, the view pills, Triage and look-done with labels, the toolbar (fold all, Display), PR graph and Settings.
   - **Below 840 px (`max-compact:`):** the toolbar stays as it is. Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
   - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg`, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
-  - The view pills keep "All" and "Needs you" with the count at all widths.
+  - **Below 992 px (`max-wide:`):** the view picker takes the place of the view pills. It also takes their place at any width where the pills do not fit.
   - The header stays outside the scrolling list, so it is always visible.
   - Below 468 px (phone), the header can wrap to 2 rows.
 - A fold that closes at the end of the list or the Settings panel keeps its header in place: the lost height stays as blank room at the end, given back as you scroll up.
@@ -366,7 +366,15 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 | "N working"  | `working`, `starting`, `blocked`         | Outline                                                       |
 | "N stopped"  | `failed`, `interrupted`                  | Outline                                                       |
 
-**View pills.** A `ToggleGroup` with `type="single"` and `aria-label="Views"`. It holds one pill for each built-in view: "All" and "Needs you". A pill is a `rounded-full` item, 28 px high, with a 1 px border and `px-2.5`. The active pill has `border-border`, `bg-accent` and `text-foreground`. An inactive pill has a transparent border and `text-muted-foreground`; its text turns `text-foreground` on hover. The arrow keys move between pills. A pick makes that view active, with no tweak. The page keeps the active view as `{ id, tweaks }` in `localStorage` under `thread-tree:view`. While the active view has a tweak, its pill shows a 6 px `bg-primary` dot after the label. There is no switch for snoozed threads: the "All" view leaves them out.
+**View pills.** A `ToggleGroup` with `type="single"` and `aria-label="Views"`. It holds one pill for each view: the built-in views "All" and "Needs you", then the saved views in the order of the saved list. A pill is a `rounded-full` item, 28 px high, with a 1 px border and `px-2.5`. The active pill has `border-border`, `bg-accent` and `text-foreground`. An inactive pill has a transparent border and `text-muted-foreground`; its text turns `text-foreground` on hover. The arrow keys move between pills. A pick makes that view active, with no tweak. The page keeps the active view as `{ id, tweaks }` in `localStorage` under `thread-tree:view`. While the active view has a tweak, its pill shows a 6 px `bg-primary` dot after the label. There is no switch for snoozed threads: the "All" view leaves them out.
+
+A saved pill is at most `max-w-40`. Its name truncates, and the `title` shows the full name. A click on the active saved pill opens a `DropdownMenu` (`modal={false}`) with "Rename…" (`Pencil`) and "Delete view" (`Trash2`, destructive). A click on an inactive saved pill picks it.
+
+**View picker.** A `rounded-full` button with the `bg-accent` fill of the active pill, at most `max-w-32`. It shows the active view name (truncated), the modified dot and a `ChevronDown`. It opens a menu with one radio item for each view and a separator after the built-in views. When the active view is a saved view, the menu ends with a separator, "Rename ‹name›…" and "Delete view". The picker shows below 992 px, and at any width where the pills do not fit.
+
+**Name dialog.** "Save as new view" and "Rename view" use one dialog: a `sm:max-w-sm` `Dialog` with an `Input` (placeholder "View name", at most 60 typed characters), a counter "n/40" under it and the buttons Cancel and Save. Enter saves. After the first try to save, the error shows under the input in `text-destructive`: "Name required", "At most 40 characters" or "A view has this name". The name check trims the name and ignores case. The built-in names are taken.
+
+**View toast.** A toast at the bottom center, like the Settled toast, for 10 s. After a delete it reads "Deleted “‹name›” ·" with a ghost `xs` "Undo" button. Undo closes the toast and puts the view back at its old place. A failed write shows "Could not save views: ‹error›" in its place. A failed first load shows "Saved views did not load. Trying again…". The page tries again every 5 s. Until a load works, Save and "Save as new…" stay off, and a filter change on a saved active view does nothing.
 
 A view keeps the blocks that hold a matched thread, whole (see `SPEC.md`, "Views and grouping" › Match). A row of a kept block that does not match shows in muted color, as a context row. The "Needs you" pill shows the needs-you count as a badge, your-turn threads included. The badge shows only when above 0. The tooltip reads "N need you (M your turn)", and drops the part in parentheses when M is 0. It sits inside the item, so the item keeps its `data-state`. The match runs on the page. The backend tree does not change.
 
@@ -455,7 +463,7 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 
-**Narrow screens.** The width tiers are named breakpoints in one `@theme` block in `src/page/index.css`: `compact` 840 px (header only), `narrow` 720 px, `slim` 640 px, `tight` 560 px and `phone` 480 px. Classes use `max-<name>:` ("below that width") and `min-<name>:`; plain CSS uses `@variant max-narrow { … }`. Every surface uses these names. A new width goes in that block, never as a raw `max-[…px]:` or `@media (max-width: …)`. The page never scrolls sideways.
+**Narrow screens.** The width tiers are named breakpoints in one `@theme` block in `src/page/index.css`: `wide` 992 px (view pills), `compact` 840 px (header only), `narrow` 720 px, `slim` 640 px, `tight` 560 px and `phone` 480 px. Classes use `max-<name>:` ("below that width") and `min-<name>:`; plain CSS uses `@variant max-narrow { … }`. Every surface uses these names. A new width goes in that block, never as a raw `max-[…px]:` or `@media (max-width: …)`. The page never scrolls sideways.
 
 - **720 px and up:** the row is one line, and the title wraps to as many lines as it needs.
 - **Below 720 px:** the row stays on one line. The title truncates to one line, and its full text is in the `title` tooltip. The Catch-up line stays under the title in the same column and truncates. The t3 project chip and the flat view's Project column show the icon only.
@@ -486,7 +494,7 @@ A ghost `icon-sm` button with the `ListFilter` icon, after the view pills. Its l
 
 ### Chips
 
-While the active view has a tweak, a row of chips shows between the header and the list. It wraps, with 6 px gaps and 12 px below. One chip shows for each tweak, in the order the user made them. At the end, a ghost `xs` "Discard" button drops all tweaks. A chip is 28 px high, `rounded-md`, with a border, `bg-card` and 12 px text. Its parts are separated by dividers and each part has `hover:bg-accent`.
+While the active view has a tweak, a row of chips shows between the header and the list. It wraps, with 6 px gaps and 12 px below. One chip shows for each tweak, in the order the user made them. At the end, `xs` buttons: a ghost "Discard" that drops all tweaks, "Save as new…" (a filled button on a built-in view, an outline button on a saved view) and, on a saved view only, a filled "Save" that writes the tweaks into the view. A chip is 28 px high, `rounded-md`, with a border, `bg-card` and 12 px text. Its parts are separated by dividers and each part has `hover:bg-accent`.
 
 - **Facet the view does not hold.** `[icon Facet] [is | is not] [values] [×]`. The facet and the values open the value list. The op part flips the op, and in `text-destructive` it reads "is not". The values show up to two labels, then the first and "+N". × removes the condition.
 - **Facet the view holds.** `[icon Facet: change] [×]`. The change says what the tweak shows or hides in plain words, for example "Snoozed shown" or "Idle hidden, Done shown". The text opens the value list. × gives back the condition of the view.
