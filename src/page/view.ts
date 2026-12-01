@@ -351,17 +351,6 @@ export const sequence = (
       })
     : units;
 
-/**
- * The statuses of the section header above the item `i`. `null` without grouping, for a header, or for an item that
- * is not in `items`.
- */
-export const sectionOf = (items: FlatItem[], i: FlatItem): Status[] | null => {
-  const at = items.findIndex((x) => x.id === i.id);
-  if (i.kind === "section" || at < 0) return null;
-  const head = items.slice(0, at).findLast((x) => x.kind === "section");
-  return head?.kind === "section" ? head.statuses : null;
-};
-
 /** The ids that a flat item puts in the row-order signature. */
 export const itemIds = (i: FlatItem): string[] =>
   i.kind === "stack" ? [i.id, ...i.run.flatMap(allThreads).map((t) => t.id)] : [i.id];

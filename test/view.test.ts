@@ -20,7 +20,6 @@ import {
   pathFolds,
   sectionHolding,
   sectionList,
-  sectionOf,
   sections,
   sequence,
   sortFlat,
@@ -463,13 +462,6 @@ describe("sections", () => {
     expect(folds({ ...needs(), settled: true }, ["needs-input"])).toBe(true);
     expect(folds(needs(), ["needs-input"])).toBe(false);
   });
-  test("sectionOf gives the statuses of the header above a unit", () => {
-    const units = [unit("a", "done"), unit("b", "idle")];
-    const items = sequence(units, "status");
-    expect(sectionOf(items, items[1])).toEqual(["idle", "snoozed"]);
-    expect(sectionOf(items, items[0])).toBeNull();
-    expect(sectionOf(units, units[0])).toBeNull();
-  });
   describe("waiting sections", () => {
     const waiting = (
       id: string,
@@ -608,7 +600,6 @@ describe("hidden snoozed threads", () => {
     const items = sequence(units, "status", new Set(), false);
     expect(items.map((i) => i.id)).toEqual(["sec:done", "t:s"]);
     expect(items[0]).toMatchObject({ count: 1 });
-    expect(sectionOf(items, items[1])).toEqual(["done"]);
   });
   test("a snoozed thread still places in Idle and snoozed by default", () => {
     expect(sequence(units, "status").map((i) => i.id)).toEqual(["sec:idle", "t:s"]);
@@ -951,7 +942,6 @@ describe("Linear flat", () => {
   test("a Linear section has no statuses, so no context rows", () => {
     const items = seq();
     expect(items[0]).toMatchObject({ kind: "section", statuses: null });
-    expect(sectionOf(items, items[1])).toBeNull();
   });
 
   test("flatLists has one list per section, all units under FLAT", () => {

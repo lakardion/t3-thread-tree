@@ -333,13 +333,22 @@ const counters: Bun.BunPlugin = {
         "  const runs = railRuns(t.children);",
         "  if (window.audit) window.audit.rows++;\n  const runs = railRuns(t.children);",
       );
-      hook(
-        "        const next = JSON.parse(data) as Tree;",
-        `        window.audits ??= [];
-        window.audit = { start: performance.now(), rows: 0, done: false };
-        const next = JSON.parse(data) as Tree;`,
-      );
       return { contents: `import { useLayoutEffect as benchLayoutEffect } from "react";\n${contents}`, loader: "tsx" };
+    });
+    /** The parse line sits after the identical-frame check, so a dropped frame starts no audit. */
+    build.onLoad({ filter: /\/src\/page\/tree-store\.ts$/ }, async ({ path }) => {
+      let contents = await Bun.file(path).text();
+      const hook = (key: string, value: string) => {
+        if (!contents.includes(key)) throw new Error(`Missing bench hook: ${key}`);
+        contents = contents.replace(key, value);
+      };
+      hook(
+        "          const parsed = JSON.parse(data) as Tree;",
+        `          window.audits ??= [];
+          window.audit = { start: performance.now(), rows: 0, done: false };
+          const parsed = JSON.parse(data) as Tree;`,
+      );
+      return { contents, loader: "ts" };
     });
   },
 };

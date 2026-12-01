@@ -38,9 +38,11 @@ import { MorphIcon } from "morphicons/react";
 import {
   createContext,
   Fragment,
+  memo,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -101,6 +103,7 @@ import {
 } from "../shared/tree.ts";
 import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
+import { useNow } from "./clock.ts";
 import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
 import { FindDialog, FIND_KEY, MAC } from "./find.tsx";
@@ -134,7 +137,6 @@ import { RestartToast } from "./install-offer.tsx";
 import { Hint, useKeyHints } from "./key-hints.tsx";
 import { KeyListDialog, PAGE_KEYS } from "./key-list.tsx";
 import { keyPlace, pageKey, type KeyContext, type KeyPlace } from "./keys.ts";
-import { liveStream, type LiveState } from "./live.ts";
 import { SetupDialog } from "./local-setup-dialog.tsx";
 import { looksDone, parseSkip, pruneSkip, SKIP_KEY, type Skip } from "./looks-done.ts";
 import { LooksDoneButton, LooksDoneDialog, UndoToast } from "./looks-done.tsx";
@@ -148,34 +150,26 @@ import {
   needsYouThreads,
   needsYouTip,
   nextTarget,
-  onlyNeedsYou,
   openNextQueue,
   remember,
   tabTitle,
   waits,
-  withoutSnoozed,
 } from "./needs-you.ts";
 import { CONTROLS, useOpenerFocus } from "./opener-focus.ts";
 import {
   PROJECTS,
-  arrange,
   isLinear,
-  applyOrder,
   parseOrders,
   prune,
   baseList,
   groupsKey,
-  pinFirst,
   pinIdOf,
   pinnedList,
   reorder,
   runUnitId,
   threadUnitId,
   threadsKey,
-  unitPinId,
-  type Arranged,
   type Freeze,
-  type Orders,
 } from "./order.ts";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
@@ -219,6 +213,7 @@ import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
 import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
 import { foldClicks, foldTarget, hoverTarget, nextStop, refocusIndex, stopsIn } from "./stops.ts";
 import { Swap, useChanges } from "./swap.tsx";
+import { treeStore, useTree, flatFacts, indexIn, listOf, sameProps, type Cfg } from "./tree-store.ts";
 import { TriageButton, TriageCard } from "./triage.tsx";
 import {
   closedCounts,
@@ -226,21 +221,14 @@ import {
   blockTime,
   FLAT,
   flatFoldIds,
-  flatLists,
-  flatPinId,
   flatten,
   folds,
   groupTime,
   headerTip,
   isContext,
-  itemIds,
   lastRunOf,
   pathFolds,
   sectionHolding,
-  sectionOf,
-  sequence,
-  sortFlat,
-  sortTree,
   vtName,
   type FlatItem,
   type GroupBy,
@@ -1326,7 +1314,6 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-di
 const until = (iso: string) =>
   new Date(iso).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-const Now = createContext(Date.now());
 const Details = createContext<{ open: Set<string>; toggle: (id: string) => void; show: (id: string) => void }>({
   open: new Set(),
   toggle: () => {},
@@ -1393,9 +1380,9 @@ type Sort = { id: string; list: string; index: number; name: string };
 /** A unit gets sort props only when its list has two or more units and it is in the list. */
 const sortOf = (lists: Map<string, string[]>, list: string, id: string, name: string): Sort | undefined => {
   const part = pinnedList(list);
-  const own = lists.get(part)?.includes(id) ? part : list;
+  const own = indexIn(lists.get(part), id) >= 0 ? part : list;
   const ids = lists.get(own);
-  const index = ids?.indexOf(id) ?? -1;
+  const index = indexIn(ids, id);
   return ids && ids.length > 1 && index >= 0 ? { id, list: own, index, name } : undefined;
 };
 
@@ -1546,7 +1533,7 @@ const Mono = ({ children }: { children: ReactNode }) => <span className="font-mo
 
 /** `age` is the full time of the row age. */
 function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
-  const now = useContext(Now);
+  const now = useNow();
   const d = t.detail;
   const lastRun = lastRunOf(t);
   const limit = [d.limitResetAt && `resets ${hhmm(d.limitResetAt)}`, d.autoResume && "auto-resume"]
@@ -1628,7 +1615,8 @@ function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
 }
 
 /** The status icon. With status text hidden, a fixed width keeps every row aligned and the Wait sits under the icon. */
-function StatusCell({ t, now }: { t: ThreadNode; now: number }) {
+function StatusCell({ t }: { t: ThreadNode }) {
+  const now = useNow();
   const time = needsYou(t.status) && t.since ? ago(t.since, now) : null;
   return (
     <span className="flex flex-none flex-col items-center justify-center gap-px in-data-[status-text=off]:w-[30px] max-slim:w-[30px]">
@@ -1648,7 +1636,8 @@ function StatusCell({ t, now }: { t: ThreadNode; now: number }) {
 }
 
 /** The phrase beside the icon on rows that wait on the user, with the Wait; failed rows show the phrase only. Hidden by the status text setting. */
-function PhraseCell({ t, now }: { t: ThreadNode; now: number }) {
+function PhraseCell({ t }: { t: ThreadNode }) {
+  const now = useNow();
   if (!isIn(CATCH_UP, t.status)) return null;
   return (
     <span
@@ -1667,7 +1656,7 @@ function PhraseCell({ t, now }: { t: ThreadNode; now: number }) {
  * `inStack`: the row sits on a stack rail, which holds no drag handles and shows the stack itself.
  * `project` adds the Project column and project edge of the flat list, `corners` holds the classes of the row edge, `review` the eye.
  */
-function ThreadRow({
+const ThreadRow = memo(function ThreadRow({
   t,
   chip,
   block,
@@ -1705,7 +1694,6 @@ function ThreadRow({
   corners?: string;
   review?: boolean;
 }) {
-  const now = useContext(Now);
   const runs = railRuns(t.children);
   const time = blockTime(block ?? t, useContext(ShowSnoozed));
   const { open, toggle, show } = useContext(Details);
@@ -1736,8 +1724,8 @@ function ThreadRow({
         >
           {handle ?? (!inStack && !nested && <DragHandle handleRef={handleRef} name={t.title || t.id} />)}
           {fold}
-          <StatusCell t={t} now={now} />
-          <PhraseCell t={t} now={now} />
+          <StatusCell t={t} />
+          <PhraseCell t={t} />
           <span
             aria-hidden
             data-hint="row"
@@ -1861,7 +1849,7 @@ function ThreadRow({
                 <span className="hidden max-slim:inline">+{t.prs.length - 1}</span>
               </Button>
             )}
-            {time.by && <RowAge t={t} time={time} now={now} />}
+            {time.by && <RowAge t={t} time={time} />}
             <ThreadMenu t={t} projectPath={projectPath} className={ROW_BUTTON} pin={myPin} graph={graph} />
             {end ?? (
               <CollapsibleTrigger asChild>
@@ -1897,7 +1885,7 @@ function ThreadRow({
     </Collapsible>
   );
   return <Sortable sort={sort}>{render}</Sortable>;
-}
+}, sameProps);
 
 /** The chip of a thread in a virtual or joined stack: its place in the branch and the PR the branch forks from. */
 function BranchChip({ b }: { b: NonNullable<ThreadNode["branch"]> }) {
@@ -1922,8 +1910,7 @@ function MapRail({ run }: { run: Group[] }) {
 }
 
 /** A Map group renders as a map rail, a run node as a run row, any other node as a thread row. */
-function NodeRow(p: ComponentProps<typeof ThreadRow>) {
-  const now = useContext(Now);
+const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
   const section = useContext(Section);
   const { closed, toggle } = useContext(Folds);
   const { t, sort, inStack, nested, project, corners } = p;
@@ -1961,7 +1948,6 @@ function NodeRow(p: ComponentProps<typeof ThreadRow>) {
       {(ref, handleRef) => (
         <RunRow
           t={t}
-          now={now}
           at={blockTime(t, snoozed).at}
           Row={NodeRow}
           liRef={ref}
@@ -1973,7 +1959,7 @@ function NodeRow(p: ComponentProps<typeof ThreadRow>) {
       )}
     </Sortable>
   );
-}
+}, sameProps);
 
 /** The project icon, with the name as a tooltip while rows hide project names. */
 const ProjectTip = ({ name }: { name: string }) =>
@@ -2107,7 +2093,7 @@ function Groups({ b, closed, toggle, fold }: { b: Group } & Fold) {
   );
 }
 
-function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } & Fold) {
+const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } & Fold) {
   const open = !closed.has(b.id);
   const inner = foldIds(b);
   const one = folded(b);
@@ -2195,7 +2181,7 @@ function GroupRow({ b, closed, toggle, fold, sort }: { b: Group; sort?: Sort } &
     </Collapsible>
   );
   return <Sortable sort={sort}>{render}</Sortable>;
-}
+}, sameProps);
 
 /** A node on the rail line at `y` px, with line segments above and below it. A node with no `n` is hollow. */
 function RailNode({
@@ -2432,7 +2418,7 @@ const STOP_TIERS = [
  */
 const railKey = (it: RailItem) => (it.kind === "pile" ? it.rows[0].t.id : it.row.t.id);
 
-function StackRail({
+const StackRail = memo(function StackRail({
   run,
   closed,
   toggle,
@@ -2718,18 +2704,10 @@ function StackRail({
     </Collapsible>
   );
   return <Sortable sort={sort}>{render}</Sortable>;
-}
-
-/** Rounds the ends of a flat thread row's project edge, except where the row next to it continues that edge. */
-const edgeCorners = (items: FlatItem[], i: FlatItem) => {
-  const at = items.findIndex((x) => x.id === i.id);
-  const joins = (o?: FlatItem) =>
-    at >= 0 && i.kind === "thread" && o?.kind === "thread" && o.project.id === i.project.id;
-  return cn(!joins(items[at - 1]) && "rounded-tl-[8px]", !joins(items[at + 1]) && "rounded-bl-[8px]");
-};
+}, sameProps);
 
 /** A flat-list item: a status section header, a thread row or a PR stack. */
-function FlatRow({
+const FlatRow = memo(function FlatRow({
   i,
   corners,
   linear,
@@ -2740,6 +2718,7 @@ function FlatRow({
   toggleSection,
 }: {
   i: FlatItem;
+  /** The classes of the row edge: rounded where the project edge ends. */
   corners: string;
   linear: boolean;
   section: Status[] | null;
@@ -2747,8 +2726,7 @@ function FlatRow({
 } & Fold) {
   const lists = useContext(Lists);
   /** The section list that holds the unit, or the whole flat list when ungrouped. */
-  const list =
-    [...lists.keys()].find((k) => k !== FLAT && k !== pinnedList(FLAT) && lists.get(k)?.includes(i.id)) ?? FLAT;
+  const list = listOf(lists, i.id);
   /** Rows under a Linear section header sit one chevron to the right of it. */
   const indent = linear && i.kind !== "section" && i.project.kind !== "loose" ? "ml-6" : undefined;
   if (i.kind === "thread")
@@ -2801,10 +2779,10 @@ function FlatRow({
       )}
     </MotionHook>
   );
-}
+}, sameProps);
 
 /** A project as one block of the shared list: a one-line header, then its groups. */
-function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
+const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
   const open = !closed.has(b.id);
   const inner = foldIds(b);
   const lists = useContext(Lists);
@@ -2892,7 +2870,7 @@ function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
       <Sortable sort={sortOf(lists, PROJECTS, b.id, b.label)}>{render}</Sortable>
     </RowProject>
   );
-}
+}, sameProps);
 
 /** The page keys as one bar over the page while the user holds Alt/Option. */
 const HoldLegend = () => (
@@ -2939,18 +2917,6 @@ const transition = (change: () => void) => {
   else document.startViewTransition(() => flushSync(change));
 };
 
-type Cfg = {
-  orders: Orders;
-  needsOnly: boolean;
-  snoozed: boolean;
-  shutSections: ReadonlySet<string>;
-  sortBy: SortBy;
-  layout: Layout;
-  groupBy: GroupBy;
-  pins: ReadonlySet<string>;
-  freeze?: Freeze;
-};
-
 const ResetButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
   <Button variant="outline" size="sm" onClick={onClick}>
     {label}
@@ -2985,45 +2951,6 @@ const EmptyList = ({
       {kind === "none" && <span>Threads you start in T3 show here</span>}
     </IconState>
   );
-};
-
-/**
- * The user order on the whole tree, then the filter, then the drag freeze. In the tree, `view.projects` is also sorted.
- * In the flat layout, `view.flat` is also set: the sorted units, with section headers when grouped.
- */
-const pipeline = (ps: Group[], c: Cfg): { full: Arranged; view: Arranged & { flat?: FlatItem[] } } => {
-  const tree = arrange(ps, c.orders);
-  const flatIds = applyOrder(flatten(tree.projects), (u) => u.id, c.orders[FLAT]).map((u) => u.id);
-  const full = { ...tree, lists: new Map(tree.lists).set(FLAT, flatIds) };
-  const shown = c.snoozed ? full.projects : withoutSnoozed(full.projects);
-  const view = arrange(
-    c.needsOnly ? onlyNeedsYou(shown) : shown,
-    {},
-    c.freeze,
-    c.layout === "tree" ? c.pins : undefined,
-  );
-  if (c.layout === "flat") {
-    const own = c.freeze?.list === FLAT ? c.freeze.ids : c.orders[FLAT];
-    const units = pinFirst(
-      c.sortBy === "updated"
-        ? sortFlat(flatten(view.projects), c.snoozed)
-        : applyOrder(flatten(view.projects), (u) => u.id, own),
-      flatPinId,
-      c.pins,
-    );
-    /** The payload can still have the T3 shape just after the choice changes: it groups as None until the Linear tree arrives. */
-    const groupBy = c.groupBy === "linear" && !isLinear(ps) ? "none" : c.groupBy;
-    const top =
-      c.sortBy === "updated"
-        ? sortTree(view.projects, c.snoozed, c.pins)
-        : pinFirst(view.projects, (p) => unitPinId(p.id, p), c.pins);
-    const flat = sequence(units, groupBy, c.shutSections, c.snoozed, top, c.pins);
-    return { full, view: { ...view, lists: flatLists(flat, c.pins), flat } };
-  }
-  return {
-    full,
-    view: { ...view, projects: c.sortBy === "updated" ? sortTree(view.projects, c.snoozed, c.pins) : view.projects },
-  };
 };
 
 type SettledItem = { project: Group; t: ThreadNode };
@@ -3110,11 +3037,12 @@ function SettledList({ signature, scrollRoot }: { signature: string; scrollRoot:
   );
 }
 
+const liveTree = treeStore();
+
 function App() {
-  const [tree, setTree] = useState<Tree | null>(null);
+  const tree = useTree(liveTree);
   /** Set while the stream is down: the time of the last push, null before the first. */
   const [lost, setLost] = useState<{ last: string | null } | null>(null);
-  const lastPush = useRef<string | null>(null);
   const reconnect = useRef(() => {});
   const [settled, setSettled] = usePref(SETTLED_KEY, flag(false));
   const [snoozed, setSnoozed] = usePref(SNOOZED_KEY, flag(true));
@@ -3130,7 +3058,7 @@ function App() {
   const [layout, setLayout] = usePref(LAYOUT_KEY, oneOf<Layout>(["tree", "flat"], "tree"));
   const [groupBy, setGroupBy] = usePref(GROUP_KEY, oneOf<GroupBy>(["none", "status", "linear"], "none"));
   const [treeGroup, setTreeGroup] = usePref(TREE_GROUP_KEY, oneOf<TreeGroup>(["t3", "linear"], "t3"));
-  const [now, setNow] = useState(Date.now);
+  const now = useNow();
   const [shown, setShown] = useState(() => new Set<string>());
   const [closed, setClosed] = usePref(CLOSED_KEY, idSet());
   const [pins, setPins] = usePref(PINS_KEY, idSet());
@@ -3264,11 +3192,6 @@ function App() {
       .then(setT3cli, () => setT3cli(null));
   }, [loadModels]);
 
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-
   useKeyHints(keyHints);
 
   useEffect(() => {
@@ -3289,7 +3212,7 @@ function App() {
   /** The thread or header stop that has focus, and its index in the stop list. */
   const last = useRef<{ id: string; index: number } | null>(null);
   /** Moves focus to the header of fold `id` when focus is inside the fold, before the fold closes. True when it moved. */
-  const holdFocus = (id: string) => {
+  const holdFocus = useCallback((id: string) => {
     const root = listRef.current;
     const active = document.activeElement;
     const header = root?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`);
@@ -3305,60 +3228,95 @@ function App() {
     }
     if (inside) header.focus({ preventScroll: true });
     return inside;
-  };
-  const toggle = (id: string) => {
-    if (!closed.has(id)) holdFocus(id);
-    const n = new Set(closed);
-    if (n.has(id)) n.delete(id);
-    else n.add(id);
-    setClosed(n);
-  };
-  const toggleSection = (key: string) => {
-    if (!shutSections.has(key)) holdFocus(`sec:${key}`);
-    const n = new Set(shutSections);
-    if (n.has(key)) n.delete(key);
-    else n.add(key);
-    setShutSections(n);
-  };
-  const fold = (ids: string[], shut: boolean) => {
-    if (shut) for (const id of ids) if (holdFocus(id)) break;
-    const n = new Set(closed);
-    const sections = new Set(shutSections);
-    for (const id of ids) {
-      const [set, key] = id.startsWith("sec:") ? [sections, id.slice(4)] : [n, id];
-      if (shut) set.add(key);
-      else set.delete(key);
-    }
-    setClosed(n);
-    setShutSections(sections);
-  };
+  }, []);
+  /** The folds as of the last render, for the callbacks that must stay the same function. */
+  const foldRef = useRef({ closed, shutSections });
+  useEffect(() => {
+    foldRef.current = { closed, shutSections };
+  });
+  const toggle = useCallback(
+    (id: string) => {
+      if (!foldRef.current.closed.has(id)) holdFocus(id);
+      setClosed((prev) => {
+        const n = new Set(prev);
+        if (n.has(id)) n.delete(id);
+        else n.add(id);
+        return n;
+      });
+    },
+    [holdFocus, setClosed],
+  );
+  const toggleSection = useCallback(
+    (key: string) => {
+      if (!foldRef.current.shutSections.has(key)) holdFocus(`sec:${key}`);
+      setShutSections((prev) => {
+        const n = new Set(prev);
+        if (n.has(key)) n.delete(key);
+        else n.add(key);
+        return n;
+      });
+    },
+    [holdFocus, setShutSections],
+  );
+  const fold = useCallback(
+    (ids: string[], shut: boolean) => {
+      if (shut) for (const id of ids) if (holdFocus(id)) break;
+      const change = (prev: Set<string>, keys: string[]) => {
+        const n = new Set(prev);
+        for (const key of keys) {
+          if (shut) n.add(key);
+          else n.delete(key);
+        }
+        return n;
+      };
+      setClosed((prev) =>
+        change(
+          prev,
+          ids.filter((id) => !id.startsWith("sec:")),
+        ),
+      );
+      setShutSections((prev) =>
+        change(
+          prev,
+          ids.filter((id) => id.startsWith("sec:")).map((id) => id.slice(4)),
+        ),
+      );
+    },
+    [holdFocus, setClosed, setShutSections],
+  );
+  const foldApi = useMemo(() => ({ closed, toggle, fold }), [closed, toggle, fold]);
 
-  const details = {
-    open: shown,
-    toggle: (id: string) =>
+  const toggleDetails = useCallback(
+    (id: string) =>
       setShown((s) => {
         const n = new Set(s);
         if (n.has(id)) n.delete(id);
         else n.add(id);
         return n;
       }),
-    show: (id: string) => setShown((s) => new Set(s).add(id)),
-  };
-  const pinApi = {
-    pins,
-    toggle: (id: string) =>
+    [],
+  );
+  const showDetails = useCallback((id: string) => setShown((s) => new Set(s).add(id)), []);
+  const details = useMemo(
+    () => ({ open: shown, toggle: toggleDetails, show: showDetails }),
+    [shown, toggleDetails, showDetails],
+  );
+  const togglePin = useCallback(
+    (id: string) =>
       setPins((prev) => {
         const next = new Set(prev);
         if (!next.delete(id)) next.add(id);
         return next;
       }),
-  };
-  const sendToApi = { t3cli, open: (id: string) => setSendTo({ id, open: true }) };
-  const workflowStarter = {
-    workflows: tree?.workflows ?? [],
-    t3cli,
-    open: (req: StartRequest) => setWfStart({ req, open: true }),
-  };
+    [setPins],
+  );
+  const pinApi = useMemo(() => ({ pins, toggle: togglePin }), [pins, togglePin]);
+  const sendToApi = useMemo(() => ({ t3cli, open: (id: string) => setSendTo({ id, open: true }) }), [t3cli]);
+  const workflows = tree?.workflows;
+  const workflowStarter = useMemo(
+    () => ({ workflows: workflows ?? [], t3cli, open: (req: StartRequest) => setWfStart({ req, open: true }) }),
+    [workflows, t3cli],
+  );
   const pick = effectivePick(clis, cli);
   const pickCli = (c: ModelPick) => (
     setCli(c),
@@ -3402,19 +3360,25 @@ function App() {
     pins,
     freeze,
   };
-  const { full, view } = pipeline(tree?.projects ?? [], cfg);
-  const inView = new Set(view.projects.flatMap(allThreads).map((t) => t.id));
-  /** The ids of the rendered rows and section headers, in order, for a tree. */
-  const rows = (ps: Group[]) => {
-    const v = pipeline(ps, cfg).view;
-    return (
-      layout === "flat" ? (v.flat ?? []).flatMap(itemIds) : v.projects.flatMap(allThreads).map((t) => t.id)
-    ).join();
-  };
+  const { full, view } = liveTree.view(cfg);
+  /** The Find list is built while Find is open. The closing dialog keeps the last one. */
+  const [found, setFound] = useState<{
+    all: Group[];
+    shown: Group[];
+    list: ReturnType<typeof hits>;
+    inView: Set<string>;
+  }>();
+  if (findOpen && (found?.all !== full.projects || found.shown !== view.projects))
+    setFound({
+      all: full.projects,
+      shown: view.projects,
+      list: hits(full.projects),
+      inView: new Set(view.projects.flatMap(allThreads).map((t) => t.id)),
+    });
+  const facts = useMemo(() => flatFacts(view.flat ?? []), [view.flat]);
   const latest = useRef({
     full,
     view,
-    rows,
     projects: tree?.projects ?? [],
     connecting,
     t3cli,
@@ -3425,7 +3389,6 @@ function App() {
     latest.current = {
       full,
       view,
-      rows,
       projects: tree?.projects ?? [],
       connecting,
       t3cli,
@@ -3439,6 +3402,7 @@ function App() {
   useEffect(() => {
     revealRef.current = reveal;
   });
+  const stableReveal = useCallback((id: string) => revealRef.current(id), []);
   const [settles] = useState(() => {
     const show = () => {
       const id = pendingReveal.current;
@@ -3642,20 +3606,10 @@ function App() {
     };
   }, [listRef, last, hover]);
   useEffect(() => {
-    const events = liveStream({
-      open: () =>
-        new EventSource(
-          `/events?rules=${encodeURIComponent(rulesQuery)}${labelsParam ? `&labels=${encodeURIComponent(labelsParam)}` : ""}${linearOn ? "&linear=1" : ""}`,
-        ),
-      onTree: (data) => {
-        lastPush.current = new Date().toISOString();
-        const next = JSON.parse(data) as Tree;
-        const cur = latest.current;
-        /** Only a change of the row order plays a transition; a push every second while a thread works does not. */
-        if (cur.connecting || cur.rows(next.projects) === cur.rows(cur.projects)) setTree(next);
-        else transition(() => setTree(next));
-      },
-      onState: (s: LiveState) => setLost(s === "live" ? null : { last: lastPush.current }),
+    const events = liveTree.connect({
+      url: `/events?rules=${encodeURIComponent(rulesQuery)}${labelsParam ? `&labels=${encodeURIComponent(labelsParam)}` : ""}${linearOn ? "&linear=1" : ""}`,
+      transition,
+      onState: (s, at) => setLost(s === "live" ? null : { last: at }),
     });
     reconnect.current = events.reconnect;
     return () => events.close();
@@ -3865,7 +3819,7 @@ function App() {
         data-list-scroller=""
         className={cn("scroll-hold min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
       >
-        <Reveal value={reveal}>
+        <Reveal value={stableReveal}>
           <Settles value={settles}>
             {lost && (
               <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
@@ -3938,88 +3892,86 @@ function App() {
                     <Linear value={linear}>
                       <Watched value={labels}>
                         <Lists value={sortBy === "updated" ? NO_LISTS : view.lists}>
-                          <Now value={now}>
-                            <div
-                              className={cn(
-                                !connecting && tree.conn !== "up" && "grayscale",
-                                projects?.length === 0 && "flex flex-1 flex-col",
-                              )}
-                              data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
-                              data-status-text={statusText ? undefined : "off"}
-                            >
-                              {projects?.length === 0 && (
-                                <EmptyList
-                                  kind={emptyKind(full.projects, snoozed, needsOnly)}
-                                  showAll={() => setNeedsOnly(false)}
-                                  showSnoozed={() => setSnoozed(true)}
-                                />
-                              )}
-                              {projects && projects.length > 0 ? (
-                                <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
-                                  <ul className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
-                                    <SendTo value={sendToApi}>
-                                      <OpenGraph value={openGraphFrom}>
-                                        <WorkflowStarter value={workflowStarter}>
-                                          <Folds value={{ closed, toggle, fold }}>
-                                            <ShowSnoozed value={snoozed}>
-                                              <Pins value={pinApi}>
-                                                {layout === "flat" ? (
-                                                  <Presence key="flat" items={view.flat ?? []} keyOf={(i) => i.id}>
-                                                    {(i) => (
-                                                      <FlatRow
-                                                        i={i}
-                                                        corners={edgeCorners(view.flat ?? [], i)}
-                                                        linear={flatMode === "linear"}
-                                                        section={sectionOf(view.flat ?? [], i)}
-                                                        closed={closed}
-                                                        toggle={toggle}
-                                                        fold={fold}
-                                                        toggleSection={toggleSection}
-                                                      />
-                                                    )}
-                                                  </Presence>
-                                                ) : (
-                                                  <Presence key="tree" items={projects} keyOf={(p) => p.id}>
-                                                    {(p) => (
-                                                      <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
-                                                    )}
-                                                  </Presence>
-                                                )}
-                                              </Pins>
-                                            </ShowSnoozed>
-                                          </Folds>
-                                        </WorkflowStarter>
-                                      </OpenGraph>
-                                    </SendTo>
-                                  </ul>
+                          <div
+                            className={cn(
+                              !connecting && tree.conn !== "up" && "grayscale",
+                              projects?.length === 0 && "flex flex-1 flex-col",
+                            )}
+                            data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
+                            data-status-text={statusText ? undefined : "off"}
+                          >
+                            {projects?.length === 0 && (
+                              <EmptyList
+                                kind={emptyKind(full.projects, snoozed, needsOnly)}
+                                showAll={() => setNeedsOnly(false)}
+                                showSnoozed={() => setSnoozed(true)}
+                              />
+                            )}
+                            {projects && projects.length > 0 ? (
+                              <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
+                                <ul className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
+                                  <SendTo value={sendToApi}>
+                                    <OpenGraph value={openGraphFrom}>
+                                      <WorkflowStarter value={workflowStarter}>
+                                        <Folds value={foldApi}>
+                                          <ShowSnoozed value={snoozed}>
+                                            <Pins value={pinApi}>
+                                              {layout === "flat" ? (
+                                                <Presence key="flat" items={view.flat ?? []} keyOf={(i) => i.id}>
+                                                  {(i) => (
+                                                    <FlatRow
+                                                      i={i}
+                                                      corners={facts.get(i.id)?.corners ?? ""}
+                                                      linear={flatMode === "linear"}
+                                                      section={facts.get(i.id)?.section ?? null}
+                                                      closed={closed}
+                                                      toggle={toggle}
+                                                      fold={fold}
+                                                      toggleSection={toggleSection}
+                                                    />
+                                                  )}
+                                                </Presence>
+                                              ) : (
+                                                <Presence key="tree" items={projects} keyOf={(p) => p.id}>
+                                                  {(p) => (
+                                                    <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
+                                                  )}
+                                                </Presence>
+                                              )}
+                                            </Pins>
+                                          </ShowSnoozed>
+                                        </Folds>
+                                      </WorkflowStarter>
+                                    </OpenGraph>
+                                  </SendTo>
+                                </ul>
+                              </Card>
+                            ) : projects === undefined ? (
+                              <>
+                                <p className="mb-2 text-sm text-muted-foreground" role="status">
+                                  Connecting to T3…
+                                </p>
+                                <Card
+                                  className="gap-0 rounded-[12px] py-0 shadow-none"
+                                  aria-busy="true"
+                                  aria-label="Loading threads"
+                                >
+                                  <CardContent className="flex flex-col gap-0.5 p-1.5">
+                                    {[0, 1, 2].map((i) => (
+                                      <Skeleton key={i} className="h-9 rounded-[8px] motion-reduce:animate-none" />
+                                    ))}
+                                  </CardContent>
                                 </Card>
-                              ) : projects === undefined ? (
-                                <>
-                                  <p className="mb-2 text-sm text-muted-foreground" role="status">
-                                    Connecting to T3…
-                                  </p>
-                                  <Card
-                                    className="gap-0 rounded-[12px] py-0 shadow-none"
-                                    aria-busy="true"
-                                    aria-label="Loading threads"
-                                  >
-                                    <CardContent className="flex flex-col gap-0.5 p-1.5">
-                                      {[0, 1, 2].map((i) => (
-                                        <Skeleton key={i} className="h-9 rounded-[8px] motion-reduce:animate-none" />
-                                      ))}
-                                    </CardContent>
-                                  </Card>
-                                </>
-                              ) : null}
-                              {settled && projects && (
-                                <SendTo value={sendToApi}>
-                                  <WorkflowStarter value={workflowStarter}>
-                                    <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
-                                  </WorkflowStarter>
-                                </SendTo>
-                              )}
-                            </div>
-                          </Now>
+                              </>
+                            ) : null}
+                            {settled && projects && (
+                              <SendTo value={sendToApi}>
+                                <WorkflowStarter value={workflowStarter}>
+                                  <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
+                                </WorkflowStarter>
+                              </SendTo>
+                            )}
+                          </div>
                         </Lists>
                       </Watched>
                     </Linear>
@@ -4079,10 +4031,10 @@ function App() {
       <FindDialog
         open={findOpen}
         setOpen={setFindOpen}
-        list={hits(full.projects)}
-        canShow={(id) => inView.has(id)}
+        list={found?.list ?? []}
+        canShow={(id) => found?.inView.has(id) ?? false}
         enterShows={findEnterShows}
-        reveal={reveal}
+        reveal={stableReveal}
         now={now}
         workflows={tree?.workflows ?? null}
         workflowsEnabled={tree?.workflowsEnabled ?? null}
@@ -4112,7 +4064,7 @@ function App() {
           key={wfStarted.runId}
           {...wfStarted}
           origin={tree?.t3Origin ?? null}
-          reveal={reveal}
+          reveal={stableReveal}
           onClose={() => setWfStarted(null)}
         />
       )}

@@ -7,6 +7,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
 import type { RunInfo, RunStep, ThreadNode } from "../shared/tree.ts";
+import { useNow } from "./clock.ts";
 import { agoAt, phraseWith } from "./format.ts";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { Chevron, END_SLOT, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
@@ -47,7 +48,6 @@ const Strip = ({ steps }: { steps: RunStep[] }) => (
  */
 export function RunRow({
   t,
-  now,
   at,
   Row,
   liRef,
@@ -57,7 +57,6 @@ export function RunRow({
   pin,
 }: {
   t: ThreadNode;
-  now: number;
   /** The row time: the newest of the run and its step threads. */
   at: number;
   Row: ComponentType<{ t: ThreadNode; inStack?: boolean; nested?: boolean }>;
@@ -67,6 +66,7 @@ export function RunRow({
   handle?: ReactNode;
   pin?: { id: string; group?: boolean } | false;
 }) {
+  const now = useNow();
   const [open, setOpen] = useState(true);
   const pinsCtx = useContext(Pins);
   const run = t.run!;
