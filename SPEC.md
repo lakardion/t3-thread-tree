@@ -644,11 +644,11 @@ The server places every thread with one ordered chain of **Placement rules**. Th
 
 ### Rules
 
-| Rule          | Id        | It claims                                                                                                                           | Place in the chain                                                | Default |
-| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
-| Lineage group | `lineage` | Each member of a **Lineage group**, and the stack mates of a member, under the group head (see "Lineage groups").                   | Always first: it adds the Lineage headers that later rules place. | On      |
-| Reviews       | `review`  | A thread whose title starts with `Review #` into Reviews.                                                                                       | The user can reorder it.                                          | On      |
-| PR stack      | `stack`   | The threads of a PR stack (Tree rule 8), with its virtual and joined stacks. A stack outranks the spawner.                          | The user can reorder it.                                          | On      |
+| Rule          | Id        | It claims                                                                                                         | Place in the chain                                                | Default |
+| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
+| Lineage group | `lineage` | Each member of a **Lineage group**, and the stack mates of a member, under the group head (see "Lineage groups"). | Always first: it adds the Lineage headers that later rules place. | On      |
+| Reviews       | `review`  | A thread whose title starts with `Review #` into Reviews.                                                         | The user can reorder it.                                          | On      |
+| PR stack      | `stack`   | The threads of a PR stack (Tree rule 8), with its virtual and joined stacks. A stack outranks the spawner.        | The user can reorder it.                                          | On      |
 
 - **PR stack, project layout.** The stack threads go to `Project › PR stack #<n>`, where `<n>` is the bottom open PR of the stack, or the first PR in the T3 stack layers when no PR is open. All threads of one stack share this group, and it gets the stack rail. For virtual and joined stacks, see "Virtual stacks" › Placement.
 - **PR stack rail folds.** Merged rows show by default. The merged fold (`merged:<stack id>` in `thread-tree:closed`) hides them: they become one pile at the place of the first merged row, shown as up to 4 purple dots and the caption "N merged". The same count shows in the header as one button. A closed rail keeps the threads of its two bottom open PRs. Its other rows become one pile with the caption "N more". A click on a pile opens the rail and the merged fold. A click on the dot of a merged row sets the merged fold; a click on the dot of another row closes an open rail. A rail in a Lineage group or in the flat list has no chevron. It folds through its dots and piles. "Collapse all" and "Show in tree" set the merged fold with the rail fold; "Show in tree" also opens the branch folds of the unit. A stack unit adds branch rows and branch folds, and piles skip held rows (see "Virtual stacks" › Folds).
@@ -660,12 +660,12 @@ The server places every thread with one ordered chain of **Placement rules**. Th
 
 The rule chain is the same for all views. A layout turns the claims into groups.
 
-| Claim        | Project layout                                                  | Linear layout                                                                                                                                |
-| ------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviews      | `Project › Reviews`                                             | Reviews at the top level                                                                                                                     |
-| PR stack     | See "PR stack, project layout"                                  | See "PR stack, Linear layout"                                                                                                                |
-| Under a row  | A nested row                                                    | A nested row                                                                                                                                 |
-| Loose thread | Directly under the project                                      | With an issue key: Linear project › milestone, else "No milestone". With no Linear project, no answer yet, or an issue that Linear does not know: "No project". With no key: at the top level. |
+| Claim        | Project layout                 | Linear layout                                                                                                                                                                                  |
+| ------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviews      | `Project › Reviews`            | Reviews at the top level                                                                                                                                                                       |
+| PR stack     | See "PR stack, project layout" | See "PR stack, Linear layout"                                                                                                                                                                  |
+| Under a row  | A nested row                   | A nested row                                                                                                                                                                                   |
+| Loose thread | Directly under the project     | With an issue key: Linear project › milestone, else "No milestone". With no Linear project, no answer yet, or an issue that Linear does not know: "No project". With no key: at the top level. |
 
 The flat list uses the output of a layout and places nothing.
 
@@ -808,20 +808,20 @@ The main list has two controls. A **View** filters it: a named set of conditions
 
 A facet is a property of a thread with a fixed, ordered set of values, most urgent first. One list of facets drives the filter and the group-by.
 
-| Facet           | Values, in order                                                                       | Group by |
-| --------------- | -------------------------------------------------------------------------------------- | -------- |
-| Status          | Needs input, Plan ready, Your turn, Failed, Working, Idle, Snoozed, Done                | Yes      |
-| Stack           | PR stack, Virtual stack, Joined stack, None                                            | Yes      |
-| Bottom of stack | Yes, No                                                                                | No       |
-| PR state        | Draft, Open, Merged, Closed, No PR                                                     | Yes      |
-| Checks          | Failing, Pending, Passing, None                                                        | Yes      |
-| Review          | Changes requested, Review required, Approved, None                                     | Yes      |
-| Conflicts       | Conflicting, Clean                                                                     | Yes      |
-| T3 project      | Each project. No "none" value.                                                          | Tree     |
-| Linear project  | Each Linear project, then No project (also for a thread with no issue key)             | Tree     |
-| Issue key       | Each key in a thread title, then No key                                                | No       |
-| Review thread   | Yes, No                                                                                | Yes      |
-| Watched label   | Each **Watched label** in the Settings order, then None                                | Yes      |
+| Facet           | Values, in order                                                           | Group by |
+| --------------- | -------------------------------------------------------------------------- | -------- |
+| Status          | Needs input, Plan ready, Your turn, Failed, Working, Idle, Snoozed, Done   | Yes      |
+| Stack           | PR stack, Virtual stack, Joined stack, None                                | Yes      |
+| Bottom of stack | Yes, No                                                                    | No       |
+| PR state        | Draft, Open, Merged, Closed, No PR                                         | Yes      |
+| Checks          | Failing, Pending, Passing, None                                            | Yes      |
+| Review          | Changes requested, Review required, Approved, None                         | Yes      |
+| Conflicts       | Conflicting, Clean                                                         | Yes      |
+| T3 project      | Each project. No "none" value.                                             | Tree     |
+| Linear project  | Each Linear project, then No project (also for a thread with no issue key) | Tree     |
+| Issue key       | Each key in a thread title, then No key                                    | No       |
+| Review thread   | Yes, No                                                                    | Yes      |
+| Watched label   | Each **Watched label** in the Settings order, then None                    | Yes      |
 
 - **Status.** The values are the Status sections: Failed is `failed` and `interrupted`; Working is `working`, `starting` and `waiting`. Idle and Snoozed are two values, so the "All" view can leave out snoozed threads only.
 - **Stack.** One value for each thread: PR stack when the thread is in a gh stack, else the kind of its **Branch rail** (Virtual stack, Joined stack), else None. Virtual stack and Joined stack show only while the PR stack rule is on.
@@ -1162,14 +1162,14 @@ With `linear=1`, the server builds `projects` with `buildLinearTree`, not `build
 - **Headers.** Project: name, project URL, thread count. Milestone: name, target date, count. Reviews and No project: name and count. The server sends no count.
 - **Ids.** These ids feed the fold store and the order lists. They never clash with the T3 ids `p:` and `g:`.
 
-  | Group                | Id                    |
-  | -------------------- | --------------------- |
-  | Linear project       | `lp:<projectId>`      |
-  | Milestone            | `lm:<milestoneId>`    |
-  | No milestone         | `lm:<projectId>:none` |
-  | Reviews              | `lf:reviews`          |
-  | No project           | `lf:none`             |
-  | Loose threads        | `lf:loose`            |
+  | Group          | Id                    |
+  | -------------- | --------------------- |
+  | Linear project | `lp:<projectId>`      |
+  | Milestone      | `lm:<milestoneId>`    |
+  | No milestone   | `lm:<projectId>:none` |
+  | Reviews        | `lf:reviews`          |
+  | No project     | `lf:none`             |
+  | Loose threads  | `lf:loose`            |
 
 - **Payload shape.** Every top-level group and every milestone group has `linear`. A project has `linear.url`. A milestone has `linear.date` (`"YYYY-MM-DD"` or `null`). Reviews and No project have `linear: {}`. A branch of the T3 tree never has `linear`. Each group has a `kind`, so the page tells Reviews and No project from a project with no label match. Projects have milestone branches in `branches` and no `threads`. Milestones, Reviews and No project hold the threads.
 
