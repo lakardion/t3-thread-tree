@@ -1948,7 +1948,7 @@ describe("Lineage groups", () => {
         ),
         defaultRules(),
       );
-      const items = sequence(flatten(projects), "linear", new Set(), true, projects);
+      const items = sequence(flatten(projects), "linear", new Set(), undefined, projects);
       expect(items.filter((i) => i.kind === "section").map((i) => i.key)).toEqual(["lm:x:none"]);
       expect(items.filter((i) => i.kind === "thread").map((i) => i.id)).toEqual(["t:root"]);
     });

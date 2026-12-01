@@ -24,28 +24,29 @@ export function lastRunOf(t: ThreadNode): number {
   return Number.isNaN(at) ? -Infinity : at;
 }
 
-/** The nodes whose time counts: settled ones only when all are settled; snoozed ones only when `snoozed` is on, or when all left are snoozed. */
-export function counted(ts: ThreadNode[], snoozed: boolean): ThreadNode[] {
+/** The matched ids of the view. Without it, every node matches. */
+export type Matched = ReadonlySet<string> | undefined;
+
+/** The nodes whose time counts: the matched ones; when none, the unsettled ones; when none, all. */
+export function counted(ts: ThreadNode[], matched?: Matched): ThreadNode[] {
   const live = ts.filter((t) => !t.settled);
-  const open = live.length > 0 ? live : ts;
-  if (snoozed) return open;
-  const awake = open.filter((t) => t.status !== "snoozed");
-  return awake.length > 0 ? awake : open;
+  const hit = live.filter((t) => !matched || matched.has(t.id));
+  return hit.length > 0 ? hit : live.length > 0 ? live : ts;
 }
 
 /** A time, with the node that gives it. `by` is null when there is none. */
 export type Time = { at: number; by: ThreadNode | null };
 
 /** The newest Last run over the counted nodes. The first node wins a tie. */
-export function newest(ts: ThreadNode[], snoozed: boolean): Time {
-  return counted(ts, snoozed).reduce<Time>((m, t) => (lastRunOf(t) > m.at ? { at: lastRunOf(t), by: t } : m), {
+export function newest(ts: ThreadNode[], matched?: Matched): Time {
+  return counted(ts, matched).reduce<Time>((m, t) => (lastRunOf(t) > m.at ? { at: lastRunOf(t), by: t } : m), {
     at: -Infinity,
     by: null,
   });
 }
 
 /** The time of a row: the newest Last run of its block. A run nests only at the top level or under a run, so it never lifts a thread's block. */
-export const blockTime = (t: ThreadNode, snoozed: boolean): Time => newest([...flat(t), ...runsOf(t)], snoozed);
+export const blockTime = (t: ThreadNode, matched?: Matched): Time => newest([...flat(t), ...runsOf(t)], matched);
 
 /** The hover of a row age: what the time is, and the thread that gives it when that is not the row. */
 export function ageTip(t: ThreadNode, { at, by }: Time): string | undefined {
@@ -59,10 +60,10 @@ export const headerTip = ({ at, by }: Time): string | undefined =>
   by ? `Last run ${new Date(at).toLocaleString()} · ${by.title}` : undefined;
 
 /** The time of a list of groups: a stack run or a map block. */
-export const groupTime = (bs: Group[], snoozed: boolean): Time =>
+export const groupTime = (bs: Group[], matched?: Matched): Time =>
   newest(
     bs.flatMap((b) => [...allThreads(b), ...allRuns(b)]),
-    snoozed,
+    matched,
   );
 
 /** Stable sort, newest first. */
@@ -70,19 +71,19 @@ export const byNewest = <T>(items: T[], by: (t: T) => number): T[] =>
   items.toSorted((a, b) => Number(by(b) > by(a)) - Number(by(b) < by(a)));
 
 /**
- * Sorts an arranged tree by Last run (`snoozed`: whether snoozed threads count). In the Linear shape, the top-level
+ * Sorts an arranged tree by Last run (`matched`: the nodes that count first, see `counted`). In the Linear shape, the top-level
  * items sort by block time, newest first. In the T3 shape, they keep their order.
  * In every container, the groups, stack runs and loose threads sort together, newest first; a stack run moves as one
  * block and keeps its inner order. Milestones of a Linear project keep their order.
  * Subthreads keep their order. Ties keep the input order. The input is not changed.
  * A pinned item leads its list; pins sort among themselves.
  */
-export function sortTree(projects: Group[], snoozed = true, pins: ReadonlySet<string> = new Set()): Group[] {
+export function sortTree(projects: Group[], matched?: Matched, pins: ReadonlySet<string> = new Set()): Group[] {
   const sortGroup = (b: Group): Group => (b.kind === "loose" || b.kind === "stack" ? b : sortList(b));
   const sortList = (b: Group): Group => ({
     ...b,
     groups: pinFirst(
-      byNewest(stackRuns(b.groups), (run) => groupTime(run, snoozed).at),
+      byNewest(stackRuns(b.groups), (run) => groupTime(run, matched).at),
       (run) => unitPinId(runUnitId(b.id, run), run),
       pins,
     ).flatMap((run) => (run[0].stack ? run : run.map(sortGroup))),
@@ -92,7 +93,7 @@ export function sortTree(projects: Group[], snoozed = true, pins: ReadonlySet<st
   );
   return isLinear(projects)
     ? pinFirst(
-        byNewest(top, (p) => groupTime([p], snoozed).at),
+        byNewest(top, (p) => groupTime([p], matched).at),
         (p) => unitPinId(p.id, p),
         pins,
       )
@@ -219,8 +220,8 @@ const unitThreads = (u: FlatUnit): ThreadNode[] => {
 };
 
 /** Sorts units across projects, newest first. A stack counts its newest thread. Ties keep the input order. */
-export const sortFlat = (units: FlatUnit[], snoozed = true): FlatUnit[] =>
-  byNewest(units, (u) => (u.kind === "thread" ? blockTime(u.t, snoozed) : groupTime(u.run, snoozed)).at);
+export const sortFlat = (units: FlatUnit[], matched?: Matched): FlatUnit[] =>
+  byNewest(units, (u) => (u.kind === "thread" ? blockTime(u.t, matched) : groupTime(u.run, matched)).at);
 
 /** The status sections, most urgent first. */
 export const SECTIONS: [key: string, label: string, statuses: Status[]][] = [
@@ -266,40 +267,34 @@ type Section = {
 };
 
 /**
- * Groups units by status, in section order, and drops empty sections. A unit goes by its most urgent thread,
- * subthreads included. Units keep their input order, except in a waiting section: there the oldest Wait comes
- * first, units with no Wait last, and ties keep the input order. With `snoozed` false, the snoozed status is in no
- * section: a snoozed thread does not place its unit. A pinned unit leads a waiting section.
+ * Groups units by status, in section order, and drops empty sections. A unit goes by its most urgent matched
+ * thread, subthreads included; with none matched, by its most urgent unsettled thread. Units keep their input
+ * order, except in a waiting section: there the oldest Wait comes first, units with no Wait last, and ties keep the
+ * input order. A pinned unit leads a waiting section.
  */
-export function sections(units: FlatUnit[], snoozed = true, pins: ReadonlySet<string> = new Set()): Section[] {
-  const list = SECTIONS.map(([key, label, statuses]): [string, string, Status[]] => [
-    key,
-    label,
-    snoozed ? statuses : statuses.filter((s) => s !== "snoozed"),
-  ]);
-  const indexOf = (st: Status) => list.findIndex(([, , statuses]) => statuses.includes(st));
+export function sections(units: FlatUnit[], matched?: Matched, pins: ReadonlySet<string> = new Set()): Section[] {
+  const indexOf = (st: Status) => SECTIONS.findIndex(([, , statuses]) => statuses.includes(st));
   const placed = (ts: ThreadNode[]) => ts.map((t) => indexOf(t.status)).filter((n) => n >= 0);
   const at = (u: FlatUnit) => {
-    const own = placed(unitThreads(u));
+    const hit = matched ? placing(u).filter((t) => matched.has(t.id)) : [];
+    const own = placed(hit.length > 0 ? hit : unitThreads(u));
     return Math.min(...(own.length > 0 ? own : placed(placing(u))));
   };
-  return list
-    .map(([key, label, statuses], i) => {
-      const inSection = units.filter((u) => at(u) === i);
-      return {
-        key,
-        label,
-        statuses,
-        units: WAIT_SECTIONS.has(key)
-          ? pinFirst(
-              inSection.toSorted((a, b) => bySince(waitOf(a, statuses), waitOf(b, statuses))),
-              flatPinId,
-              pins,
-            )
-          : inSection,
-      };
-    })
-    .filter((s) => s.units.length > 0);
+  return SECTIONS.map(([key, label, statuses], i) => {
+    const inSection = units.filter((u) => at(u) === i);
+    return {
+      key,
+      label,
+      statuses,
+      units: WAIT_SECTIONS.has(key)
+        ? pinFirst(
+            inSection.toSorted((a, b) => bySince(waitOf(a, statuses), waitOf(b, statuses))),
+            flatPinId,
+            pins,
+          )
+        : inSection,
+    };
+  }).filter((s) => s.units.length > 0);
 }
 
 /** The top-level nodes of a branch and its subgroups. */
@@ -341,10 +336,10 @@ export function linearSections(projects: Group[], units: FlatUnit[]): Section[] 
 const groupSections = (
   units: FlatUnit[],
   groupBy: GroupBy,
-  snoozed: boolean,
+  matched: Matched,
   projects: Group[],
   pins: ReadonlySet<string>,
-): Section[] => (groupBy === "linear" ? linearSections(projects, units) : sections(units, snoozed, pins));
+): Section[] => (groupBy === "linear" ? linearSections(projects, units) : sections(units, matched, pins));
 
 /** True when the thread is a context row in a section of `statuses`: it is settled or has another status. */
 export const isContext = (t: ThreadNode, statuses: Status[]): boolean => t.settled || !statuses.includes(t.status);
@@ -354,20 +349,20 @@ export const folds = (t: ThreadNode, statuses: Status[]): boolean => flat(t).eve
 
 /**
  * The flat sequence: the units, or section headers each followed by its units. A header counts the threads that
- * match its section, subthreads included. Context rows are not counted. A Linear section has no statuses: it counts
- * all threads of its units. A section in `shut` keeps its header and count and gives no units. `shut` does nothing
+ * match its section and the view, subthreads included. Context rows are not counted. A Linear section has no
+ * statuses: it counts the matched threads of its units. A section in `shut` keeps its header and count and gives no units. `shut` does nothing
  * without grouping. A loose section has no label: the page shows no header for it, and it never shuts.
  */
 export const sequence = (
   units: FlatUnit[],
   groupBy: GroupBy,
   shut: ReadonlySet<string> = new Set(),
-  snoozed = true,
+  matched?: Matched,
   projects: Group[] = [],
   pins: ReadonlySet<string> = new Set(),
 ): FlatItem[] =>
   groupBy !== "none"
-    ? groupSections(units, groupBy, snoozed, projects, pins).flatMap((s): FlatItem[] => {
+    ? groupSections(units, groupBy, matched, projects, pins).flatMap((s): FlatItem[] => {
         const open = !!s.loose || !shut.has(s.key);
         return [
           {
@@ -375,7 +370,9 @@ export const sequence = (
             id: `sec:${s.key}`,
             key: s.key,
             label: s.label,
-            count: s.units.flatMap(everyThread).filter((t) => !s.statuses || !isContext(t, s.statuses)).length,
+            count: s.units
+              .flatMap(everyThread)
+              .filter((t) => (!s.statuses || !isContext(t, s.statuses)) && (!matched || matched.has(t.id))).length,
             open,
             statuses: s.statuses,
             date: s.date,
@@ -478,11 +475,11 @@ export function pathFolds(projects: Group[], id: string): string[] {
 /** The key of the section whose unit holds thread `id`, subthreads at any depth. Null when no section does. */
 export const sectionHolding = (
   units: FlatUnit[],
-  snoozed: boolean,
+  matched: Matched,
   id: string,
   groupBy: GroupBy = "status",
   projects: Group[] = [],
 ): string | null =>
-  groupSections(units, groupBy, snoozed, projects, new Set()).find((s) =>
+  groupSections(units, groupBy, matched, projects, new Set()).find((s) =>
     s.units.some((u) => everyThread(u).some((t) => t.id === id)),
   )?.key ?? null;

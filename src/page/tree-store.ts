@@ -3,8 +3,9 @@ import { useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 import { allThreads, type Group, type Status, type Tree } from "../shared/tree.ts";
+import type { Condition } from "../shared/views.ts";
 import { liveStream, type LiveState } from "./live.ts";
-import { onlyNeedsYou, withoutSnoozed } from "./needs-you.ts";
+import { matchView } from "./match.ts";
 import {
   applyOrder,
   arrange,
@@ -59,6 +60,8 @@ export function share<T>(prev: unknown, next: T): T {
     const same = entries.length === keys.length && entries.every(([k, v], i) => k === keys[i] && v === prev.get(k));
     return (same ? prev : new Map(entries)) as T;
   }
+  if (next instanceof Set && prev instanceof Set)
+    return (next.size === prev.size && [...next].every((x) => prev.has(x)) ? prev : next) as T;
   if (isPlain(next) && isPlain(prev)) {
     const keys = Object.keys(next);
     const out: Record<string, unknown> = {};
@@ -95,8 +98,7 @@ export function sameProps(a: object, b: object): boolean {
 
 export type Cfg = {
   orders: Orders;
-  needsOnly: boolean;
-  snoozed: boolean;
+  conditions: Condition[];
   shutSections: ReadonlySet<string>;
   sortBy: SortBy;
   layout: Layout;
@@ -105,28 +107,23 @@ export type Cfg = {
   freeze?: Freeze;
 };
 
-type Derived = { full: Arranged; view: Arranged & { flat?: FlatItem[] } };
+type Derived = { full: Arranged; view: Arranged & { flat?: FlatItem[]; matched: Set<string> } };
 
 /**
- * The user order on the whole tree, then the filter, then the drag freeze. In the tree, `view.projects` is also sorted.
+ * The user order on the whole tree, then the view match, then the drag freeze. In the tree, `view.projects` is also sorted.
  * In the flat layout, `view.flat` is also set: the sorted units, with section headers when grouped.
  */
 export const pipeline = (ps: Group[], c: Cfg): Derived => {
   const tree = arrange(ps, c.orders);
   const flatIds = applyOrder(flatten(tree.projects), (u) => u.id, c.orders[FLAT]).map((u) => u.id);
   const full = { ...tree, lists: new Map(tree.lists).set(FLAT, flatIds) };
-  const shown = c.snoozed ? full.projects : withoutSnoozed(full.projects);
-  const view = arrange(
-    c.needsOnly ? onlyNeedsYou(shown) : shown,
-    {},
-    c.freeze,
-    c.layout === "tree" ? c.pins : undefined,
-  );
+  const { projects: shown, matched } = matchView(full.projects, c.conditions);
+  const view = arrange(shown, {}, c.freeze, c.layout === "tree" ? c.pins : undefined);
   if (c.layout === "flat") {
     const own = c.freeze?.list === FLAT ? c.freeze.ids : c.orders[FLAT];
     const units = pinFirst(
       c.sortBy === "updated"
-        ? sortFlat(flatten(view.projects), c.snoozed)
+        ? sortFlat(flatten(view.projects), matched)
         : applyOrder(flatten(view.projects), (u) => u.id, own),
       flatPinId,
       c.pins,
@@ -135,14 +132,18 @@ export const pipeline = (ps: Group[], c: Cfg): Derived => {
     const groupBy = c.groupBy === "linear" && !isLinear(ps) ? "none" : c.groupBy;
     const top =
       c.sortBy === "updated"
-        ? sortTree(view.projects, c.snoozed, c.pins)
+        ? sortTree(view.projects, matched, c.pins)
         : pinFirst(view.projects, (p) => unitPinId(p.id, p), c.pins);
-    const flat = sequence(units, groupBy, c.shutSections, c.snoozed, top, c.pins);
-    return { full, view: { ...view, lists: flatLists(flat, c.pins), flat } };
+    const flat = sequence(units, groupBy, c.shutSections, matched, top, c.pins);
+    return { full, view: { ...view, lists: flatLists(flat, c.pins), flat, matched } };
   }
   return {
     full,
-    view: { ...view, projects: c.sortBy === "updated" ? sortTree(view.projects, c.snoozed, c.pins) : view.projects },
+    view: {
+      ...view,
+      projects: c.sortBy === "updated" ? sortTree(view.projects, matched, c.pins) : view.projects,
+      matched,
+    },
   };
 };
 

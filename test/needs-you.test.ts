@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   countHeader,
-  emptyKind,
   favicon,
   hasCatchUpLine,
   holdNew,
@@ -15,13 +14,11 @@ import {
   releaseHeld,
   nextTarget,
   notifyEvents,
-  onlyNeedsYou,
   openNextQueue,
   remember,
   tabTitle,
   upNextList,
   waits,
-  withoutSnoozed,
 } from "../src/page/needs-you.ts";
 import type { RunItem } from "../src/shared/runs.ts";
 import type { Group, Conn, Status, ThreadNode, Tree } from "../src/shared/tree.ts";
@@ -129,89 +126,6 @@ describe("needsYou", () => {
   test("false for working and done", () => {
     expect(needsYou("working")).toBe(false);
     expect(needsYou("done")).toBe(false);
-  });
-});
-
-describe("onlyNeedsYou", () => {
-  test("drops a thread with no match", () => {
-    const out = onlyNeedsYou([branch("p", [thread("a", "working"), thread("b", "your-turn")])]);
-    expect(ids(out[0].threads)).toEqual(["b"]);
-  });
-
-  test("keeps a spawner when a nested thread matches, with only the matches", () => {
-    const spawner = thread("s", "idle", [thread("m1", "working"), thread("m2", "your-turn")]);
-    const out = onlyNeedsYou([branch("p", [spawner])]);
-    expect(ids(out[0].threads)).toEqual(["s"]);
-    expect(ids(out[0].threads[0].children)).toEqual(["m2"]);
-  });
-
-  test("keeps a matching thread and drops its children that do not match", () => {
-    const out = onlyNeedsYou([branch("p", [thread("a", "needs-input", [thread("c", "working")])])]);
-    expect(ids(out[0].threads)).toEqual(["a"]);
-    expect(out[0].threads[0].children).toEqual([]);
-  });
-
-  test("drops a group with no thread left, and a project with no group left", () => {
-    const tree = [branch("p1", [], [branch("g1", [thread("a", "working")])]), branch("p2", [thread("b", "done")])];
-    expect(onlyNeedsYou(tree)).toEqual([]);
-  });
-
-  test("keeps the nested group and the project of a match", () => {
-    const tree = [branch("p", [], [branch("g", [thread("a", "plan-ready")])])];
-    const out = onlyNeedsYou(tree);
-    expect(out[0].id).toBe("p");
-    expect(out[0].groups[0].id).toBe("g");
-    expect(ids(out[0].groups[0].threads)).toEqual(["a"]);
-  });
-
-  test("does not change the input", () => {
-    const tree = [branch("p", [thread("s", "idle", [thread("m", "your-turn"), thread("w", "working")])])];
-    const copy = structuredClone(tree);
-    onlyNeedsYou(tree);
-    expect(tree).toEqual(copy);
-  });
-});
-
-describe("withoutSnoozed", () => {
-  test("drops a snoozed thread and keeps the others", () => {
-    const out = withoutSnoozed([branch("p", [thread("a", "snoozed"), thread("b", "idle")])]);
-    expect(ids(out[0].threads)).toEqual(["b"]);
-  });
-
-  test("keeps a snoozed parent with a kept child, and trims the other children", () => {
-    const parent = thread("s", "snoozed", [thread("m", "working"), thread("z", "snoozed")]);
-    const out = withoutSnoozed([branch("p", [parent])]);
-    expect(ids(out[0].threads)).toEqual(["s"]);
-    expect(ids(out[0].threads[0].children)).toEqual(["m"]);
-  });
-
-  test("drops a group and a project that hold only snoozed threads", () => {
-    const tree = [branch("p1", [], [branch("g1", [thread("a", "snoozed")])]), branch("p2", [thread("b", "snoozed")])];
-    expect(withoutSnoozed(tree)).toEqual([]);
-  });
-
-  test("keeps a thread with a pending request, which has status needs-input", () => {
-    const out = withoutSnoozed([branch("p", [thread("a", "needs-input")])]);
-    expect(ids(out[0].threads)).toEqual(["a"]);
-  });
-});
-
-describe("emptyKind", () => {
-  const live = [branch("p", [thread("a", "idle")])];
-  const asleep = [branch("p", [thread("a", "snoozed")])];
-
-  test("needs: Needs you is on and threads remain", () => {
-    expect(emptyKind(live, true, true)).toBe("needs");
-  });
-
-  test("snoozed: all threads are snoozed and hidden, with or without Needs you", () => {
-    expect(emptyKind(asleep, false, true)).toBe("snoozed");
-    expect(emptyKind(asleep, false, false)).toBe("snoozed");
-  });
-
-  test("none: no threads at all", () => {
-    expect(emptyKind([], true, false)).toBe("none");
-    expect(emptyKind([], false, true)).toBe("none");
   });
 });
 
@@ -698,27 +612,11 @@ describe("run nodes", () => {
   });
 });
 
-describe("onlyNeedsYou and run nodes", () => {
-  const run = (children: ThreadNode[]): ThreadNode => ({
-    ...thread("r", "needs-input", children),
-    run: { runId: "r", workflow: "w", state: "asks", steps: [], detail: null },
-  });
-  test("a run with no waiting step thread is dropped; with one it stays through that thread", () => {
-    expect(onlyNeedsYou([branch("p", [run([thread("s", "working")])])])).toEqual([]);
-    const kept = onlyNeedsYou([branch("p", [run([thread("s", "needs-input"), thread("w", "working")])])]);
-    expect(ids(kept[0].threads[0].children)).toEqual(["s"]);
-  });
-});
-
 describe("Map groups", () => {
   const map = { name: "m", header: false, href: null };
   const header = (id: string, children: ThreadNode[]): ThreadNode => ({
     ...thread(id, "done", children),
     map: { ...map, header: true },
-  });
-  const head = (id: string, status: Status, children: ThreadNode[]): ThreadNode => ({
-    ...thread(id, status, children),
-    map,
   });
 
   test("a header is not a thread in any count or queue", () => {
@@ -726,30 +624,6 @@ describe("Map groups", () => {
     expect(countHeader(projects)).toEqual({ needYou: 1, working: 1, yourTurn: 0, stopped: 0 });
     expect(ids(openNextQueue(projects))).toEqual(["a"]);
     expect(waits(projects[0])).toBe(true);
-  });
-
-  test("onlyNeedsYou keeps a header through a waiting member and drops it with none", () => {
-    const kept = onlyNeedsYou([branch("p", [header("h", [thread("a", "needs-input"), thread("b", "working")])])]);
-    expect(ids(kept[0].threads)).toEqual(["h"]);
-    expect(ids(kept[0].threads[0].children)).toEqual(["a"]);
-    expect(onlyNeedsYou([branch("p", [header("h", [thread("b", "working")])])])).toEqual([]);
-  });
-
-  test("a map thread with no member left shows as a plain row", () => {
-    const [p] = withoutSnoozed([branch("p", [head("m", "working", [thread("s", "snoozed")])])]);
-    expect(p.threads[0].id).toBe("m");
-    expect(p.threads[0].map).toBeUndefined();
-    const [q] = withoutSnoozed([branch("p", [head("m", "working", [thread("s", "working")])])]);
-    expect(q.threads[0].map).toEqual(map);
-  });
-
-  test("withoutSnoozed drops a header with no member left", () => {
-    expect(withoutSnoozed([branch("p", [header("h", [thread("s", "snoozed")])])])).toEqual([]);
-  });
-
-  test("a snoozed map thread stays while a member stays", () => {
-    const [p] = withoutSnoozed([branch("p", [head("m", "snoozed", [thread("s", "working")])])]);
-    expect(p.threads[0].map).toEqual(map);
   });
 });
 

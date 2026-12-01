@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { onlyNeedsYou } from "../src/page/needs-you.ts";
+import { matchView } from "../src/page/match.ts";
 import {
   applyOrder,
   arrange,
@@ -14,6 +14,9 @@ import {
   type Freeze,
 } from "../src/page/order.ts";
 import { REVIEWS, type Group, type GroupKind, type Status, type ThreadNode } from "../src/shared/tree.ts";
+import { BUILT_IN_VIEWS } from "../src/shared/views.ts";
+
+const NEEDS = BUILT_IN_VIEWS[1].conditions;
 
 const thread = (id: string, status: Status = "working", children: ThreadNode[] = []): ThreadNode => ({
   id,
@@ -181,11 +184,11 @@ describe("arrange with a freeze", () => {
     const tree = [
       project("p:a", [branch("g:a1", [thread("x", "your-turn"), thread("y", "your-turn"), thread("z", "your-turn")])]),
     ];
-    const freeze = frozen("threads:g:a1", onlyNeedsYou(tree));
+    const freeze = frozen("threads:g:a1", matchView(tree, NEEDS).projects);
     const pushed = [
       project("p:a", [branch("g:a1", [thread("x", "your-turn"), thread("y", "working"), thread("z", "your-turn")])]),
     ];
-    const { projects } = arrange(onlyNeedsYou(pushed), {}, freeze);
+    const { projects } = arrange(matchView(pushed, NEEDS).projects, {}, freeze);
     expect(ids(projects[0].groups[0].threads)).toEqual(["x", "y", "z"]);
   });
 

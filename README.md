@@ -16,7 +16,7 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Status and PR marks.** Each row shows its status, its wait time, and its PRs with checks, review and conflict marks.
 - **PR stacks and the PR graph.** Threads of one PR stack sit in one block. The PR graph (`G`) shows all PRs from the root branch, with the problems marked.
 - **Lineage and workflow runs.** Threads that an agent launched sit under the thread that started them. A workflow run shows its steps.
-- **Needs you.** One filter keeps only the threads that wait for you. The Dock badge and the tab title show the count. `n` opens the thread that waited longest.
+- **Needs you.** The "Needs you" view keeps only the threads that wait for you. The Dock badge and the tab title show the count. `n` opens the thread that waited longest.
 - **Catch-up line.** A model writes one line under each waiting thread: what it did and what it asks.
 - **Triage mode.** `t` shows one card at a time. Reply, pick an answer, settle or snooze with one key.
 - **Looks done.** Find the threads that look finished and settle them in one step, with undo.

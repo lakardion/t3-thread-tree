@@ -15,7 +15,6 @@ import { ChevronsDownUp, ChevronsUpDown } from "lucide";
 import {
   ArrowDownUp,
   Check,
-  CheckCheck,
   CircleArrowUp,
   Contrast,
   ExternalLink,
@@ -104,6 +103,8 @@ import {
   type ThreadNode,
   type Tree,
 } from "../shared/tree.ts";
+import { BUILT_IN_VIEWS } from "../shared/views.ts";
+import { ALL, activeView, migrateView, resolveView, VIEW_KEY } from "./active-view.ts";
 import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
 import { useNow } from "./clock.ts";
@@ -145,8 +146,6 @@ import { LooksDoneButton, LooksDoneDialog, UndoToast } from "./looks-done.tsx";
 import { MapGroup, RailLine, railGroups, railRuns } from "./map-group.tsx";
 import {
   countHeader,
-  emptyKind,
-  type EmptyKind,
   favicon,
   needsYou,
   needsYouThreads,
@@ -258,12 +257,10 @@ const TOKEN_CMD =
 const CLOSED_KEY = "thread-tree:closed";
 const PINS_KEY = "thread-tree:pins";
 const SETTLED_KEY = "thread-tree:settled";
-const SNOOZED_KEY = "thread-tree:snoozed";
 const SECTIONS_KEY = "thread-tree:sections";
 const RULES_KEY = "thread-tree:rules";
 const PROJECT_NAMES_KEY = "thread-tree:project-names";
 const STATUS_TEXT_KEY = "thread-tree:status-text";
-const FILTER_KEY = "thread-tree:filter";
 const THEME_KEY = "thread-tree:theme";
 const CLI_KEY = "thread-tree:cli";
 const ORDER_KEY = "thread-tree:order";
@@ -1086,8 +1083,6 @@ type PanelProps = LinearProps &
     buttonRef: RefObject<HTMLButtonElement | null>;
     settled: boolean;
     setSettled: (v: boolean) => void;
-    snoozed: boolean;
-    setSnoozed: (v: boolean) => void;
     rules: Rule[];
     setRules: Dispatch<SetStateAction<Rule[]>>;
     statusText: boolean;
@@ -1185,9 +1180,6 @@ function SettingsPanel(p: PanelProps) {
         <SettingsGroup title="View">
           <Row label="Show settled threads" htmlFor="settled">
             <Switch id="settled" checked={p.settled} onCheckedChange={p.setSettled} />
-          </Row>
-          <Row label="Show snoozed threads" htmlFor="snoozed">
-            <Switch id="snoozed" checked={p.snoozed} onCheckedChange={p.setSnoozed} />
           </Row>
           <Row label="Show status text in rows" htmlFor="status-text">
             <Switch id="status-text" checked={p.statusText} onCheckedChange={p.setStatusText} />
@@ -1303,8 +1295,6 @@ function SettingsPanel(p: PanelProps) {
 /** A failure text that names a missing scope or authorization. */
 const SCOPE_ERROR = /scope|authoriz|forbidden|permission/i;
 
-/** The "All / Needs you" filter, stored as "needs" or "all". */
-const NEEDS_ONLY: Codec<boolean> = { parse: (raw) => raw === "needs", format: (v) => (v ? "needs" : "all") };
 const SKIP: Codec<Skip[]> = { parse: parseSkip, format: (v) => JSON.stringify(v) };
 
 /** Saves the settings with `PUT /model-pick`. Gives the saved Catch-up switch, or `null` when the server did not save them. */
@@ -1329,9 +1319,10 @@ const Details = createContext<{ open: Set<string>; toggle: (id: string) => void;
 });
 /** The workspace root of the project block that holds the row. */
 const RowProject = createContext<string | undefined>(undefined);
-const NeedsOnly = createContext(false);
-/** Whether snoozed threads count in the time of a row. */
-const ShowSnoozed = createContext(true);
+/** The ids of the nodes that the view matches. Undefined: every node matches. */
+const Matched = createContext<ReadonlySet<string> | undefined>(undefined);
+/** The threads of `b` that the view matches. */
+const matchedThreads = (b: Group, m: ReadonlySet<string> | undefined) => allThreads(b).filter((t) => !m || m.has(t.id));
 /** Whether rows show the project name next to its icon. */
 const ProjectNames = createContext(true);
 /** The statuses of the status section that holds the row. Null outside one. */
@@ -1375,6 +1366,12 @@ function LabelPill({ t }: { t: ThreadNode }) {
 
 const FILTER_ITEM =
   "pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** A view pill: the active one is filled, the others show text only. */
+const PILL = cn(
+  FILTER_ITEM,
+  "h-7 rounded-full border border-transparent px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-border data-[state=on]:text-foreground data-[state=on]:hover:bg-accent",
+);
 
 const Mark = ({ title, children }: { title: string; children: ReactNode }) => (
   <span title={title} className="flex [&>svg]:size-3">
@@ -1715,11 +1712,12 @@ const ThreadRow = memo(function ThreadRow({
   review?: boolean;
 }) {
   const runs = railRuns(t.children);
-  const time = blockTime(block ?? t, useContext(ShowSnoozed));
+  const matched = useContext(Matched);
+  const time = blockTime(block ?? t, matched);
   const { open, toggle, show } = useContext(Details);
   const section = useContext(Section);
   const projectNames = useContext(ProjectNames);
-  const dim = (useContext(NeedsOnly) && !needsYou(t.status)) || (section !== null && isContext(t, section));
+  const dim = (matched !== undefined && !matched.has(t.id)) || (section !== null && isContext(t, section));
   const linear = useContext(Linear);
   const sendTo = useContext(SendTo);
   const rowProject = useContext(RowProject);
@@ -1935,7 +1933,7 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
   const section = useContext(Section);
   const { closed, toggle } = useContext(Folds);
   const { t, sort, inStack, nested, project, corners } = p;
-  const snoozed = useContext(ShowSnoozed);
+  const matched = useContext(Matched);
   if (t.map)
     return (
       <Sortable sort={sort}>
@@ -1943,7 +1941,7 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
           <MapGroup
             t={t}
             chip={p.chip}
-            tip={headerTip(blockTime(t, snoozed))}
+            tip={headerTip(blockTime(t, matched))}
             project={project}
             open={!closed.has(t.id)}
             toggle={() => toggle(t.id)}
@@ -1967,7 +1965,8 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
       {(ref, handleRef) => (
         <RunRow
           t={t}
-          at={blockTime(t, snoozed).at}
+          at={blockTime(t, matched).at}
+          dim={matched !== undefined && !matched.has(t.id)}
           Row={NodeRow}
           liRef={ref}
           liClass={cn(project && "border-l-[3px] pl-1", corners)}
@@ -2011,9 +2010,9 @@ const ProjectColumn = ({ b }: { b: Group }) => {
 };
 
 /** One status icon for each thread of a closed branch, in tree order. */
-const Icons = ({ b }: { b: Group }) => (
+const Icons = ({ threads }: { threads: ThreadNode[] }) => (
   <span className="relative z-10 inline-flex flex-wrap items-center gap-[3px]">
-    {allThreads(b).map((t) => (
+    {threads.map((t) => (
       <StatusIcon key={t.id} t={t} />
     ))}
   </span>
@@ -2045,8 +2044,9 @@ function Counts({ groups }: { groups: ReturnType<typeof closedCounts> }) {
 
 /** Counts for large closed groups, or one icon per thread for smaller groups. */
 function ClosedSummary({ b }: { b: Group }) {
-  const counts = closedCounts(allThreads(b));
-  return counts.length > 0 ? <Counts groups={counts} /> : <Icons b={b} />;
+  const threads = matchedThreads(b, useContext(Matched));
+  const counts = closedCounts(threads);
+  return counts.length > 0 ? <Counts groups={counts} /> : <Icons threads={threads} />;
 }
 
 type Fold = { closed: Set<string>; toggle: (id: string) => void; fold: (ids: string[], shut: boolean) => void };
@@ -2118,8 +2118,8 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
   const inner = foldIds(b);
   const one = folded(b);
   const lists = useContext(Lists);
-  const snoozed = useContext(ShowSnoozed);
-  const tip = b.linear ? undefined : headerTip(groupTime([b], snoozed));
+  const matched = useContext(Matched);
+  const tip = b.linear ? undefined : headerTip(groupTime([b], matched));
   if (one) return <NodeRow t={one} chip={one.key ?? undefined} sort={sort} />;
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={open} onOpenChange={() => toggle(b.id)}>
@@ -2150,7 +2150,7 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
           {b.linear && (
             <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
               {b.linear.date && `${shortDate(b.linear.date)} · `}
-              {allThreads(b).length}
+              {matchedThreads(b, matched).length}
             </span>
           )}
           {!open && <ClosedSummary b={b} />}
@@ -2470,7 +2470,7 @@ const StackRail = memo(function StackRail({
   /* oxlint-disable-next-line react/refs -- a render-time cache that Presence reads for a leaving item */
   view.forEach((it, i) => lastLines.current.set(railKey(it), layout[i]));
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
-  const tip = headerTip(groupTime(run, useContext(ShowSnoozed)));
+  const tip = headerTip(groupTime(run, useContext(Matched)));
   const rowProject = useContext(RowProject);
   const projectPath = project?.path ?? rowProject;
   const start = stackPoint(stops.flatMap((s) => s.p ?? []));
@@ -2836,8 +2836,8 @@ const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b
   const open = !closed.has(b.id);
   const inner = foldIds(b);
   const lists = useContext(Lists);
-  const snoozed = useContext(ShowSnoozed);
-  const reviewsTip = b.kind === "review" ? headerTip(groupTime([b], snoozed)) : undefined;
+  const matched = useContext(Matched);
+  const reviewsTip = b.kind === "review" ? headerTip(groupTime([b], matched)) : undefined;
   const fallback = b.kind === "review" || b.kind === "no-project";
   const color = fallback || b.kind === "loose" ? "var(--border)" : projectHex(b.label);
   if (b.kind === "loose") {
@@ -2892,7 +2892,7 @@ const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b
             <PinnedMark id={b.id} className={ROW_BUTTON} />
             {b.linear && (
               <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
-                {allThreads(b).length}
+                {matchedThreads(b, matched).length}
               </span>
             )}
             {!open && <ClosedSummary b={b} />}
@@ -2992,35 +2992,19 @@ const ResetButton = ({ label, onClick }: { label: string; onClick: () => void })
   </Button>
 );
 
-/** The empty main list: the text says why, and a button undoes the filter that caused it. */
-const EmptyList = ({
-  kind,
-  showAll,
-  showSnoozed,
-}: {
-  kind: EmptyKind;
-  showAll: () => void;
-  showSnoozed: () => void;
-}) => {
-  const Glyph = kind === "needs" ? CheckCheck : kind === "snoozed" ? Moon : Inbox;
-  const text = { needs: "Nothing needs you", snoozed: "All threads are snoozed", none: "No active threads" }[kind];
-  return (
-    <IconState
-      icon={<Glyph className="size-6" aria-hidden />}
-      action={
-        kind === "needs" ? (
-          <ResetButton label="Show all threads" onClick={showAll} />
-        ) : kind === "snoozed" ? (
-          <ResetButton label="Show snoozed" onClick={showSnoozed} />
-        ) : undefined
-      }
-      className="min-h-[60vh] flex-1 justify-center"
-    >
-      <span className="font-medium text-foreground">{text}</span>
-      {kind === "none" && <span>Threads you start in T3 show here</span>}
-    </IconState>
-  );
-};
+/** The empty main list. "match": the view matches no thread, and a button opens "All". "none": the tree has no thread. */
+const EmptyList = ({ kind, view, showAll }: { kind: "match" | "none"; view: string; showAll?: () => void }) => (
+  <IconState
+    icon={<Inbox className="size-6" aria-hidden />}
+    action={kind === "match" && showAll ? <ResetButton label="Show all threads" onClick={showAll} /> : undefined}
+    className="min-h-[60vh] flex-1 justify-center"
+  >
+    <span className="font-medium text-foreground">
+      {kind === "match" ? `No threads match ${view}` : "No active threads"}
+    </span>
+    {kind === "none" && <span>Threads you start in T3 show here</span>}
+  </IconState>
+);
 
 type SettledItem = { project: Group; t: ThreadNode };
 type SettledPage = { items: SettledItem[]; next: string | null; total: number };
@@ -3106,6 +3090,8 @@ function SettledList({ signature, scrollRoot }: { signature: string; scrollRoot:
   );
 }
 
+migrateView({ load, save, forget });
+
 const liveTree = treeStore();
 
 function App() {
@@ -3114,14 +3100,14 @@ function App() {
   const [lost, setLost] = useState<{ last: string | null } | null>(null);
   const reconnect = useRef(() => {});
   const [settled, setSettled] = usePref(SETTLED_KEY, flag(false));
-  const [snoozed, setSnoozed] = usePref(SNOOZED_KEY, flag(true));
   const [rules, setRules] = usePref(RULES_KEY, ruleList());
   const rulesQuery = rulesParam(rules);
   const [projectNames, setProjectNames] = usePref(PROJECT_NAMES_KEY, flag(true));
   const [statusText, setStatusText] = usePref(STATUS_TEXT_KEY, flag(true));
   const [keyHints, setKeyHints] = usePref(KEY_HINTS_KEY, flag(true));
   const [findEnterShows, setFindEnterShows] = usePref(FIND_ENTER_SHOWS_KEY, flag(false));
-  const [needsOnly, setNeedsOnly] = usePref(FILTER_KEY, NEEDS_ONLY);
+  const [viewPref, setViewPref] = usePref(VIEW_KEY, activeView());
+  const { view: currentView, conditions } = useMemo(() => resolveView(viewPref, BUILT_IN_VIEWS), [viewPref]);
   const [theme, setTheme] = usePref(THEME_KEY, oneOf(THEMES, "system"));
   const [sortBy, setSortBy] = usePref(SORT_KEY, oneOf<SortBy>(["manual", "updated"], "manual"));
   const [layout, setLayout] = usePref(LAYOUT_KEY, oneOf<Layout>(["tree", "flat"], "tree"));
@@ -3412,7 +3398,9 @@ function App() {
       if (layout === "tree") fold(pathFolds(full.projects, id), false);
       else {
         const key =
-          flatMode === "none" ? null : sectionHolding(flatten(view.projects), snoozed, id, flatMode, view.projects);
+          flatMode === "none"
+            ? null
+            : sectionHolding(flatten(view.projects), view.matched, id, flatMode, view.projects);
         if (key && shutSections.has(key)) toggleSection(key);
       }
     });
@@ -3431,8 +3419,7 @@ function App() {
   const connecting = !tree || tree.conn === "connecting";
   const cfg: Cfg = {
     orders: isLinear(tree?.projects ?? []) ? linearOrders : orders,
-    needsOnly,
-    snoozed,
+    conditions,
     shutSections,
     sortBy,
     layout,
@@ -3814,18 +3801,18 @@ function App() {
         <ToggleGroup
           type="single"
           size="sm"
-          variant="outline"
-          aria-label="Filter"
-          value={needsOnly ? "needs" : "all"}
-          onValueChange={(v) => v && setNeedsOnly(v === "needs")}
+          spacing={1}
+          aria-label="Views"
+          value={currentView.id}
+          onValueChange={(v) => v && setViewPref({ id: v, tweaks: [] })}
         >
-          <ToggleGroupItem value="all" className={FILTER_ITEM}>
+          <ToggleGroupItem value="all" className={PILL}>
             All
           </ToggleGroupItem>
           <ToggleGroupItem
             value="needs"
             aria-label={needsTip ? `Needs you, ${needsTip}` : "Needs you"}
-            className={cn(FILTER_ITEM, "gap-1.5 px-2.5")}
+            className={cn(PILL, "gap-1.5")}
           >
             {/** One baseline for the label and the numbers: centered, the smaller numbers look raised. */}
             <span className="flex items-baseline gap-1.5">
@@ -3975,7 +3962,7 @@ function App() {
                 />
               )}
               <Details value={details}>
-                <NeedsOnly value={needsOnly}>
+                <Matched value={view.matched}>
                   <ProjectNames value={projectNames}>
                     <Linear value={linear}>
                       <Watched value={labels}>
@@ -3990,9 +3977,9 @@ function App() {
                           >
                             {projects?.length === 0 && (
                               <EmptyList
-                                kind={emptyKind(full.projects, snoozed, needsOnly)}
-                                showAll={() => setNeedsOnly(false)}
-                                showSnoozed={() => setSnoozed(true)}
+                                kind={full.projects.length > 0 ? "match" : "none"}
+                                view={currentView.name}
+                                showAll={currentView.id === "all" ? undefined : () => setViewPref(ALL)}
                               />
                             )}
                             {projects && projects.length > 0 ? (
@@ -4002,39 +3989,37 @@ function App() {
                                     <OpenGraph value={openGraphFrom}>
                                       <WorkflowStarter value={workflowStarter}>
                                         <Folds value={foldApi}>
-                                          <ShowSnoozed value={snoozed}>
-                                            <Pins value={pinApi}>
-                                              {layout === "flat" ? (
-                                                <WindowedFlat
-                                                  key="flat"
-                                                  items={view.flat ?? []}
-                                                  list={flatList}
-                                                  scroller={listRef}
-                                                  ref={flatWindow}
-                                                >
-                                                  {(i) => (
-                                                    <FlatRow
-                                                      i={i}
-                                                      corners={facts.get(i.id)?.corners ?? ""}
-                                                      linear={flatMode === "linear"}
-                                                      section={facts.get(i.id)?.section ?? null}
-                                                      closed={closed}
-                                                      toggle={toggle}
-                                                      fold={fold}
-                                                      toggleSection={toggleSection}
-                                                      first={i.id === view.flat?.[0]?.id}
-                                                    />
-                                                  )}
-                                                </WindowedFlat>
-                                              ) : (
-                                                <Presence key="tree" items={projects} keyOf={(p) => p.id}>
-                                                  {(p) => (
-                                                    <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
-                                                  )}
-                                                </Presence>
-                                              )}
-                                            </Pins>
-                                          </ShowSnoozed>
+                                          <Pins value={pinApi}>
+                                            {layout === "flat" ? (
+                                              <WindowedFlat
+                                                key="flat"
+                                                items={view.flat ?? []}
+                                                list={flatList}
+                                                scroller={listRef}
+                                                ref={flatWindow}
+                                              >
+                                                {(i) => (
+                                                  <FlatRow
+                                                    i={i}
+                                                    corners={facts.get(i.id)?.corners ?? ""}
+                                                    linear={flatMode === "linear"}
+                                                    section={facts.get(i.id)?.section ?? null}
+                                                    closed={closed}
+                                                    toggle={toggle}
+                                                    fold={fold}
+                                                    toggleSection={toggleSection}
+                                                    first={i.id === view.flat?.[0]?.id}
+                                                  />
+                                                )}
+                                              </WindowedFlat>
+                                            ) : (
+                                              <Presence key="tree" items={projects} keyOf={(p) => p.id}>
+                                                {(p) => (
+                                                  <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
+                                                )}
+                                              </Presence>
+                                            )}
+                                          </Pins>
                                         </Folds>
                                       </WorkflowStarter>
                                     </OpenGraph>
@@ -4071,7 +4056,7 @@ function App() {
                       </Watched>
                     </Linear>
                   </ProjectNames>
-                </NeedsOnly>
+                </Matched>
               </Details>
             </DragDropProvider>
           </Settles>
@@ -4087,8 +4072,6 @@ function App() {
           setLabels={setLabels}
           settled={settled}
           setSettled={setSettled}
-          snoozed={snoozed}
-          setSnoozed={setSnoozed}
           rules={rules}
           setRules={setRules}
           statusText={statusText}
