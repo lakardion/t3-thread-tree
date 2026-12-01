@@ -36,6 +36,7 @@ import {
   readPickFile,
 } from "./server/model.ts";
 import { gitRoot, lineageMembers, memberLink, prGraph, prGraphRoutes, type GraphCtx } from "./server/pr-graph.ts";
+import { publisher } from "./server/publisher.ts";
 import { runItems } from "./server/runs.ts";
 import { checkCli, cliPath, projectChoices, sendService } from "./server/send.ts";
 import { settleRoutes } from "./server/settle.ts";
@@ -129,7 +130,8 @@ function checkReady() {
   if (ready || conn === "connecting" || (conn === "up" && !gotSnapshot)) return;
   ready = true;
   log(conn === "up" ? `ready on ${server.url}` : `ready on ${server.url} (T3 ${conn})`);
-  changed();
+  /** Runs synchronously, so it is safe only because `onConn` cannot fire while the module loads. */
+  pub.flush();
 }
 
 const lineage = openLineage();
@@ -206,8 +208,9 @@ function resolveSpawners() {
   }, 2000);
 }
 
-type Client = { rules: RuleId[]; labels: string[]; wantsLinear: boolean; send: (data: string, event?: string) => void };
-const clients = new Set<Client>();
+type Cfg = { rules: RuleId[]; labels: string[]; wantsLinear: boolean };
+/** The config of each open `/events` stream. */
+const views = new Set<Cfg>();
 
 const linear = parseLinear(process.env.LINEAR_WORKSPACE, process.env.LINEAR_TEAMS);
 
@@ -259,7 +262,7 @@ const treeFor = (
   ),
 });
 
-const active = () => [...clients].some((c) => c.labels.length > 0);
+const active = () => [...views].some((c) => c.labels.length > 0);
 const store = labelStore({
   detail: (r) =>
     shell.detail(r).catch((e: Error) => (e.message === "T3 is not connected" ? "dropped" : Promise.reject(e))),
@@ -294,7 +297,7 @@ function syncLinear() {
   }
   linearSource.sync(
     keys,
-    [...clients].some((c) => c.wantsLinear),
+    [...views].some((c) => c.wantsLinear),
   );
 }
 
@@ -379,25 +382,28 @@ function syncLinks() {
   }
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined;
 function changed() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    if (gotSnapshot) syncLinks();
-    const topology = stackTopology(threads.values(), links);
-    const tree = treeFor(false, undefined, undefined, undefined, topology).projects;
-    catchUp.sync(tree.flatMap(allThreads), lineage.lastEntries, Date.now());
-    syncSteps(tree.flatMap(allRuns));
-    const cache = new Map<string, string>();
-    for (const c of clients) {
-      const key = `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}`;
-      if (!cache.has(key)) cache.set(key, JSON.stringify(treeFor(false, c.rules, c.labels, c.wantsLinear, topology)));
-      c.send(cache.get(key)!);
-    }
-  }, 150);
+  pub.invalidate();
 }
 /** Snoozes end on a clock, not on a stream event. */
 setInterval(changed, 30_000);
+
+const pub = publisher<Cfg, Topology, Tree>({
+  keyOf: (c) => `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}`,
+  prepare: () => {
+    resolveSpawners();
+    store.sync(threads.values(), active());
+    syncLinear();
+    if (gotSnapshot) syncLinks();
+    return stackTopology(threads.values(), links);
+  },
+  build: (c, topology) => treeFor(false, c.rules, c.labels, c.wantsLinear, topology),
+  base: { rules: defaultRules(), labels: [], wantsLinear: false },
+  background: (tree) => {
+    catchUp.sync(tree.projects.flatMap(allThreads), lineage.lastEntries, Date.now());
+    syncSteps(tree.projects.flatMap(allRuns));
+  },
+});
 
 /** The page saves the Linear API key here. `LINEAR_API_KEY` is the fallback when the file has none. */
 const linearKeyFile = process.env.LINEAR_KEY_FILE ?? join(homedir(), ".config", "t3-thread-tree", "linear-key");
@@ -435,7 +441,7 @@ const shell = connectShell({
     changed();
   },
   onEvent: (e) => {
-    lastUpdate = new Date().toISOString();
+    lastUpdate = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
     switch (e.kind) {
       case "snapshot":
         if (e.fresh) {
@@ -459,9 +465,6 @@ const shell = connectShell({
         projects.delete(e.id);
         break;
     }
-    resolveSpawners();
-    store.sync(threads.values(), active());
-    syncLinear();
     changed();
     checkReady();
   },
@@ -482,7 +485,8 @@ const graph = prGraph({
 });
 
 /** The spawner of a thread, also of an archived one that the scan never saw. */
-const spawnerOf = (id: string) => (spawners.has(id) ? spawners.get(id) : lineage.spawner(id));
+const spawnerOf = (id: string) =>
+  spawners.has(id) ? spawners.get(id) : mayBeLaunched(id) ? lineage.spawner(id) : null;
 
 const createdKey = (t: Thread) => `${t.createdAt ?? ""} ${t.id}`;
 
@@ -684,23 +688,22 @@ const server = Bun.serve({
       const labels = parseLabels(params.get("labels") ?? "");
       const wantsLinear = params.get("linear") === "1";
       const enc = new TextEncoder();
-      let client: Client;
+      const cfg: Cfg = { rules, labels, wantsLinear };
+      let unsubscribe: (() => void) | undefined;
       return new Response(
         new ReadableStream({
           start(ctrl) {
-            client = {
-              rules,
-              labels,
-              wantsLinear,
-              send: (d, event) => ctrl.enqueue(enc.encode(`${event ? `event: ${event}\n` : ""}data: ${d}\n\n`)),
-            };
-            clients.add(client);
+            const emit = (d: string, event?: string) =>
+              ctrl.enqueue(enc.encode(`${event ? `event: ${event}\n` : ""}data: ${d}\n\n`));
+            views.add(cfg);
+            resolveSpawners();
             if (labels.length) store.sync(threads.values(), true);
             syncLinear();
-            client.send(JSON.stringify(treeFor(false, rules, labels, wantsLinear)));
+            unsubscribe = pub.subscribe(cfg, emit);
           },
           cancel() {
-            clients.delete(client);
+            unsubscribe?.();
+            views.delete(cfg);
             store.sync(threads.values(), active());
             syncLinear();
           },

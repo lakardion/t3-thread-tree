@@ -8,6 +8,8 @@ type Fake = {
   readyState: number;
   closed: boolean;
   close: () => void;
+  addEventListener: (type: string, fn: () => void) => void;
+  ping: () => void;
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -17,6 +19,7 @@ function harness(staleMs = 40) {
   const sources: Fake[] = [];
   const trees: string[] = [];
   const states: string[] = [];
+  let beats = 0;
   const live = liveStream({
     open: () => {
       const s = {
@@ -25,17 +28,22 @@ function harness(staleMs = 40) {
         readyState: 0,
         closed: false,
         close: () => (s.closed = true),
+        addEventListener: (type, fn) => {
+          if (type === "ping") s.ping = fn;
+        },
+        ping: () => {},
       } as Fake;
       sources.push(s);
       return s as unknown as EventSource;
     },
     onTree: (d) => trees.push(d),
+    onBeat: () => beats++,
     onState: (s) => states.push(s),
     staleMs,
     retryMs: 5,
   });
   const push = (d: string) => sources.at(-1)!.onmessage!({ data: d });
-  return { sources, trees, states, live, push };
+  return { sources, trees, states, live, push, beats: () => beats };
 }
 
 describe("liveStream", () => {
@@ -44,6 +52,19 @@ describe("liveStream", () => {
     h.push("a");
     expect(h.trees).toEqual(["a"]);
     expect(h.states).toEqual(["live"]);
+    h.live.close();
+  });
+
+  test("a ping keeps the watchdog quiet, says live, and never reaches onTree", async () => {
+    const h = harness(50);
+    for (let i = 0; i < 3; i++) {
+      await wait(30);
+      h.sources[0].ping();
+    }
+    expect(h.sources.length).toBe(1);
+    expect(h.states).toEqual(["live"]);
+    expect(h.trees).toEqual([]);
+    expect(h.beats()).toBe(3);
     h.live.close();
   });
 

@@ -1,7 +1,7 @@
 /**
  * A stub T3 for the real server: the `userdata` folder files, and a WebSocket server that speaks the shell stream
  * with seeded stress data. It answers `orchestration.subscribeShell` with a snapshot, then one `thread.updated`
- * item per `stressStep` every `pushMs`.
+ * item per `stressStep` every `pushMs`. A `pushMs` of 0 sends the snapshot only.
  */
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
@@ -60,15 +60,17 @@ export async function startStubT3({ cfg, dir }: { cfg: StressConfig; dir: string
           if (queued.length) deliver(ws, queued);
         } else if (m._tag === "Request" && m.tag === "orchestration.subscribeShell") {
           deliver(ws, [{ kind: "snapshot", snapshot: { threads: state.threads, projects: state.projects } }]);
-          timer ??= setInterval(() => {
-            step++;
-            sentAt.set(step, performance.now());
-            const items = stressStep(state, step).map((thread) => ({
-              kind: "thread.updated",
-              thread: structuredClone(thread),
-            }));
-            for (const link of links) deliver(link, items);
-          }, cfg.pushMs);
+          if (cfg.pushMs > 0) {
+            timer ??= setInterval(() => {
+              step++;
+              sentAt.set(step, performance.now());
+              const items = stressStep(state, step).map((thread) => ({
+                kind: "thread.updated",
+                thread: structuredClone(thread),
+              }));
+              for (const link of links) deliver(link, items);
+            }, cfg.pushMs);
+          }
         } else if (m._tag === "Request" && m.tag === "workflows.subscribe") {
           ws.send(frame("w", [{ runs: [], questions: [], workflows: [], definition: { revision: 1 } }]));
         } else if (m._tag === "Request") {

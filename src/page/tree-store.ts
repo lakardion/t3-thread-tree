@@ -236,6 +236,7 @@ export function treeStore() {
       liveStream({
         open: o.open ?? (() => new EventSource(o.url)),
         onState: (s) => o.onState(s, lastPush),
+        onBeat: () => (lastPush = new Date().toISOString()),
         onTree: (data) => {
           lastPush = new Date().toISOString();
           if (data === lastRaw) return;
