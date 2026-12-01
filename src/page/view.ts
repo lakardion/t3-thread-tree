@@ -12,7 +12,7 @@ import {
 import { FACETS, type GroupFacet } from "../shared/views.ts";
 import { mapFolds, stackRuns } from "./format.ts";
 import { facetValues } from "./match.ts";
-import { isLinear, pinFirst, pinIdOf, pinnedList, runUnitId, unitPinId } from "./order.ts";
+import { groupsKey, isLinear, pinFirst, pinIdOf, pinnedList, runUnitId, threadUnitId, unitPinId } from "./order.ts";
 
 export type SortBy = "manual" | "updated";
 export type Layout = "tree" | "flat";
@@ -20,6 +20,17 @@ export type Layout = "tree" | "flat";
 export type GroupBy = "none" | GroupFacet;
 /** The facet value that a section holds. */
 export type SectionOf = { facet: GroupFacet; value: string };
+/** The values of a section and its parents, top down. */
+export type SectionPath = readonly SectionOf[];
+/** The saved Subgroup by choice: off, or the facet of the subsections. */
+export type SubgroupBy = "off" | GroupFacet;
+
+/** The Subgroup by in effect: off with Group by None or with the same facet, else the saved choice. */
+export const subgroupOf = (group: string, saved: SubgroupBy): SubgroupBy =>
+  group === "none" || group === saved ? "off" : saved;
+
+/** The key of a section path: the `facet:value` keys joined with `/`. */
+export const pathKey = (path: SectionPath): string => path.map((s) => `${s.facet}:${s.value}`).join("/");
 
 /** The Last run of a node as a time: a thread's `lastRun`, else its creation; a run node's `updatedAt`. `-Infinity` for a Map header or a bad value. */
 export function lastRunOf(t: ThreadNode): number {
@@ -170,7 +181,8 @@ export type FlatItem =
       label: string;
       count: number;
       open: boolean;
-      of: SectionOf;
+      /** A header with two parts is a subsection. */
+      of: SectionPath;
     };
 
 /** The pin id of a flat unit: a thread pins as in the tree, a stack by its unit id. */
@@ -257,14 +269,20 @@ export const closedCounts = (ts: ThreadNode[]): { status: Status; label: string;
 /** The sections that sort by Wait, oldest first, and have no drag. */
 export const WAIT_SECTIONS = new Set<string>(NEEDS_YOU.map((s) => `status:${s}`));
 
+/** True when the innermost section of `path` sorts by Wait. */
+const isWait = (path: SectionPath): boolean => WAIT_SECTIONS.has(pathKey(path.slice(-1)));
+
 /** The values of one facet of a node as sections key them: label names fold to lower case. */
 const sectionValues = (t: ThreadNode, facet: GroupFacet): string[] =>
   facetValues(t, facet).map((v) => (facet === "label" ? v.toLowerCase() : v));
 
-/** The oldest `since` of the unit threads that have status value `value`. `null` when none has one. */
-const waitOf = (u: FlatUnit, value: string): string | null =>
+/** True when the node has the value of `of`, or no `of` is given. */
+const hasValue = (t: ThreadNode, of?: SectionOf): boolean => !of || sectionValues(t, of.facet).includes(of.value);
+
+/** The oldest `since` of the unit threads that have status value `value` and the `within` value. `null` when none has one. */
+const waitOf = (u: FlatUnit, value: string, within?: SectionOf): string | null =>
   unitThreads(u)
-    .filter((t) => sectionValues(t, "status").includes(value))
+    .filter((t) => sectionValues(t, "status").includes(value) && hasValue(t, within))
     .map((t) => t.since)
     .toSorted(bySince)[0] ?? null;
 
@@ -288,6 +306,8 @@ const facetOrder = (facet: GroupFacet, labels: string[], seen: string[]): { key:
  * each value that one of its counted members has: the matched nodes, or without `matched` the unsettled ones. Units
  * keep their input order, except in a waiting section: there the oldest Wait comes first, units with no Wait last, and
  * ties keep the input order. A pinned unit leads a waiting section.
+ * With `within`, a unit has only the values of its counted members that have the `within` value. With `inner` false, no
+ * section sorts by Wait: it holds subsections.
  */
 export function sections(
   units: FlatUnit[],
@@ -295,10 +315,14 @@ export function sections(
   matched?: Matched,
   labels: string[] = [],
   pins: ReadonlySet<string> = new Set(),
+  within?: SectionOf,
+  inner = true,
 ): Section[] {
   const valuesOf = (u: FlatUnit) =>
     new Set(
-      (matched ? placing(u).filter((t) => matched.has(t.id)) : unitThreads(u)).flatMap((t) => sectionValues(t, facet)),
+      (matched ? placing(u).filter((t) => matched.has(t.id)) : unitThreads(u))
+        .filter((t) => hasValue(t, within))
+        .flatMap((t) => sectionValues(t, facet)),
     );
   const held = units.map((u) => [u, valuesOf(u)] as const);
   const seen = [...new Set(held.flatMap(([, values]) => [...values]))];
@@ -310,30 +334,36 @@ export function sections(
         key,
         label,
         of: { facet, value },
-        units: WAIT_SECTIONS.has(key)
-          ? pinFirst(
-              inSection.toSorted((a, b) => bySince(waitOf(a, value), waitOf(b, value))),
-              flatPinId,
-              pins,
-            )
-          : inSection,
+        units:
+          inner && WAIT_SECTIONS.has(key)
+            ? pinFirst(
+                inSection.toSorted((a, b) => bySince(waitOf(a, value, within), waitOf(b, value, within))),
+                flatPinId,
+                pins,
+              )
+            : inSection,
       };
     })
     .filter((s) => s.units.length > 0);
 }
 
-/** True when the thread is a context row in section `s`: it is settled or lacks the value. */
-export const isContext = (t: ThreadNode, s: SectionOf): boolean =>
-  t.settled || !sectionValues(t, s.facet).includes(s.value);
+/** True when the thread is a context row in the section at `path`: it is settled or lacks a value of the path. */
+export const isContext = (t: ThreadNode, path: SectionPath): boolean => t.settled || path.some((s) => !hasValue(t, s));
 
-/** True when a stack row folds in section `s`: it and all its subthreads are context rows. */
-export const folds = (t: ThreadNode, s: SectionOf): boolean => flat(t).every((x) => isContext(x, s));
+/** True when a stack row folds in the section at `path`: it and all its subthreads are context rows. */
+export const folds = (t: ThreadNode, path: SectionPath): boolean => flat(t).every((x) => isContext(x, path));
+
+/** The threads of `units` that are no context row of `path` and match the view. */
+const countIn = (units: FlatUnit[], path: SectionPath, matched?: Matched): number =>
+  units.flatMap(everyThread).filter((t) => !isContext(t, path) && (!matched || matched.has(t.id))).length;
 
 /**
  * The flat sequence: the units, or section headers each followed by its units. A header counts the nodes that have
  * its value and match the view, subthreads included and run rows left out. Context rows are not counted. A unit in several
  * sections shows in each with the id `<unit id>@<section key>`. A section in `shut` keeps its header and count and gives
  * no units. `shut` does nothing without grouping.
+ * With `subgroupBy`, an open section holds a header per subsection, and the units show in the subsections only. A
+ * section path key joins the keys of its parts with `/`.
  */
 export const sequence = (
   units: FlatUnit[],
@@ -342,25 +372,35 @@ export const sequence = (
   matched?: Matched,
   labels: string[] = [],
   pins: ReadonlySet<string> = new Set(),
-): FlatItem[] =>
-  groupBy === "none"
-    ? units
-    : sections(units, groupBy, matched, labels, pins).flatMap((s): FlatItem[] => {
-        const open = !shut.has(s.key);
-        return [
-          {
-            kind: "section",
-            id: `sec:${s.key}`,
-            key: s.key,
-            label: s.label,
-            count: s.units.flatMap(everyThread).filter((t) => !isContext(t, s.of) && (!matched || matched.has(t.id)))
-              .length,
-            open,
-            of: s.of,
-          },
-          ...(open ? s.units.map((u): FlatUnit => ({ ...u, id: `${u.unit}@${s.key}` })) : []),
-        ];
-      });
+  subgroupBy: SubgroupBy = "off",
+): FlatItem[] => {
+  if (groupBy === "none") return units;
+  /** The header of a section, its units when it is open, and whether it is open. */
+  const part = (s: Section, path: SectionPath) => {
+    const key = pathKey(path);
+    const open = !shut.has(key);
+    const head: FlatItem = {
+      kind: "section",
+      id: `sec:${key}`,
+      key,
+      label: s.label,
+      count: countIn(s.units, path, matched),
+      open,
+      of: path,
+    };
+    return { open, items: [head, ...(open ? s.units.map((u): FlatUnit => ({ ...u, id: `${u.unit}@${key}` })) : [])] };
+  };
+  return sections(units, groupBy, matched, labels, pins, undefined, subgroupBy === "off").flatMap((s): FlatItem[] => {
+    const { open, items } = part(s, [s.of]);
+    if (subgroupBy === "off") return items;
+    return [
+      items[0],
+      ...(open
+        ? sections(s.units, subgroupBy, matched, labels, pins, s.of).flatMap((t) => part(t, [s.of, t.of]).items)
+        : []),
+    ];
+  });
+};
 
 /** The ids that a flat item puts in the row-order signature. */
 export const itemIds = (i: FlatItem): string[] =>
@@ -391,10 +431,13 @@ export function flatLists(items: FlatItem[], pins: ReadonlySet<string> = new Set
     if (!lists.has(list)) lists.set(list, []);
     lists.get(list)!.push(id);
   };
-  for (const i of items) {
+  items.forEach((i, at) => {
     if (i.kind === "section") {
-      waiting = WAIT_SECTIONS.has(i.key);
-      section = waiting ? undefined : sectionList(i.key);
+      const next = items[at + 1];
+      waiting = isWait(i.of);
+      /** A section whose next item is its first subsection holds no rows: they sit in the subsections. */
+      const holder = next?.kind === "section" && next.of.length > i.of.length;
+      section = waiting || holder ? undefined : sectionList(i.key);
       if (section) lists.set(section, []);
     } else if (!waiting) {
       const pinned = pins.has(flatPinId(i));
@@ -404,7 +447,7 @@ export function flatLists(items: FlatItem[], pins: ReadonlySet<string> = new Set
       }
       if (section) add(pinned ? pinnedList(section) : section, i.id);
     }
-  }
+  });
   return lists;
 }
 
@@ -453,16 +496,132 @@ export function pathFolds(projects: Group[], id: string): string[] {
   return [];
 }
 
-/** The key of the first section whose unit holds thread `id`, subthreads at any depth. Null when no section does. */
+/**
+ * The section keys to open, top down, to show thread `id`: the first innermost section whose unit holds it, subthreads at
+ * any depth. Empty when no section does.
+ */
 export const sectionHolding = (
   units: FlatUnit[],
   groupBy: GroupBy,
+  subgroupBy: SubgroupBy,
   matched: Matched,
   labels: string[],
   id: string,
-): string | null =>
-  groupBy === "none"
-    ? null
-    : (sections(units, groupBy, matched, labels).find((s) =>
-        s.units.some((u) => everyThread(u).some((t) => t.id === id)),
-      )?.key ?? null);
+): string[] => {
+  const holds = (s: Section) => s.units.some((u) => everyThread(u).some((t) => t.id === id));
+  if (groupBy === "none") return [];
+  for (const s of sections(units, groupBy, matched, labels, undefined, undefined, subgroupBy === "off")) {
+    if (subgroupBy === "off") {
+      if (holds(s)) return [s.key];
+      continue;
+    }
+    const t = sections(s.units, subgroupBy, matched, labels, undefined, s.of).find(holds);
+    if (t) return [s.key, pathKey([s.of, t.of])];
+  }
+  return [];
+};
+
+/** One subsection of a tree node: `b` is the node with only the units that show in it. */
+export type Sub = { key: string; label: string; of: SectionPath; count: number; open: boolean; at: string; b: Group };
+
+/** `root` with only the units in `keep` (flat unit ids of `flatten([root])`). A nested group with no unit left drops. */
+const keepUnits = (root: Group, keep: ReadonlySet<string>): Group => {
+  const walk = (g: Group): Group => ({
+    ...g,
+    groups: stackRuns(g.groups).flatMap((run) =>
+      run[0].stack
+        ? keep.has(runUnitId(root.id, run))
+          ? run
+          : []
+        : run.map(walk).filter((n) => n.groups.length + n.threads.length > 0),
+    ),
+    threads: g.threads.filter((t) => keep.has(threadUnitId(t))),
+  });
+  return walk(root);
+};
+
+/** The nodes that hold subsections: a project, a milestone, or a top-level group with no milestones. Loose rows hold none. */
+const subNodes = (p: Group): Group[] => (p.kind === "loose" ? [] : p.kind === "linear-project" ? p.groups : [p]);
+
+/**
+ * The subsections of a tree, by node id. A node splits like the flat list: one subsection per value of `facet`, in
+ * order, each with a copy of the node that holds only the units that show there. A waiting subsection sorts the top-level
+ * items of its copy by Wait, pinned first. The fold key of a subsection is its value key.
+ */
+export function subsections(
+  projects: Group[],
+  facet: GroupFacet,
+  matched: Matched,
+  labels: string[],
+  pins: ReadonlySet<string>,
+  shut: ReadonlySet<string>,
+): Map<string, Sub[]> {
+  const out = new Map<string, Sub[]>();
+  for (const node of projects.flatMap(subNodes)) {
+    out.set(
+      node.id,
+      sections(flatten([node]), facet, matched, labels, pins).map((s): Sub => {
+        const copy = keepUnits(node, new Set(s.units.map((u) => u.unit)));
+        const rank = new Map<string, number>();
+        if (WAIT_SECTIONS.has(s.key))
+          s.units.forEach((u, i) => placing(u).forEach((t) => rank.has(t.id) || rank.set(t.id, i)));
+        const at = (t: ThreadNode) => rank.get(t.id) ?? Infinity;
+        const first = (gs: Group[]) => Math.min(Infinity, ...gs.flatMap(allThreads).map(at));
+        /** Sorts every container level by the rank of its first unit. */
+        const byRank = (g: Group): Group => ({
+          ...g,
+          groups: stackRuns(g.groups)
+            .toSorted((a, b) => first(a) - first(b))
+            .flatMap((run) => (run[0].stack ? run : run.map(byRank))),
+          threads: g.threads.toSorted((a, b) => at(a) - at(b)),
+        });
+        return {
+          key: s.key,
+          label: s.label,
+          of: [s.of],
+          count: countIn(s.units, [s.of], matched),
+          open: !shut.has(s.key),
+          at: `@${encodeURIComponent(s.key)}`,
+          b: rank.size ? byRank(copy) : copy,
+        };
+      }),
+    );
+  }
+  return out;
+}
+
+/** Every container of a copy: the node and its nested groups that are no stack and no loose row. */
+const containersOf = (b: Group): Group[] => [
+  b,
+  ...b.groups.filter((g) => !g.stack && g.kind !== "loose").flatMap(containersOf),
+];
+
+/**
+ * The drag lists of the subsections: for each subsection that is not waiting, the lists `groups:<container>` and their
+ * pinned part, cut to the units of its copy, with `at` on the key and on each id.
+ */
+export function subLists(subs: Map<string, Sub[]>, lists: Map<string, string[]>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const sub of [...subs.values()].flat()) {
+    if (WAIT_SECTIONS.has(sub.key)) continue;
+    for (const x of containersOf(sub.b)) {
+      const here = new Set(stackRuns(x.groups).map((run) => runUnitId(x.id, run)));
+      for (const list of [groupsKey(x.id), pinnedList(groupsKey(x.id))]) {
+        const ids = lists.get(list)?.filter((id) => here.has(id));
+        if (ids && (ids.length > 0 || list === groupsKey(x.id)))
+          out.set(
+            list.replace(/(#pin)?$/, `${sub.at}$1`),
+            ids.map((id) => id + sub.at),
+          );
+      }
+    }
+  }
+  return out;
+}
+
+/** The list key or unit id without its subsection part: the last `@`, up to a `#pin` mark or the end. */
+export const unAt = (s: string): string => s.replace(/@[^@#]*(#pin)?$/, "$1");
+
+/** The key of the first subsection whose copy holds thread `id`, or null. */
+export const subHolding = (subs: Map<string, Sub[]>, id: string): string | null =>
+  [...subs.values()].flat().find((s) => allThreads(s.b).some((t) => t.id === id))?.key ?? null;

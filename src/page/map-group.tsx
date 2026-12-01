@@ -12,7 +12,7 @@ import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { rowPin } from "./row-menu.ts";
 import { Chevron, END_SLOT, OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
-import { folds, type SectionOf } from "./view.ts";
+import { folds, type SectionPath } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
 
@@ -105,7 +105,7 @@ export function MapGroup({
   project?: Group;
   open: boolean;
   toggle: () => void;
-  section: SectionOf | null;
+  section: SectionPath | null;
   Row: ComponentType<RowProps>;
   Rail: ComponentType<{ run: Group[] }>;
   liRef: Ref<HTMLLIElement>;

@@ -8,6 +8,7 @@ import {
   indexIn,
   listOf,
   orderDiff,
+  pipeline,
   sameProps,
   share,
   treeStore,
@@ -210,6 +211,7 @@ describe("treeStore", () => {
     sortBy: "manual",
     layout: "tree",
     groupBy: "none",
+    subgroupBy: "off",
     labels: [],
     pins: new Set(),
   };
@@ -409,7 +411,7 @@ describe("flatFacts", () => {
   test("gives the section of the header above a unit", () => {
     const list = [one("a", "done"), one("b", "idle")];
     const items = sequence(list, "status");
-    expect(flatFacts(items).get(items[1].id)?.section).toEqual({ facet: "status", value: "idle" });
+    expect(flatFacts(items).get(items[1].id)?.section).toEqual([{ facet: "status", value: "idle" }]);
     expect(flatFacts(items).get(items[0].id)?.section).toBeNull();
     expect(flatFacts(list).get(list[0].id)?.section).toBeNull();
   });
@@ -419,7 +421,43 @@ describe("flatFacts", () => {
       project("p", [branch("g", [thread("s", { children: [thread("d", {}, "done")] }, "snoozed")])]),
     ]);
     const items = sequence(hidden, "status", new Set(), new Set(["d"]));
-    expect(flatFacts(items).get(items[1].id)?.section).toEqual({ facet: "status", value: "done" });
+    expect(flatFacts(items).get(items[1].id)?.section).toEqual([{ facet: "status", value: "done" }]);
+  });
+});
+
+describe("pipeline subgroups", () => {
+  const ps = [project("p", [branch("ga", [thread("a", {}, "working")]), branch("gb", [thread("b", {}, "idle")])])];
+  const cfg: Cfg = {
+    orders: {},
+    conditions: [],
+    shutSections: new Set(),
+    sortBy: "manual",
+    layout: "tree",
+    groupBy: "none",
+    subgroupBy: "status",
+    labels: [],
+    pins: new Set(),
+  };
+
+  test("the tree sets the subsections and their drag lists, and keeps the projects whole", () => {
+    const { view } = pipeline(ps, cfg);
+    expect(view.subs?.get("p")?.map((s) => s.key)).toEqual(["status:working", "status:idle"]);
+    expect(view.lists.get("groups:p@status%3Aidle")).toEqual(["gb@status%3Aidle"]);
+    expect(view.lists.get("groups:p")).toEqual(["ga", "gb"]);
+    expect(view.projects[0].groups).toHaveLength(2);
+  });
+
+  test("the tree has no subsections with Subgroup by off", () => {
+    expect(pipeline(ps, { ...cfg, subgroupBy: "off" }).view.subs).toBeUndefined();
+  });
+
+  test("the flat list gets subsection headers", () => {
+    const { view } = pipeline(ps, { ...cfg, layout: "flat", groupBy: "checks", subgroupBy: "status" });
+    expect(view.flat?.flatMap((i) => (i.kind === "section" ? [i.key] : []))).toEqual([
+      "checks:none",
+      "checks:none/status:working",
+      "checks:none/status:idle",
+    ]);
   });
 });
 

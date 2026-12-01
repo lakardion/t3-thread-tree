@@ -220,6 +220,9 @@ import {
   lastRunOf,
   pathFolds,
   sectionHolding,
+  subgroupOf,
+  subHolding,
+  unAt,
   clearNames,
   nameRows,
   vtName,
@@ -228,8 +231,10 @@ import {
   type FlatItem,
   type GroupBy,
   type Layout,
-  type SectionOf,
+  type SectionPath,
   type SortBy,
+  type Sub,
+  type SubgroupBy,
 } from "./view.ts";
 import { useWindow } from "./window-list.ts";
 import { WorkflowSettings } from "./workflow-settings.tsx";
@@ -256,6 +261,7 @@ const LINEAR_KEY = "thread-tree:linear";
 const LABELS_KEY = "thread-tree:labels";
 const SORT_KEY = "thread-tree:sort";
 const GROUP_BY_KEY = "thread-tree:group-by";
+const SUBGROUP_BY_KEY = "thread-tree:subgroup-by";
 const ORDER_LINEAR_KEY = "thread-tree:order-linear";
 const THEMES = ["system", "light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
@@ -616,22 +622,24 @@ function DisplayRow({
   value,
   set,
   items,
+  disabled,
 }: {
   label: string;
   value: string;
   set: (v: string) => void;
   items: [id: string, name: string, disabled?: boolean][];
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <Select value={value} onValueChange={set}>
+      <Select value={value} onValueChange={set} disabled={disabled}>
         <SelectTrigger size="sm" className="w-40" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" align="end">
-          {items.map(([id, name, disabled]) => (
-            <SelectItem key={id} value={id} disabled={disabled}>
+          {items.map(([id, name, off]) => (
+            <SelectItem key={id} value={id} disabled={off}>
               {name}
             </SelectItem>
           ))}
@@ -642,12 +650,15 @@ function DisplayRow({
 }
 
 /**
- * The Display popover: Group by and Ordering. A dot shows when a choice is not the default. "Linear project" stays
- * disabled until the server holds a working Linear key. "Watched label" shows only while Watched labels are set.
+ * The Display popover: Group by, Subgroup by and Ordering. A dot shows when a choice is not the default. "Linear
+ * project" stays disabled until the server holds a working Linear key. "Watched label" shows only while Watched labels
+ * are set. Subgroup by is disabled with Group by None and never offers the Group by facet.
  */
 function DisplayPopover({
   group,
   setGroup,
+  subgroup,
+  setSubgroup,
   sortBy,
   setSortBy,
   reset,
@@ -656,13 +667,15 @@ function DisplayPopover({
 }: {
   group: GroupChoice;
   setGroup: (g: GroupChoice) => void;
+  subgroup: SubgroupBy;
+  setSubgroup: (g: SubgroupBy) => void;
   sortBy: SortBy;
   setSortBy: (s: SortBy) => void;
   reset: () => void;
   linearKey: LinearKeyState | undefined;
   hasLabels: boolean;
 }) {
-  const changed = group !== "none" || sortBy !== "manual";
+  const changed = group !== "none" || subgroup !== "off" || sortBy !== "manual";
   const { tip, onCloseAutoFocus } = useQuietTip();
   return (
     <Popover>
@@ -693,6 +706,18 @@ function DisplayPopover({
               ["t3", "T3 project"],
               ["linear", "Linear project", linearKey !== "ok"],
               ...GROUP_FACETS.filter((f) => f !== "label" || hasLabels || group === "label").map(
+                (f): [string, string] => [f, FACETS[f].label],
+              ),
+            ]}
+          />
+          <DisplayRow
+            label="Subgroup by"
+            value={subgroup}
+            set={(v) => setSubgroup(v as SubgroupBy)}
+            disabled={group === "none"}
+            items={[
+              ["off", "Off"],
+              ...GROUP_FACETS.filter((f) => f !== group && (f !== "label" || hasLabels || subgroup === "label")).map(
                 (f): [string, string] => [f, FACETS[f].label],
               ),
             ]}
@@ -1225,8 +1250,12 @@ const Matched = createContext<ReadonlySet<string> | undefined>(undefined);
 const matchedThreads = (b: Group, m: ReadonlySet<string> | undefined) => allThreads(b).filter((t) => !m || m.has(t.id));
 /** Whether rows show the project name next to its icon. */
 const ProjectNames = createContext(true);
-/** The section that holds the row. Null outside one. */
-const Section = createContext<SectionOf | null>(null);
+/** The section path that holds the row. Null outside one. */
+const Section = createContext<SectionPath | null>(null);
+/** The subsections of the tree by node id, empty with no Subgroup by, and the fold of one: its key and its header stop. */
+const Subs = createContext({ subs: new Map<string, Sub[]>(), toggle: (_key: string, _stop: string) => {} });
+/** The part that a subsection adds to the list keys and ids of the rows inside it. Empty outside one. */
+const At = createContext("");
 const Linear = createContext<Tree["linear"]>(null);
 /** The fold state of the tree, for a Map group deep in a row. */
 const Folds = createContext<Fold>({ closed: new Set(), toggle: () => {}, fold: () => {} });
@@ -1234,6 +1263,8 @@ const Folds = createContext<Fold>({ closed: new Set(), toggle: () => {}, fold: (
 const Watched = createContext<string[]>([]);
 /** The rendered ids of each list, by list key. */
 const Lists = createContext(new Map<string, string[]>());
+/** No subsections. */
+const NO_SUBS = new Map<string, Sub[]>();
 /** No list, so no row is sortable. */
 const NO_LISTS = new Map<string, string[]>();
 
@@ -1987,16 +2018,51 @@ function LinearItem({ href }: { href: string }) {
   );
 }
 
-/** The subgroups of a branch: a PR stack run shows as a rail, any other group as a row. */
+/** The look of a section or subsection fold header. */
+const SUB_HEADER =
+  "flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-xs font-semibold text-muted-foreground select-none hover:bg-accent pointer-coarse:min-h-11";
+
+/** The subsections of a node: per value, a fold header and the node with only the units of that value. */
+function Subsections({ b, closed, toggle, fold }: { b: Group } & Fold) {
+  const { subs, toggle: toggleSub } = useContext(Subs);
+  return subs.get(b.id)?.map((sub) => {
+    const stop = `sub:${b.id}/${sub.key}`;
+    return (
+      <Collapsible key={sub.key} asChild open={sub.open} onOpenChange={() => toggleSub(sub.key, stop)}>
+        <li className="my-px">
+          <CollapsibleTrigger data-stop={stop} className={SUB_HEADER}>
+            <Chevron open={sub.open} />
+            {sub.label}
+            <span className="font-normal tabular-nums">{sub.count}</span>
+          </CollapsibleTrigger>
+          <CollapsibleContent asChild>
+            <ul className="m-0 list-none pl-2.5 max-narrow:pl-1">
+              <At value={sub.at}>
+                <Section value={sub.of}>
+                  <Groups b={sub.b} closed={closed} toggle={toggle} fold={fold} />
+                </Section>
+              </At>
+            </ul>
+          </CollapsibleContent>
+        </li>
+      </Collapsible>
+    );
+  });
+}
+
+/** The subgroups of a branch: a PR stack run shows as a rail, any other group as a row. A node with subsections shows them instead. */
 function Groups({ b, closed, toggle, fold }: { b: Group } & Fold) {
   const lists = useContext(Lists);
+  const at = useContext(At);
+  const { subs } = useContext(Subs);
+  if (!at && subs.has(b.id)) return <Subsections b={b} closed={closed} toggle={toggle} fold={fold} />;
   return (
     <Presence items={stackRuns(b.groups)} keyOf={(run) => (run[0].stack ? `rail:${run[0].id}` : run[0].id)}>
       {(run) => {
         const sort = sortOf(
           lists,
-          groupsKey(b.id),
-          runUnitId(b.id, run),
+          groupsKey(b.id) + at,
+          runUnitId(b.id, run) + at,
           run[0].stack
             ? `PR stack of ${run[0].label}`
             : run[0].kind === "loose"
@@ -2018,6 +2084,7 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
   const inner = foldIds(b);
   const one = folded(b);
   const lists = useContext(Lists);
+  const at = useContext(At);
   const matched = useContext(Matched);
   const tip = b.linear ? undefined : headerTip(groupTime([b], matched));
   if (one) return <NodeRow t={one} chip={one.key ?? undefined} sort={sort} />;
@@ -2073,7 +2140,7 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
                 <NodeRow
                   t={t}
                   chip={t.key ?? undefined}
-                  sort={sortOf(lists, threadsKey(b.id), threadUnitId(t), t.title || t.id)}
+                  sort={sortOf(lists, threadsKey(b.id) + at, threadUnitId(t) + at, t.title || t.id)}
                 />
               )}
             </Presence>
@@ -2621,7 +2688,7 @@ const FlatRow = memo(function FlatRow({
   i: FlatItem;
   /** The classes of the row edge: rounded where the project edge ends. */
   corners: string;
-  section: SectionOf | null;
+  section: SectionPath | null;
   toggleSection: (key: string) => void;
 } & Fold) {
   const lists = useContext(Lists);
@@ -2664,7 +2731,7 @@ const FlatRow = memo(function FlatRow({
             aria-expanded={i.open}
             data-stop={`sec:${i.key}`}
             onClick={() => toggleSection(i.key)}
-            className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-xs font-semibold text-muted-foreground select-none hover:bg-accent pointer-coarse:min-h-11"
+            className={cn(SUB_HEADER, i.of.length > 1 && "pl-6")}
           >
             <Chevron open={i.open} />
             {i.label}
@@ -3005,6 +3072,10 @@ function App() {
     GROUP_BY_KEY,
     oneOf<GroupChoice>(["none", "t3", "linear", ...GROUP_FACETS], "none"),
   );
+  const [savedSubgroup, setSavedSubgroup] = usePref(
+    SUBGROUP_BY_KEY,
+    oneOf<SubgroupBy>(["off", ...GROUP_FACETS], "off"),
+  );
   const now = useNow();
   const [shown, setShown] = useState(() => new Set<string>());
   const [closed, setClosed] = usePref(CLOSED_KEY, idSet());
@@ -3058,6 +3129,7 @@ function App() {
   /** A tree for T3 project and Linear project, the flat list for None and the facets. */
   const isTree = groupChoice === "t3" || groupChoice === "linear";
   const layout: Layout = isTree ? "tree" : "flat";
+  const subgroupBy = subgroupOf(groupChoice, savedSubgroup);
   const groupBy: GroupBy = isTree ? "none" : groupChoice;
   /** Linear grouping is on unless the server holds no key; the T3 tree shows then, and the saved choice stays. */
   const linearOn = groupChoice === "linear" && tree?.linearKey !== "no-key";
@@ -3173,8 +3245,11 @@ function App() {
     if (!root || !header || !active || active === header) return false;
     let inside = !!header.closest("[data-slot=collapsible]")?.contains(active);
     if (id.startsWith("sec:")) {
+      /** Rows under a subsection of the section count as inside it. */
       const next = [...root.querySelectorAll('[data-stop^="sec:"]')].find(
-        (h) => header.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING,
+        (h) =>
+          header.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING &&
+          !h.getAttribute("data-stop")!.startsWith(`${id}/`),
       );
       inside =
         !!(header.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING) &&
@@ -3201,8 +3276,14 @@ function App() {
     [holdFocus, setClosed],
   );
   const toggleSection = useCallback(
-    (key: string) => {
-      if (!foldRef.current.shutSections.has(key)) holdFocus(`sec:${key}`);
+    (key: string, stop = `sec:${key}`) => {
+      if (!foldRef.current.shutSections.has(key)) {
+        /** One value key shuts the subsection of every node, so focus leaves each header that it closes. */
+        if (stop.startsWith("sub:")) {
+          for (const h of listRef.current?.querySelectorAll<HTMLElement>('[data-stop^="sub:"]') ?? [])
+            if (h.dataset.stop!.endsWith(`/${key}`) && holdFocus(h.dataset.stop!)) break;
+        } else holdFocus(stop);
+      }
       setShutSections((prev) => {
         const n = new Set(prev);
         if (n.has(key)) n.delete(key);
@@ -3280,11 +3361,13 @@ function App() {
   /** Opens the folds on the way to the row of thread `id`, stores them, then scrolls to the row and flashes it. */
   const reveal = (id: string): Promise<boolean> => {
     flushSync(() => {
-      if (layout === "tree") fold(pathFolds(full.projects, id), false);
-      else {
-        const key = sectionHolding(flatten(view.projects), groupBy, view.matched, labels, id);
-        if (key && shutSections.has(key)) toggleSection(key);
-      }
+      if (layout === "tree") {
+        fold(pathFolds(full.projects, id), false);
+        const sub = view.subs ? subHolding(view.subs, id) : null;
+        if (sub && shutSections.has(sub)) toggleSection(sub);
+      } else
+        for (const key of sectionHolding(flatten(view.projects), groupBy, subgroupBy, view.matched, labels, id))
+          if (shutSections.has(key)) toggleSection(key);
     });
     if (layout === "flat")
       return new Promise((done) =>
@@ -3306,11 +3389,13 @@ function App() {
     sortBy,
     layout,
     groupBy,
+    subgroupBy,
     labels,
     pins,
     freeze,
   };
   const { full, view } = liveTree.view(cfg);
+  const subsApi = { subs: view.subs ?? NO_SUBS, toggle: toggleSection };
   /** The Find list is built while Find is open. The closing dialog keeps the last one. */
   const [found, setFound] = useState<{
     all: Group[];
@@ -3598,10 +3683,12 @@ function App() {
       }),
     ];
   }, []);
+  /** A list key or id without its subsection part, when the tree has subsections. */
+  const base = (s: string) => (latest.current.view.subs ? unAt(s) : s);
   const dragStart = ({ operation: { source } }: DragStartEvent) => {
     if (!isSortable(source)) return;
     drag.on = true;
-    const list = String(source.sortable.group);
+    const list = base(String(source.sortable.group));
     const ids = latest.current.view.lists.get(list);
     const units = latest.current.view.units.get(list);
     if (list.startsWith(FLAT)) {
@@ -3618,7 +3705,7 @@ function App() {
     setFreeze(undefined);
     if (canceled || !isSortable(source)) return;
     const list = String(source.sortable.group);
-    const store = list.startsWith(FLAT) ? FLAT : baseList(list);
+    const store = list.startsWith(FLAT) ? FLAT : baseList(base(list));
     const all = latest.current.full.lists.get(store);
     const visible = latest.current.view.lists.get(list);
     if (!all || !visible) return;
@@ -3628,7 +3715,7 @@ function App() {
     );
     const moved = reorder(
       all,
-      visible.map((id) => unitOf.get(id) ?? id),
+      visible.map((id) => unitOf.get(id) ?? base(id)),
       source.sortable.initialIndex,
       dropAt(String(source.id), String(source.sortable.group), manager, latest.current.view.lists),
     );
@@ -3655,11 +3742,18 @@ function App() {
   const resetDisplay = () => {
     transition(() => {
       setGroupChoice("none");
+      setSavedSubgroup("off");
       setSortBy("manual");
     });
   };
   const pickGroupBy = (g: GroupChoice) => {
-    transition(() => setGroupChoice(g));
+    transition(() => {
+      setGroupChoice(g);
+      if (g === "none" || g === savedSubgroup) setSavedSubgroup("off");
+    });
+  };
+  const pickSubgroupBy = (g: SubgroupBy) => {
+    transition(() => setSavedSubgroup(g));
   };
   const inner =
     layout === "flat" ? flatFoldIds(projects ?? []) : (projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? []);
@@ -3724,6 +3818,8 @@ function App() {
           <DisplayPopover
             group={groupChoice}
             setGroup={pickGroupBy}
+            subgroup={subgroupBy}
+            setSubgroup={pickSubgroupBy}
             sortBy={sortBy}
             setSortBy={pickSort}
             reset={resetDisplay}
@@ -3859,35 +3955,37 @@ function App() {
                                     <OpenGraph value={openGraphFrom}>
                                       <WorkflowStarter value={workflowStarter}>
                                         <Folds value={foldApi}>
-                                          <Pins value={pinApi}>
-                                            {layout === "flat" ? (
-                                              <WindowedFlat
-                                                key="flat"
-                                                items={view.flat ?? []}
-                                                list={flatList}
-                                                scroller={listRef}
-                                                ref={flatWindow}
-                                              >
-                                                {(i) => (
-                                                  <FlatRow
-                                                    i={i}
-                                                    corners={facts.get(i.id)?.corners ?? ""}
-                                                    section={facts.get(i.id)?.section ?? null}
-                                                    closed={closed}
-                                                    toggle={toggle}
-                                                    fold={fold}
-                                                    toggleSection={toggleSection}
-                                                  />
-                                                )}
-                                              </WindowedFlat>
-                                            ) : (
-                                              <Presence key="tree" items={projects} keyOf={(p) => p.id}>
-                                                {(p) => (
-                                                  <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
-                                                )}
-                                              </Presence>
-                                            )}
-                                          </Pins>
+                                          <Subs value={subsApi}>
+                                            <Pins value={pinApi}>
+                                              {layout === "flat" ? (
+                                                <WindowedFlat
+                                                  key="flat"
+                                                  items={view.flat ?? []}
+                                                  list={flatList}
+                                                  scroller={listRef}
+                                                  ref={flatWindow}
+                                                >
+                                                  {(i) => (
+                                                    <FlatRow
+                                                      i={i}
+                                                      corners={facts.get(i.id)?.corners ?? ""}
+                                                      section={facts.get(i.id)?.section ?? null}
+                                                      closed={closed}
+                                                      toggle={toggle}
+                                                      fold={fold}
+                                                      toggleSection={toggleSection}
+                                                    />
+                                                  )}
+                                                </WindowedFlat>
+                                              ) : (
+                                                <Presence key="tree" items={projects} keyOf={(p) => p.id}>
+                                                  {(p) => (
+                                                    <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
+                                                  )}
+                                                </Presence>
+                                              )}
+                                            </Pins>
+                                          </Subs>
                                         </Folds>
                                       </WorkflowStarter>
                                     </OpenGraph>

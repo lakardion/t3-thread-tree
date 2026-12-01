@@ -475,12 +475,13 @@ Group chrome below 720 px takes tighter indent steps. All marks stay: the map do
 
 ### Display popover
 
-A ghost `icon-sm` button with the `SlidersHorizontal` icon, after fold all. Its label and tooltip are "Display". A 6 px primary dot shows at its top right when Group by is not None or Ordering is not Manual. It opens a shadcn `Popover`, `w-80`, aligned to the end. The popover has two rows, each a label (14 px, muted) and a small `Select` (`w-40`):
+A ghost `icon-sm` button with the `SlidersHorizontal` icon, after fold all. Its label and tooltip are "Display". A 6 px primary dot shows at its top right when Group by is not None, Subgroup by is not Off or Ordering is not Manual. It opens a shadcn `Popover`, `w-80`, aligned to the end. The popover has three rows, each a label (14 px, muted) and a small `Select` (`w-40`):
 
 - **Group by.** None, T3 project, Linear project, then the facets: Status, Stack, PR state, Checks, Review, Conflicts, Review thread and Watched label. Linear project is disabled unless the Linear key state is `ok`. Watched label shows only while the Settings hold one or more Watched labels, or while it is the saved choice. The choice is in `localStorage` under `thread-tree:group-by`. T3 project and Linear project show the tree. The other choices show the flat list.
+- **Subgroup by.** It sits between Group by and Ordering. Items: Off, then each facet of Group by except the Group by facet. Watched label shows only while the Settings hold one or more Watched labels, or while it is the saved choice. The select is disabled with Group by None. The choice is in `localStorage` under `thread-tree:subgroup-by`. The page uses Off when Group by is None or has the same facet. When the user picks a Group by that equals the saved subgroup, or None, the page saves Off.
 - **Ordering.** "Manual" and "Last updated". The choice is in `localStorage` under `thread-tree:sort`.
 
-A footer, set apart by a top border, holds a ghost `xs` "Reset" button. It sets Group by to None and Ordering to Manual, and it is disabled when both are at the default. A change runs through the same transition as a view switch.
+A footer, set apart by a top border, holds a ghost `xs` "Reset" button. It sets Group by to None, Subgroup by to Off and Ordering to Manual, and it is disabled when all three are at the default. A change runs through the same transition as a view switch.
 
 "Last updated" sorts by the **Last run**, newest first (SPEC.md › "Row time"). A thread counts its counted subthreads. A group or PR stack counts its newest counted thread.
 
@@ -495,8 +496,18 @@ Group by None or a facet shows the flat list. Fold all sits before the Display b
 - **Subthreads.** They sit under the parent, indented, always open, in base order, with no Project column.
 - **Stack block.** One block with the rail header and numbered rows. The header has the `Layers` icon with no chevron, then the Project column, then the stops. It is always open.
 - **Section headers.** With Group by a facet, a fold button of 28 px with a chevron, as in a tree fold header: the label of the value (12 px, semibold, muted) and the count of matched rows, subthreads included, settled threads left out. The order is the order of the facet values (Watched label: the Settings order, then None). Empty sections are hidden. Idle, Snoozed and Done start closed.
+- **Subsection headers.** With Subgroup by a facet, an open section holds one subsection header for each value of the subgroup facet. It has the same look as a section header, with one more indent step (`pl-6`). The units show under the subsections only. A section path key joins the keys of its parts with `/`, for example `status:working/checks:failing`. A section and a subsection fold by their own key in `thread-tree:sections`. A shut section shows no subsection headers. The flat Status subsections (`<section>/status:idle`) start open, because the default shut set names only the top-level Status keys. A unit shows in section S, subsection T only when one counted member has value S and value T. Its other members are context rows. A row drags only inside its subsection. A subsection of Needs input, Plan ready or Your turn sorts by Wait and has no drag.
 - **A unit in several sections.** A unit shows in the section of each value that one of its counted members has. Its other members are context rows. The page pins and drags it by its unit id, so a pin shows in every section that shows the unit.
 - **Motion.** One `Presence` holds headers and rows, so a row that changes section slides. Each header has a `view-transition-name`. A unit that shows twice is named once. A switch between a tree and the flat list cross-fades the headers, chevrons and fold buttons, and the Project column and key chips. The old and new snapshots keep their own size (`height: 100%; width: auto`), so a row does not stretch.
+
+### Tree subsections
+
+With Group by T3 project or Linear project and a Subgroup by, each innermost node holds subsections: a T3 project, a Linear milestone, or a top-level Linear group with no milestones (Reviews, No project). Loose top-level rows of the Linear tree stay outside. The header sits inside the node, below its own header. It has the look of a flat subsection header. Its fold key is the value key, for example `status:idle`, so one fold closes that value in every node. The same key also folds the flat top-level section of that value. The default shut set (`status:idle`, `status:snoozed`, `status:done`) closes the Status subsections of the tree.
+
+- **Content.** A subsection holds a copy of its node with only the units that show there. The placement groups (a Reviews group, a stack key group) repeat in each subsection that holds one of their units, and drop when empty.
+- **Count.** The count of a subsection is the matched rows of its units that are not context rows, settled threads left out. A shut subsection keeps its count.
+- **Drag.** A row drags only inside its subsection list. The stored order of the node does not change. A waiting subsection (Needs input, Plan ready, Your turn) sorts the top-level items of its copy by Wait, pins first, and has no drag.
+- **Find.** "Show in tree" opens the first subsection that holds the row.
 
 ### Settled list
 
