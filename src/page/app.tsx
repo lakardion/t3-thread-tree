@@ -3892,7 +3892,7 @@ function App() {
           </div>
           <div className="flex items-center gap-1 max-compact:hidden">
             {projects && <FoldAll inner={inner} closed={foldClosed} fold={fold} />}
-            <SortMenu sortBy={sortBy} setSortBy={pickSort} />
+            {protoVariant !== "E" && <SortMenu sortBy={sortBy} setSortBy={pickSort} />}
             {!protoVariant && <LayoutToggle layout={layout} setLayout={pickLayout} />}
             {projects && !protoVariant && (
               <GroupMenu flat={layout === "flat"} value={groupValue} set={pickGroupBy} linearKey={tree?.linearKey} />
