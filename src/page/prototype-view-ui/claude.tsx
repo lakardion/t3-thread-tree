@@ -1110,6 +1110,7 @@ function ChipE({ c, set }: { c: Cond; set: (c: Cond | null) => void }) {
   const seg = "flex h-full items-center gap-1 px-2 hover:bg-accent";
   const toggle = (v: string) => {
     const values = c.values.includes(v) ? c.values.filter((x) => x !== v) : [...c.values, v];
+    if (!values.length) setOpen(false);
     set(values.length ? { ...c, values } : null);
   };
   return (
@@ -1254,8 +1255,7 @@ function DisplayE(p: { m: Model; open: boolean; setOpen: (o: boolean) => void; c
 }
 
 /**
- * Pills: built-ins, then saved views. Below 840 px only the built-ins and the active pill show; below 560 px no pill shows.
- * The views menu holds every view below 840 px, and shows the active view as its label below 560 px.
+ * Pills: built-ins, then saved views. Below 992 px the pills fold into one views menu, labelled with the active view.
  */
 function PillsE({ m, dialog }: { m: Model; dialog: ReturnType<typeof useNameDialog> }) {
   const base =
@@ -1271,10 +1271,9 @@ function PillsE({ m, dialog }: { m: Model; dialog: ReturnType<typeof useNameDial
   const off = "border-transparent text-muted-foreground hover:text-foreground";
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <div className="flex min-w-0 items-center gap-1 max-tight:hidden">
+      <div className="flex min-w-0 items-center gap-1 max-[62rem]:hidden">
         {m.views.map((v) => {
           const active = v.id === m.active.id;
-          const hide = !v.builtin && !active && "max-compact:hidden";
           if (active && !v.builtin)
             return (
               /** A click on the active saved pill opens its view options. */
@@ -1301,7 +1300,7 @@ function PillsE({ m, dialog }: { m: Model; dialog: ReturnType<typeof useNameDial
               key={v.id}
               type="button"
               onClick={() => m.pick(v.id)}
-              className={cn(base, active ? on : off, hide, "flex-none")}
+              className={cn(base, active ? on : off, "flex-none")}
             >
               {label(v)}
             </button>
@@ -1314,9 +1313,9 @@ function PillsE({ m, dialog }: { m: Model; dialog: ReturnType<typeof useNameDial
             size="xs"
             variant="ghost"
             aria-label="Views"
-            className="hidden h-7 min-w-0 gap-1.5 max-compact:flex max-tight:max-w-32 max-tight:rounded-full max-tight:border max-tight:bg-accent max-tight:text-sm max-tight:text-foreground"
+            className="hidden h-7 min-w-0 gap-1.5 max-[62rem]:flex max-[62rem]:max-w-32 max-[62rem]:rounded-full max-[62rem]:border max-[62rem]:bg-accent max-[62rem]:text-sm max-[62rem]:text-foreground"
           >
-            <span className="hidden min-w-0 items-center gap-1.5 max-tight:flex">{label(m.active)}</span>
+            <span className="hidden min-w-0 items-center gap-1.5 max-[62rem]:flex">{label(m.active)}</span>
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
