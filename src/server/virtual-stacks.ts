@@ -153,6 +153,21 @@ export function matchUnits(stacks: Stack[], threads: Thread[], stored: Links): {
     if (!unitOfThread.has(id)) unitOfThread.set(id, { fork: b.fork, depth: b.depth, createdAt: createdAt ?? "", unit });
   };
 
+  /** The threads outside every stack by the key of each of their open stack PRs, in thread order. */
+  const chainThreads = new Map<string, Thread[]>();
+  for (const t of threads) {
+    if (inStackThread.has(t.id)) continue;
+    for (const key of new Set(
+      t.prs
+        .filter((p) => p.state === "open" && STACK_SOURCES.has(p.source))
+        .map((p) => prKey(p.host, p.repository, p.n)),
+    )) {
+      const list = chainThreads.get(key);
+      if (list) list.push(t);
+      else chainThreads.set(key, [t]);
+    }
+  }
+
   stacks.forEach((_, root) => {
     if (!isRoot[root]) return;
     const unit: Unit = { root, joined: [], branches: [], threads: [] };
@@ -204,8 +219,7 @@ export function matchUnits(stacks: Stack[], threads: Thread[], stored: Links): {
         }
       }
     }
-    for (const t of threads) {
-      if (inStackThread.has(t.id)) continue;
+    for (const t of new Set([...chainOf.keys()].flatMap((k) => chainThreads.get(k) ?? []))) {
       const p = t.prs.find(
         (x) => x.state === "open" && STACK_SOURCES.has(x.source) && chainOf.has(prKey(x.host, x.repository, x.n)),
       );
