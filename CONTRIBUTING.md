@@ -37,6 +37,18 @@ Open <http://127.0.0.1:4773>. The app starts even when T3 is not running. Until 
 - `bun run demo` serves made-up data at <http://127.0.0.1:4774>, with no T3. Set `CLIS=0` to offer no CLI model, `PUSH=1` to fake a live change every 3 seconds, `SEND=failed` to make a send fail, `SETTLE=failed` to make a settle fail, and `T3CLI=0` to show the `t3` CLI as missing. Set `GRAPH=fail` to make one PR key query of a map scope fail, and `GRAPH=down` to make the PR graph answer that T3 is down for every scope.
 - `bun run desktop:demo` shows the demo in the desktop window.
 
+## Stress and bench
+
+Set `STRESS_LIVE` to run the demo on seeded synthetic threads: `STRESS_LIVE=50 STRESS_SETTLED=1300 STRESS_STACKS=0.16 bun run demo`. The other knobs:
+
+- `STRESS_SETTLED`: the settled threads in memory.
+- `STRESS_STACKS`: the share of threads in PR stacks, 0 to 1.
+- `STRESS_PUSH_MS`: the time between pushes. Each push changes one thread. The default is `1000`.
+- `STRESS_CHURN=1`: a push adds a thread or settles one.
+- `STRESS_SEED`: the seed. The default is `1`.
+
+`bun run scripts/bench.ts A B C --seconds 30 --out bench.json` measures the scenarios A (50 live, 1,300 settled), B (200, 3,000) and C (500, 5,000). It starts the real server on a stub T3, the demo and Chrome, and prints one JSON object per scenario and a table. `--churn` makes every push add or settle a thread, as `STRESS_CHURN=1` does. `T` is a tiny scenario for a quick check. One run at a time: a lock folder in the temp folder holds other runs back. The data is synthetic. The child processes get a temp folder as `HOME`.
+
 ## Commands
 
 ```sh

@@ -27,6 +27,7 @@ Source: [How does the standalone app run, and on which stack?](https://github.co
 Source: [How can a local process read T3 thread data live?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/tickets/001-data-source-for-local-reader.md), research on branch `research/data-source`.
 
 1. Read `~/.t3/userdata/server-runtime.json` to get `origin` (the port can change at each T3 start). Read `~/.t3/userdata/environment-id` to get the environment id for the deep links.
+   - The folder is `T3_USERDATA`, else `~/.t3/userdata`.
 2. Open `ws://127.0.0.1:<port>/ws?orchestrationProtocol=2` with the header `Authorization: Bearer <token>`.
 3. Call `orchestration.subscribeShell` with `omitIdleSubagents` and `omitOlderSettled` off. The protocol is Effect RPC with JSON frames. Write the small frame handler by hand; the T3 packages are private.
 4. Stream items:
