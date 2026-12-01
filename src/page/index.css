@@ -3,13 +3,16 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Width tiers for every surface. Use `max-<name>:` and `min-<name>:`, never a raw width. */
+/* Width tiers for every surface. Use `max-<name>:` and `min-<name>:`, never a raw width. Container queries use `@min-<name>/<container>:` with the same names. */
 @theme {
   --breakpoint-compact: 52.5rem;
   --breakpoint-narrow: 45rem;
   --breakpoint-slim: 40rem;
   --breakpoint-tight: 35rem;
   --breakpoint-phone: 30rem;
+  --container-phone: 30rem;
+  --container-narrow: 45rem;
+  --container-wide: 60rem;
 }
 
 :root {

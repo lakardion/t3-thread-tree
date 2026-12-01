@@ -2410,6 +2410,22 @@ function CopiedToast({ number, onClose }: { number: number; onClose: () => void 
 /** The rows of a rail that count: held rows count for nothing. */
 const counted = (rs: { t: ThreadNode }[]) => rs.filter((r) => !r.t.held).length;
 
+/** Stops shown by header width. `show` is the class of a stop first shown at that tier; `only` shows its `+M` pill at that tier alone. */
+const STOP_TIERS = [
+  { cap: 2, show: "inline-flex", only: "inline-flex @min-phone/rail:hidden" },
+  {
+    cap: 4,
+    show: "hidden @min-phone/rail:inline-flex",
+    only: "hidden @min-phone/rail:inline-flex @min-narrow/rail:hidden",
+  },
+  {
+    cap: 6,
+    show: "hidden @min-narrow/rail:inline-flex",
+    only: "hidden @min-narrow/rail:inline-flex @min-wide/rail:hidden",
+  },
+  { cap: 8, show: "hidden @min-wide/rail:inline-flex", only: "hidden @min-wide/rail:inline-flex" },
+];
+
 /**
  * Key groups of one PR stack. The header is a line of stops from the base to the top PR; the body lists the
  * threads on a numbered line, one number per PR. Both are colored by PR state.
@@ -2456,12 +2472,6 @@ function StackRail({
     .filter(isMergedStop)
     .reduce((a, s) => ({ v: a.v + (s.tally?.v ?? 0), g: a.g + (s.tally?.g ?? 0) }), { v: 0, g: 0 });
   const openStops = stops.filter((s) => !isMergedStop(s));
-  /** Below the narrow width a chain of 3+ open PRs shows only its first and last, with `+N` for the rest. */
-  const short = openStops.length > 2;
-  const shortTip = openStops
-    .slice(1, -1)
-    .map((s) => s.label)
-    .join("\n");
   const closedChains = new Set(
     rows.flatMap((r) => (r.t.branch && closed.has(`branch:${id}:${r.t.branch.chain}`) ? [r.t.branch.chain] : [])),
   );
@@ -2472,10 +2482,6 @@ function StackRail({
   /* oxlint-disable-next-line react/refs -- a render-time cache that Presence reads for a leaving item */
   view.forEach((it, i) => lastLines.current.set(railKey(it), layout[i]));
   const showAll = () => fold([`rail:${id}`, `merged:${id}`], false);
-  /**
-   * ponytail: fixed threshold; measure fit with a ResizeObserver if a fixed count proves too coarse.
-   */
-  const overlap = openStops.length > 3;
   const tip = headerTip(groupTime(run, useContext(ShowSnoozed)));
   const rowProject = useContext(RowProject);
   const projectPath = project?.path ?? rowProject;
@@ -2497,7 +2503,7 @@ function StackRail({
         }}
       >
         <div
-          className="group/row relative flex min-h-7 flex-wrap items-center gap-2 rounded-[10px] px-2 text-xs"
+          className="group/row @container/rail relative flex min-h-7 flex-wrap items-center gap-2 rounded-[10px] px-2 text-xs"
           title={tip}
           data-waiting={!open && run.some(waits) ? "" : undefined}
         >
@@ -2525,7 +2531,7 @@ function StackRail({
           )}
           {pinId && <PinnedMark id={pinId} className={ROW_BUTTON} />}
           {project && <ProjectColumn b={project} />}
-          <span className="group/stops relative z-10 inline-flex flex-wrap items-center gap-y-1">
+          <span className="relative z-10 inline-flex flex-wrap items-center gap-y-1">
             {base && (
               <code className="rounded-[5px] bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                 {base}
@@ -2542,33 +2548,10 @@ function StackRail({
                 onClick={open ? () => toggle(`merged:${id}`) : showAll}
               />
             )}
-            {openStops.map(({ id: stopId, label, p, n, tally }, i) => (
-              <span
-                key={stopId}
-                className={cn(
-                  "inline-flex items-center",
-                  short && i > 0 && i < openStops.length - 1 && "max-narrow:hidden",
-                )}
-              >
-                {short && i === openStops.length - 1 && (
-                  <span className="hidden items-center max-narrow:inline-flex">
-                    <span className="h-0.5 w-3 bg-muted-foreground/40" />
-                    <span className="px-1 text-[11px] text-muted-foreground" title={shortTip}>
-                      +{openStops.length - 2}
-                    </span>
-                  </span>
-                )}
+            {openStops.slice(0, STOP_TIERS[STOP_TIERS.length - 1].cap).map(({ id: stopId, label, p, n, tally }, i) => (
+              <span key={stopId} className={cn("items-center", STOP_TIERS.find((tier) => tier.cap > i)!.show)}>
                 {(i > 0 || base || mergedRows.length > 0) && (
-                  <span
-                    className={cn(
-                      "h-0.5 w-4 transition-[margin,width] motion-reduce:transition-none",
-                      overlap &&
-                        i > 0 &&
-                        !openStops[i - 1].tally &&
-                        "w-0 group-focus-within/stops:w-4 group-hover/stops:w-4",
-                    )}
-                    style={{ background: prTone(p) }}
-                  />
+                  <span className="h-0.5 w-2" style={{ background: prTone(p) }} />
                 )}
                 <a
                   href={p?.url}
@@ -2576,11 +2559,7 @@ function StackRail({
                   rel="noreferrer"
                   title={n ? `${n} of ${total} · ${label}` : label}
                   className={cn(
-                    "relative z-10 inline-flex items-center gap-1 rounded-full border bg-card px-1.5 py-px font-mono text-[11px] transition-[margin,width] hover:underline motion-reduce:transition-none",
-                    overlap &&
-                      i > 0 &&
-                      !openStops[i - 1].tally &&
-                      "-ml-2.5 group-focus-within/stops:ml-0 group-hover/stops:ml-0",
+                    "relative z-10 inline-flex items-center gap-1 rounded-full border bg-card px-1.5 py-px font-mono text-[11px] hover:underline",
                     p?.draft && "border-dashed",
                   )}
                   style={{ borderColor: prTone(p) }}
@@ -2591,14 +2570,26 @@ function StackRail({
                 </a>
               </span>
             ))}
-            {partial && (
-              <span
-                className="ml-1.5 text-[11px] text-muted-foreground"
-                title={`${total - numbered} PRs of this stack are not shown`}
-              >
-                +{total - numbered}
-              </span>
-            )}
+            {STOP_TIERS.map(({ cap, only }) => {
+              const unseen = partial ? total - numbered : 0;
+              const more = Math.max(0, openStops.length - cap) + unseen;
+              if (more === 0) return null;
+              const title = [
+                ...openStops.slice(cap).map((s) => s.label),
+                ...(unseen > 0 ? [`${unseen} PRs of this stack are not shown`] : []),
+              ].join("\n");
+              return (
+                <span key={cap} className={cn("items-center", only)}>
+                  <span className="h-0.5 w-2 bg-muted-foreground/40" />
+                  <span
+                    className="rounded-full border border-dashed border-muted-foreground/50 px-1.5 py-px font-mono text-[11px] text-muted-foreground"
+                    title={title}
+                  >
+                    +{more}
+                  </span>
+                </span>
+              );
+            })}
           </span>
           <span className="relative z-10 ml-auto flex items-center gap-2">
             {hiddenCount > 0 && (
@@ -2630,8 +2621,8 @@ function StackRail({
               <span className={END_SLOT} />
             </span>
           </span>
-          {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         </div>
+        {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         {view.length > 0 && (
           <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
             <Presence items={view} keyOf={railKey}>
