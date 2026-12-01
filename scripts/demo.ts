@@ -123,7 +123,7 @@ const stacked = (own: number, over: Partial<Pr> = {}) => [
   pr(own, "created", "open", { stackBase: "main", stackNumber: 87, ...over }),
   ...STACK.filter((n) => n !== own).map((n) => pr(n, "stack")),
 ];
-/** A 30-PR stack, number 95: 3 merged, one draft, one with failing checks. Its header stops must stay on one line. */
+/** A 30-PR stack, number 95: 3 merged, one draft, one with failing checks. Its header shows capped stops and a `+M` pill. */
 const LONG = Array.from({ length: 30 }, (_, i) => i);
 const longPr = (i: number, source: string) =>
   pr(9501 + i, source, i < 3 ? "merged" : "open", {
