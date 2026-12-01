@@ -2916,11 +2916,10 @@ const drag = { on: false };
 let transitions = 0;
 
 /**
- * Runs `change` as a View Transition, so the rows slide. Rows get a name only during the transition: every row for a
- * user switch (no `diff`), else the rows that change place, enter or leave. Runs `change` at once when a transition
- * cannot or must not play.
+ * Runs a push's `change` as a View Transition, so the rows slide. Only the rows that change place, enter or leave get a
+ * name, and only during the transition. Runs `change` at once when a transition cannot or must not play.
  */
-const transition = (change: () => void, diff?: OrderDiff) => {
+const transition = (change: () => void, diff: OrderDiff) => {
   const skip = vtSkip(diff);
   if (
     !skip ||
@@ -3455,7 +3454,7 @@ function App() {
   const { full, view } = liveTree.view(cfg);
   const subsApi = { subs: view.subs ?? NO_SUBS, toggle: toggleSection };
   const modified = viewShown.pref.tweaks.length > 0;
-  const clearTweaks = () => transition(() => setViewPref({ id: currentView.id, tweaks: [] }));
+  const clearTweaks = () => setViewPref({ id: currentView.id, tweaks: [] });
   const isSavedView = BUILT_IN_VIEWS.every((w) => w.id !== currentView.id);
   /** Replaces the saved list. Nothing is written before the first load, so a partial list never replaces the stored one. */
   const writeViews = async (next: SavedView[], after?: () => void) => {
@@ -3472,7 +3471,7 @@ function App() {
     const fresh = await fetchViews();
     if (fresh) setSaved(fresh);
   };
-  const openView = (id: string) => transition(() => setViewPref({ id, tweaks: [] }));
+  const openView = (id: string) => setViewPref({ id, tweaks: [] });
   const saveCurrent = () =>
     void writeViews(saveView(savedViews ?? [], currentView.id, conditions), () => openView(currentView.id));
   const saveAsNew = (name: string) => {
@@ -3482,7 +3481,7 @@ function App() {
   const deleteView = (id: string) => {
     const { views: next, removed } = removeView(savedViews ?? [], id);
     const wasActive = currentView.id === id;
-    if (wasActive) transition(() => setViewPref(ALL));
+    if (wasActive) setViewPref(ALL);
     void writeViews(next);
     say(
       `Deleted “${removed.view.name}” ·`,
@@ -3502,7 +3501,7 @@ function App() {
     rules,
     linearKey: tree?.linearKey,
     edit: (facet, c, keys) => {
-      if (!viewShown.pending) transition(() => setViewPref(setCondition(viewShown.pref, currentView, facet, c, keys)));
+      if (!viewShown.pending) setViewPref(setCondition(viewShown.pref, currentView, facet, c, keys));
     },
     opened: () => setMenuOpened(true),
   };
@@ -3879,24 +3878,14 @@ function App() {
     forget(ORDER_LINEAR_KEY);
   };
 
-  const pickSort = (s: SortBy) => {
-    transition(() => setSortBy(s));
-  };
   const resetDisplay = () => {
-    transition(() => {
-      setGroupChoice("none");
-      setSavedSubgroup("off");
-      setSortBy("manual");
-    });
+    setGroupChoice("none");
+    setSavedSubgroup("off");
+    setSortBy("manual");
   };
   const pickGroupBy = (g: GroupChoice) => {
-    transition(() => {
-      setGroupChoice(g);
-      if (g === "none" || g === savedSubgroup) setSavedSubgroup("off");
-    });
-  };
-  const pickSubgroupBy = (g: SubgroupBy) => {
-    transition(() => setSavedSubgroup(g));
+    setGroupChoice(g);
+    if (g === "none" || g === savedSubgroup) setSavedSubgroup("off");
   };
   const inner =
     layout === "flat" ? flatFoldIds(projects ?? []) : (projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? []);
@@ -3934,9 +3923,9 @@ function App() {
             group={groupChoice}
             setGroup={pickGroupBy}
             subgroup={subgroupBy}
-            setSubgroup={pickSubgroupBy}
+            setSubgroup={setSavedSubgroup}
             sortBy={sortBy}
-            setSortBy={pickSort}
+            setSortBy={setSortBy}
             reset={resetDisplay}
             linearKey={tree?.linearKey}
             hasLabels={labels.length > 0}
