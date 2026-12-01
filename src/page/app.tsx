@@ -7,6 +7,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
   type Draggable,
+  type DragDropManager,
 } from "@dnd-kit/dom";
 import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
@@ -43,6 +44,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -50,6 +52,7 @@ import {
   type ComponentProps,
   type Dispatch,
   type ReactNode,
+  type Ref,
   type RefObject,
   type SetStateAction,
 } from "react";
@@ -162,6 +165,7 @@ import {
   parseOrders,
   prune,
   baseList,
+  dropIndex,
   groupsKey,
   pinIdOf,
   pinnedList,
@@ -188,7 +192,7 @@ import {
   type Codec,
   type Rule,
 } from "./prefs.ts";
-import { Presence, useMotion, usePhase } from "./presence.tsx";
+import { PhaseContext, Presence, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
@@ -221,6 +225,7 @@ import {
   blockTime,
   FLAT,
   flatFoldIds,
+  flatItemOf,
   flatten,
   folds,
   groupTime,
@@ -239,6 +244,7 @@ import {
   type Layout,
   type SortBy,
 } from "./view.ts";
+import { useWindow } from "./window-list.ts";
 import { WorkflowSettings } from "./workflow-settings.tsx";
 import { stackPoint } from "./workflow-start.ts";
 import { WorkflowStarter, StartDialog, StartedToast, useFit, type StartRequest } from "./workflow-start.tsx";
@@ -1388,6 +1394,18 @@ const sortOf = (lists: Map<string, string[]>, list: string, id: string, name: st
   const ids = lists.get(own);
   const index = indexIn(ids, id);
   return ids && ids.length > 1 && index >= 0 ? { id, list: own, index, name } : undefined;
+};
+
+/**
+ * The index in its list of the sortable `id` of list `group` after the drag so far. The drag plugin numbers only
+ * the mounted rows, so the position among them maps to the list through the neighbours.
+ */
+const dropAt = (id: string, group: string, manager: DragDropManager, lists: Map<string, string[]>): number => {
+  const local = [...manager.registry.droppables]
+    .flatMap((d) => (isSortable(d) && String(d.sortable.group) === group ? [d] : []))
+    .toSorted((a, b) => a.sortable.index - b.sortable.index)
+    .map((d) => String(d.id));
+  return dropIndex(lists.get(group) ?? [], local, id);
 };
 
 type Detector = NonNullable<Parameters<typeof useSortable>[0]["collisionDetector"]>;
@@ -2720,6 +2738,7 @@ const FlatRow = memo(function FlatRow({
   toggle,
   fold,
   toggleSection,
+  first,
 }: {
   i: FlatItem;
   /** The classes of the row edge: rounded where the project edge ends. */
@@ -2727,6 +2746,8 @@ const FlatRow = memo(function FlatRow({
   linear: boolean;
   section: Status[] | null;
   toggleSection: (key: string) => void;
+  /** True for the first item of the whole flat list: a loose separator there has nothing above it. */
+  first: boolean;
 } & Fold) {
   const lists = useContext(Lists);
   /** The section list that holds the unit, or the whole flat list when ungrouped. */
@@ -2762,7 +2783,7 @@ const FlatRow = memo(function FlatRow({
         />
       </Section>
     );
-  if (i.loose) return <li aria-hidden className="mx-2 my-1 border-t first:hidden" />;
+  if (i.loose) return <li aria-hidden className={cn("mx-2 my-1 border-t", first && "hidden")} />;
   return (
     <MotionHook>
       {(ref) => (
@@ -2784,6 +2805,51 @@ const FlatRow = memo(function FlatRow({
     </MotionHook>
   );
 }, sameProps);
+
+/** What the flat list gives to `reveal`: scroll so that the unit that holds a thread is mounted and centered. */
+type FlatWindow = { revealThread: (threadId: string) => void };
+
+/** The spacer for the unmounted rows of the flat list. It is a sibling of the rows, so native scroll anchoring holds. */
+const Gap = ({ height }: { height: number }) => <li aria-hidden data-window-gap style={{ height }} />;
+
+/** The flat list of `items`: only the rows near the viewport, and the focused and revealed ones, are mounted. */
+function WindowedFlat({
+  items,
+  list,
+  scroller,
+  ref,
+  children,
+}: {
+  items: FlatItem[];
+  list: HTMLElement | null;
+  scroller: RefObject<HTMLElement | null>;
+  ref: Ref<FlatWindow>;
+  children: (item: FlatItem) => ReactNode;
+}) {
+  const entries = usePresence(items, (i) => i.id);
+  const { render, gaps, scrollTo } = useWindow({ scroller, list, keys: entries.map((e) => e.key) });
+  useImperativeHandle(
+    ref,
+    () => ({
+      revealThread: (threadId) => {
+        const unit = flatItemOf(items, threadId);
+        if (unit) scrollTo(unit);
+      },
+    }),
+    [items, scrollTo],
+  );
+  return (
+    <>
+      {render.map(({ index, key }, k) => (
+        <Fragment key={key}>
+          {gaps[k] > 0 && <Gap height={gaps[k]} />}
+          <PhaseContext value={entries[index].phase}>{children(entries[index].item)}</PhaseContext>
+        </Fragment>
+      ))}
+      {gaps[render.length] > 0 && <Gap height={gaps[render.length]} />}
+    </>
+  );
+}
 
 /** A project as one block of the shared list: a one-line header, then its groups. */
 const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b: Group } & Fold) {
@@ -3227,6 +3293,9 @@ function App() {
   }, [theme]);
 
   const listRef = useRef<HTMLDivElement>(null);
+  /** The `<ul>` of the rows, which the flat list windows. */
+  const [flatList, setFlatList] = useState<HTMLUListElement | null>(null);
+  const flatWindow = useRef<FlatWindow | null>(null);
   useOpenerFocus(listRef);
   useScrollHold(listRef);
   /** The stop under the mouse, which the row keys act on until focus moves. */
@@ -3366,6 +3435,14 @@ function App() {
         if (key && shutSections.has(key)) toggleSection(key);
       }
     });
+    if (layout === "flat")
+      return new Promise((done) =>
+        requestAnimationFrame(() => {
+          flatWindow.current?.revealThread(id);
+          /** The next frame mounts the row, the one after measures it, and the third finds it for `revealRow`. */
+          requestAnimationFrame(() => requestAnimationFrame(() => done(revealRow(id))));
+        }),
+      );
     return new Promise((done) => requestAnimationFrame(() => done(revealRow(id))));
   };
   const counts = countHeader(tree?.projects ?? [], runs);
@@ -3641,25 +3718,28 @@ function App() {
 
   const plugins = useCallback((defaults: typeof defaultPreset.plugins) => {
     /** The name and the "position i of n" text of a sortable `source`; n is the rendered list size. */
-    const spot = (source: Draggable | null) => {
+    const spot = (source: Draggable | null, manager: DragDropManager) => {
       if (!isSortable(source)) return undefined;
       const n = latest.current.view.lists.get(String(source.sortable.group))?.length ?? 0;
-      return { name: String(source.data.name), at: `position ${source.sortable.index + 1} of ${n}` };
+      return {
+        name: String(source.data.name),
+        at: `position ${dropAt(String(source.id), String(source.sortable.group), manager, latest.current.view.lists) + 1} of ${n}`,
+      };
     };
     return [
       ...defaults.filter((p) => p !== Accessibility),
       Accessibility.configure({
         announcements: {
-          dragstart: ({ operation }: DragStartEvent) => {
-            const s = spot(operation.source);
+          dragstart: ({ operation }: DragStartEvent, manager: DragDropManager) => {
+            const s = spot(operation.source, manager);
             return s && `Picked up ${s.name}. ${s.at}.`;
           },
-          dragover: ({ operation }: DragOverEvent) => {
-            const s = spot(operation.source);
+          dragover: ({ operation }: DragOverEvent, manager: DragDropManager) => {
+            const s = spot(operation.source, manager);
             return s && `${s.name} is at ${s.at}.`;
           },
-          dragend: ({ operation, canceled }: DragEndEvent) => {
-            const s = spot(operation.source);
+          dragend: ({ operation, canceled }: DragEndEvent, manager: DragDropManager) => {
+            const s = spot(operation.source, manager);
             if (!s || canceled) return s && `Move canceled. ${s.name} is back at ${s.at}.`;
             return `${s.name} dropped at ${s.at}.`;
           },
@@ -3682,7 +3762,7 @@ function App() {
       });
     } else if (ids && units) setFreeze({ list, ids, units });
   };
-  const dragEnd = ({ operation: { source }, canceled }: DragEndEvent) => {
+  const dragEnd = ({ operation: { source }, canceled }: DragEndEvent, manager: DragDropManager) => {
     drag.on = false;
     setFreeze(undefined);
     if (canceled || !isSortable(source)) return;
@@ -3691,7 +3771,12 @@ function App() {
     const all = latest.current.full.lists.get(store);
     const visible = latest.current.view.lists.get(list);
     if (!all || !visible) return;
-    const moved = reorder(all, visible, source.sortable.initialIndex, source.sortable.index);
+    const moved = reorder(
+      all,
+      visible,
+      source.sortable.initialIndex,
+      dropAt(String(source.id), String(source.sortable.group), manager, latest.current.view.lists),
+    );
     const lists = latest.current.full.lists;
     const [setStore, storeKey] = isLinear(latest.current.full.projects)
       ? ([setLinearOrders, ORDER_LINEAR_KEY] as const)
@@ -3931,7 +4016,7 @@ function App() {
                             )}
                             {projects && projects.length > 0 ? (
                               <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
-                                <ul className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
+                                <ul ref={setFlatList} className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
                                   <SendTo value={sendToApi}>
                                     <OpenGraph value={openGraphFrom}>
                                       <WorkflowStarter value={workflowStarter}>
@@ -3939,7 +4024,13 @@ function App() {
                                           <ShowSnoozed value={snoozed}>
                                             <Pins value={pinApi}>
                                               {layout === "flat" ? (
-                                                <Presence key="flat" items={view.flat ?? []} keyOf={(i) => i.id}>
+                                                <WindowedFlat
+                                                  key="flat"
+                                                  items={view.flat ?? []}
+                                                  list={flatList}
+                                                  scroller={listRef}
+                                                  ref={flatWindow}
+                                                >
                                                   {(i) => (
                                                     <FlatRow
                                                       i={i}
@@ -3950,9 +4041,10 @@ function App() {
                                                       toggle={toggle}
                                                       fold={fold}
                                                       toggleSection={toggleSection}
+                                                      first={i.id === view.flat?.[0]?.id}
                                                     />
                                                   )}
-                                                </Presence>
+                                                </WindowedFlat>
                                               ) : (
                                                 <Presence key="tree" items={projects} keyOf={(p) => p.id}>
                                                   {(p) => (

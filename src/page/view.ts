@@ -197,6 +197,10 @@ const everyThread = (u: FlatUnit): ThreadNode[] => (u.kind === "thread" ? flat(u
 /** `everyThread` with the run nodes: the nodes that place a unit by status. */
 const placing = (u: FlatUnit): ThreadNode[] => (u.kind === "thread" ? [...flat(u.t), ...runsOf(u.t)] : everyThread(u));
 
+/** The id of the flat unit that holds thread `threadId`, settled subthreads included, or null. */
+export const flatItemOf = (items: FlatItem[], threadId: string): string | null =>
+  items.find((i) => i.kind !== "section" && placing(i).some((t) => t.id === threadId))?.id ?? null;
+
 /**
  * The threads that place and sort a unit: all its threads, subthreads at any depth, without the settled ones.
  * When all are settled, all of them.

@@ -1,6 +1,6 @@
 /**
  * The perf measure script:
- * `bun run scripts/bench.ts [A] [B] [C] [S] [T] [--seconds 30] [--push-ms 1000] [--server] [--churn] [--motion] [--out file.json]`.
+ * `bun run scripts/bench.ts [A] [B] [C] [L] [S] [T] [--seconds 30] [--push-ms 1000] [--server] [--churn] [--motion] [--layout tree|flat] [--group none|status|linear] [--out file.json]`.
  * Each scenario reports the server build and flush cost, the real server on a stub T3, the page in Chrome on the
  * stress demo, and Find. `--motion` lets the page run View Transitions. One bundle size is reported once. All data is
  * synthetic. `--push-ms 0` makes the stub T3 send no steps (an idle server). `--server` skips the bundle, the page and
@@ -21,10 +21,13 @@ import { decodeStress, type StressConfig, stressData } from "./stress.ts";
 import { startStubT3 } from "./stub-t3.ts";
 
 type Audit = { commit: number; rows: number };
+/** The layout and grouping that the page starts with. A missing value keeps the default. */
+type Ui = { layout?: string; group?: string };
 declare global {
   interface Window {
     audits?: Audit[];
     vtCount?: number;
+    longTasks?: number[];
   }
 }
 
@@ -33,6 +36,7 @@ const SCENARIOS: Record<string, { live: number; settled: number; stacks: number 
   A: { live: 50, settled: 1300, stacks: 0.16 },
   B: { live: 200, settled: 3000, stacks: 0.25 },
   C: { live: 500, settled: 5000, stacks: 0.25 },
+  L: { live: 1000, settled: 5000, stacks: 0.25 },
   S: { live: 200, settled: 600, stacks: 1 },
   T: { live: 20, settled: 50, stacks: 0.16 },
 };
@@ -40,6 +44,7 @@ const SCENARIOS: Record<string, { live: number; settled: number; stacks: number 
 const KEYS = ["ScriptDuration", "RecalcStyleDuration", "LayoutDuration", "TaskDuration"];
 const WARM_PUSHES = 3;
 const MEASURED_PUSHES = 15;
+const FOLD_ROUNDS = 3;
 
 const onExit: (() => void)[] = [];
 /** Registers a cleanup for the end of the process and returns it. It runs once, from the caller or at exit. */
@@ -407,7 +412,7 @@ async function buildPage(withCounters: boolean) {
 }
 
 /** The page in Chrome on the stress demo: per push script, style, layout and commit cost, then Find. */
-async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boolean) {
+async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boolean, ui: Ui) {
   const dir = mkdtempSync(join(tmpdir(), "t3-stress-"));
   const demoPort = freePort();
   const demo = Bun.spawn(["bun", "run", "scripts/demo.ts"], {
@@ -451,6 +456,15 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boo
         return start(...a);
       };
   });
+  for (const [key, value] of Object.entries(ui))
+    if (value) await context.addInitScript(([k, v]) => localStorage.setItem(`thread-tree:${k}`, v), [key, value]);
+  /** Records the long tasks, from the start of the load. */
+  await context.addInitScript(() => {
+    window.longTasks = [];
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) window.longTasks?.push(e.duration);
+    }).observe({ type: "longtask", buffered: true });
+  });
   /** The browser process is the oldest one that runs on this profile. */
   const chromePid = Number(
     Bun.spawnSync(["pgrep", "-f", "--", `--user-data-dir=${profile}`])
@@ -482,6 +496,14 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boo
     const pushed = (n: number) =>
       page.waitForFunction((count) => (window.audits?.length ?? 0) >= count, n, { timeout: 60_000 });
     await pushed(WARM_PUSHES);
+    const firstOpen = (await page.evaluate(() => window.audits ?? []))[0];
+    const longestTaskMs = await page.evaluate(() => Math.max(0, ...(window.longTasks ?? [])));
+    const dom = () =>
+      page.evaluate(() => ({
+        rows: document.querySelectorAll(".thread-row").length,
+        nodes: document.getElementsByTagName("*").length,
+      }));
+    const domOpen = await dom();
     /** Metrics read right after each push commits; the delta to the read before is the cost of that push. */
     const deltas: Record<string, number>[] = [];
     let last = await metrics();
@@ -495,6 +517,42 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boo
     const audits = (await page.evaluate(() => window.audits ?? [])).slice(WARM_PUSHES, WARM_PUSHES + MEASURED_PUSHES);
     const transitionsPerPush = round(((await page.evaluate(() => window.vtCount ?? 0)) - vtBefore) / MEASURED_PUSHES);
     const perPush = (key: string) => round(median(deltas.map((d) => d[key])));
+
+    const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+    const fold = (name: string) => page.getByRole("button", { name, exact: true });
+    const sections = page.locator('button[data-stop^="sec:"]');
+    const foldable = (await fold("Collapse all").count()) > 0;
+    const foldRuns: Record<string, { ms: number; taskMs: number; rows: number }[]> = {
+      "Collapse all": [],
+      "Expand all": [],
+    };
+    const rounds = foldable || (await sections.count()) > 0 ? FOLD_ROUNDS : 0;
+    for (let i = 0; i < rounds; i++) {
+      for (const label of Object.keys(foldRuns)) {
+        await page.waitForTimeout(300);
+        const before = await metrics();
+        const t0 = performance.now();
+        if (foldable) await fold(label).click();
+        else await sections.evaluateAll((all) => all.forEach((b) => (b as HTMLButtonElement).click()));
+        await settle();
+        const ms = performance.now() - t0;
+        const after = await metrics();
+        foldRuns[label].push({
+          ms,
+          taskMs: (after.TaskDuration - before.TaskDuration) * 1000,
+          rows: (await dom()).rows,
+        });
+      }
+    }
+    const folded = (label: string) => {
+      const runs = foldRuns[label];
+      if (!runs.length) return null;
+      return {
+        ms: round(median(runs.map((r) => r.ms))),
+        taskMs: round(median(runs.map((r) => r.taskMs))),
+        rows: runs[0].rows,
+      };
+    };
 
     await page.keyboard.press("Meta+k");
     await page.waitForSelector("[data-find] input");
@@ -526,6 +584,11 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boo
     }
     return {
       domRows,
+      firstOpenCommitMs: round(firstOpen?.commit ?? NaN),
+      longestTaskMs: round(longestTaskMs),
+      domOpen,
+      collapseAll: folded("Collapse all"),
+      expandAll: folded("Expand all"),
       scriptMsPerPush: perPush("ScriptDuration"),
       styleMsPerPush: perPush("RecalcStyleDuration"),
       transitionsPerPush,
@@ -562,6 +625,7 @@ async function runScenario(
   pushMs: number,
   churn: boolean,
   motion: boolean,
+  ui: Ui,
   assets: Map<string, Blob> | null,
 ) {
   const cfg: StressConfig = { ...SCENARIOS[name], pushMs, churn, seed: 1 };
@@ -571,7 +635,7 @@ async function runScenario(
   const real = await realServer(cfg, seconds);
   if (!assets) return { scenario: name, ...SCENARIOS[name], churn, server, real, page: null };
   console.log(`Scenario ${name}: page and find`);
-  const page = await pageRun(cfg, assets, motion);
+  const page = await pageRun(cfg, assets, motion, ui);
   return { scenario: name, ...SCENARIOS[name], churn, server, real, page };
 }
 
@@ -597,6 +661,13 @@ function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>> | nu
     ["transitions per push", (r) => r.page?.transitionsPerPush],
     ["message to commit ms", (r) => r.page?.msgToCommitMs],
     ["ThreadRow renders per push", (r) => r.page?.rowRendersPerPush],
+    ["first open commit ms", (r) => r.page?.firstOpenCommitMs],
+    ["longest task ms", (r) => r.page?.longestTaskMs],
+    ["mounted rows", (r) => r.page?.domOpen.rows],
+    ["DOM nodes", (r) => r.page?.domOpen.nodes],
+    ["collapse all task ms", (r) => r.page?.collapseAll?.taskMs],
+    ["expand all task ms", (r) => r.page?.expandAll?.taskMs],
+    ["expand all rows", (r) => r.page?.expandAll?.rows],
     ["find ms", (r) => r.page?.findMs],
     ["find e ms", (r) => r.page?.find.find((f) => f.q === "e")?.ms],
     ["find 12 ms", (r) => r.page?.find.find((f) => f.q === "12")?.ms],
@@ -624,6 +695,10 @@ const pushMs = args.includes("--push-ms") ? Number(flag("--push-ms")) : 1000;
 const serverOnly = args.includes("--server");
 const churn = args.includes("--churn");
 const motion = args.includes("--motion");
+const ui: Ui = {
+  layout: args.includes("--layout") ? flag("--layout") : undefined,
+  group: args.includes("--group") ? flag("--group") : undefined,
+};
 const out = args.includes("--out") ? flag("--out") : undefined;
 const names = args.filter((a) => a in SCENARIOS);
 
@@ -634,7 +709,7 @@ const assets = serverOnly
   : new Map((await buildPage(true)).map((f) => [`/${f.path.replace(/^\.\//, "")}`, f as Blob]));
 const results: Result[] = [];
 for (const name of names.length ? names : ["A", "B", "C"]) {
-  const result = await runScenario(name, seconds, pushMs, churn, motion, assets);
+  const result = await runScenario(name, seconds, pushMs, churn, motion, ui, assets);
   console.log(JSON.stringify(result));
   results.push(result);
 }
