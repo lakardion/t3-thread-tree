@@ -194,6 +194,7 @@ import {
 } from "./prefs.ts";
 import { PhaseContext, Presence, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
+import { protoVariant, ViewUiPrototype } from "./prototype-view-ui/index.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
@@ -3830,43 +3831,47 @@ function App() {
             className="hidden size-6 max-narrow:block"
           />
         </h1>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          aria-label="Filter"
-          value={needsOnly ? "needs" : "all"}
-          onValueChange={(v) => v && setNeedsOnly(v === "needs")}
-        >
-          <ToggleGroupItem value="all" className={FILTER_ITEM}>
-            All
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="needs"
-            aria-label={needsTip ? `Needs you, ${needsTip}` : "Needs you"}
-            className={cn(FILTER_ITEM, "gap-1.5 px-2.5")}
+        {protoVariant ? (
+          <ViewUiPrototype variant={protoVariant} />
+        ) : (
+          <ToggleGroup
+            type="single"
+            size="sm"
+            variant="outline"
+            aria-label="Filter"
+            value={needsOnly ? "needs" : "all"}
+            onValueChange={(v) => v && setNeedsOnly(v === "needs")}
           >
-            {/** One baseline for the label and the numbers: centered, the smaller numbers look raised. */}
-            <span className="flex items-baseline gap-1.5">
-              Needs you
-              {needsTip && (
-                /** The tooltip sits inside the item so that the item keeps `data-state`. */
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="flex items-baseline gap-1">
-                      {counts.needYou > 0 && (
-                        <span className="rounded-[4px] bg-status-needs-input px-1 text-[11px] text-white tabular-nums">
-                          {counts.needYou}
-                        </span>
-                      )}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{needsTip}</TooltipContent>
-                </Tooltip>
-              )}
-            </span>
-          </ToggleGroupItem>
-        </ToggleGroup>
+            <ToggleGroupItem value="all" className={FILTER_ITEM}>
+              All
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="needs"
+              aria-label={needsTip ? `Needs you, ${needsTip}` : "Needs you"}
+              className={cn(FILTER_ITEM, "gap-1.5 px-2.5")}
+            >
+              {/** One baseline for the label and the numbers: centered, the smaller numbers look raised. */}
+              <span className="flex items-baseline gap-1.5">
+                Needs you
+                {needsTip && (
+                  /** The tooltip sits inside the item so that the item keeps `data-state`. */
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="flex items-baseline gap-1">
+                        {counts.needYou > 0 && (
+                          <span className="rounded-[4px] bg-status-needs-input px-1 text-[11px] text-white tabular-nums">
+                            {counts.needYou}
+                          </span>
+                        )}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>{needsTip}</TooltipContent>
+                  </Tooltip>
+                )}
+              </span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
         <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
         {lookDoneButton}
         <div className="ml-auto flex items-center gap-1">
@@ -3887,8 +3892,8 @@ function App() {
           <div className="flex items-center gap-1 max-compact:hidden">
             {projects && <FoldAll inner={inner} closed={foldClosed} fold={fold} />}
             <SortMenu sortBy={sortBy} setSortBy={pickSort} />
-            <LayoutToggle layout={layout} setLayout={pickLayout} />
-            {projects && (
+            {!protoVariant && <LayoutToggle layout={layout} setLayout={pickLayout} />}
+            {projects && !protoVariant && (
               <GroupMenu flat={layout === "flat"} value={groupValue} set={pickGroupBy} linearKey={tree?.linearKey} />
             )}
           </div>
@@ -3926,6 +3931,7 @@ function App() {
         data-list-scroller=""
         className={cn("scroll-hold min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
       >
+        {protoVariant && <div id="proto-list-top" />}
         <Reveal value={stableReveal}>
           <Settles value={settles}>
             {lost && (
