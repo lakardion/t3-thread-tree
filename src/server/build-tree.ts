@@ -693,7 +693,9 @@ const bottomPr = (st: Stack) => st.order[0] ?? st.slots[0];
 /** The rail data of a stack. */
 const railOf = (st: Stack | undefined): Group["stack"] => {
   if (!st) return undefined;
-  const prs = liveFirst(st).flatMap((t) => t.prs);
+  const prs = liveFirst(st)
+    .flatMap((t) => t.prs)
+    .toSorted((a, b) => syncedMs(b) - syncedMs(a));
   const base = prs.find((p) => st.set.has(p.n) && p.stackBase)?.stackBase ?? null;
   const number = prs.find((p) => st.set.has(p.n) && p.stackNumber)?.stackNumber;
   return { id: `s${bottomPr(st)}`, total: st.order.length, base, ...(number && { number }) };
