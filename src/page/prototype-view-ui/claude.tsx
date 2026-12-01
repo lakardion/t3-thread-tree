@@ -6,6 +6,7 @@
  */
 import {
   ArrowDownToLine,
+  Ban,
   Box,
   Check,
   ChevronDown,
@@ -178,6 +179,7 @@ function useViews() {
     setCond: (i: number, c: Cond | null) =>
       setDraft((d) => (c ? d.map((x, j) => (j === i ? c : x)) : d.filter((_, j) => j !== i))),
     addCond: (c: Cond) => setDraft((d) => [...d, c]),
+    setDraft,
     discard: () => setDraft(active.conds),
     save: () => setSaved((s) => s.map((v) => (v.id === active.id ? { ...v, conds: draft } : v))),
     saveAs: (name: string) => {
@@ -975,50 +977,122 @@ function useMenuSearch() {
   return { q: q.trim().toLowerCase(), reset: () => setQ(""), onKeyDown, input };
 }
 
-/** The positive condition of a facet: the filter menu ticks and unticks values here. */
-function toggleValue(m: Model, f: string, v: string) {
-  const i = m.draft.findIndex((c) => c.facet === f && !c.not);
-  if (i < 0) return m.addCond({ facet: f, not: false, values: [v] });
-  const c = m.draft[i];
-  const values = c.values.includes(v) ? c.values.filter((x) => x !== v) : [...c.values, v];
-  m.setCond(i, values.length ? { ...c, values } : null);
-}
-const ticked = (m: Model, f: string) => m.draft.find((c) => c.facet === f && !c.not)?.values ?? [];
+/*
+ * In E a facet holds at most one condition. A tweak is a facet whose draft condition differs from the active view's.
+ */
+const condOf = (conds: Cond[], f: string) => conds.find((c) => c.facet === f);
 
-function ValueRow(p: { f: string; v: string; on: boolean; toggle: () => void; prefix?: string }) {
+/** Sets the one condition of a facet. Values and conditions keep the view's order, so an undone edit reads as unmodified. */
+function setFacet(m: Model, f: string, c: Cond | null) {
+  const values = facet(f).values.filter((v) => c?.values.includes(v));
+  const next = m.draft.filter((x) => x.facet !== f);
+  if (c && values.length) next.push({ ...c, values });
+  const rank = (x: Cond) => {
+    const i = m.active.conds.findIndex((v) => v.facet === x.facet);
+    return i < 0 ? 99 : i;
+  };
+  m.setDraft(next.toSorted((a, b) => rank(a) - rank(b)));
+}
+
+function toggleValue(m: Model, f: string, v: string) {
+  const c = condOf(m.draft, f) ?? { facet: f, not: false, values: [] };
+  setFacet(m, f, { ...c, values: c.values.includes(v) ? c.values.filter((x) => x !== v) : [...c.values, v] });
+}
+
+const tweaks = (m: Model) =>
+  [...new Set([...m.active.conds, ...m.draft].map((c) => c.facet))].filter(
+    (f) => JSON.stringify(condOf(m.draft, f)) !== JSON.stringify(condOf(m.active.conds, f)),
+  );
+
+/** Values a condition lets through; no condition lets all through. */
+const shownOf = (f: string, c?: Cond) => facet(f).values.filter((v) => !c || c.values.includes(v) !== c.not);
+
+const part = (vs: string[], word: string) =>
+  vs.length && `${vs[0]}${vs.length > 1 ? ` +${vs.length - 1}` : ""} ${word}`;
+
+/** A view-owned facet's tweak in plain words, for example "Snoozed shown". */
+function tweakText(m: Model, f: string) {
+  const was = shownOf(f, condOf(m.active.conds, f));
+  const now = shownOf(f, condOf(m.draft, f));
+  const text = [
+    part(
+      now.filter((v) => !was.includes(v)),
+      "shown",
+    ),
+    part(
+      was.filter((v) => !now.includes(v)),
+      "hidden",
+    ),
+  ];
+  return text.filter(Boolean).join(", ") || "changed";
+}
+
+/** A value row marks "is" values with a tick and "is not" values with an exclude mark. */
+function ValueRow(p: { f: string; v: string; c?: Cond; toggle: () => void; prefix?: string }) {
   const n = stubCount(p.f, p.v);
+  const on = !!p.c?.values.includes(p.v);
+  const out = on && p.c!.not;
   return (
-    <DropdownMenuCheckboxItem
-      checked={p.on}
-      onSelect={(e) => e.preventDefault()}
-      onCheckedChange={p.toggle}
+    <DropdownMenuItem
+      role="menuitemcheckbox"
+      aria-checked={on}
+      onSelect={(e) => {
+        e.preventDefault();
+        p.toggle();
+      }}
       className="gap-2"
     >
+      <span className="flex size-4 flex-none items-center justify-center">
+        {out ? <Ban className="size-3.5 text-destructive" aria-label="Excluded" /> : on && <Check />}
+      </span>
       {p.f === "status" && <span className={cn("size-2 flex-none rounded-full", STATUS_DOT[p.v])} />}
-      <span className="truncate">
+      <span className={cn("truncate", out && "text-muted-foreground line-through")}>
         {p.prefix && <span className="text-muted-foreground">{p.prefix} › </span>}
         {p.v}
       </span>
       <span className="ml-auto pl-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{countText(n)}</span>
-    </DropdownMenuCheckboxItem>
+    </DropdownMenuItem>
   );
 }
 
-/** Values of one facet as menu content: own search, zero-count values hidden behind "Show N options with no matches". */
-function ValueMenu(p: { f: Facet; values: string[]; toggle: (v: string) => void; sub?: boolean }) {
-  const { f, values, toggle } = p;
+/**
+ * Values of one facet as menu content: own search, an is / is not switch for the whole facet,
+ * zero-count values hidden behind "Show N options with no matches".
+ */
+function ValueMenu(p: { f: Facet; c?: Cond; set: (c: Cond | null) => void; sub?: boolean }) {
+  const { f, c } = p;
   const Content = p.sub ? DropdownMenuSubContent : DropdownMenuContent;
   const s = useMenuSearch();
   const [showEmpty, setShowEmpty] = useState(false);
+  /** The mode a first tick takes while the facet has no condition. */
+  const [pending, setPending] = useState(false);
+  const not = c?.not ?? pending;
+  const values = c?.values ?? [];
   const match = f.values.filter((v) => v.toLowerCase().includes(s.q));
   const hidden = match.filter((v) => stubCount(f.id, v) === 0 && !values.includes(v));
   const shown = showEmpty ? match : match.filter((v) => !hidden.includes(v));
+  const toggle = (v: string) =>
+    p.set({ facet: f.id, not, values: values.includes(v) ? values.filter((x) => x !== v) : [...values, v] });
   return (
     <Content className="w-64 p-0" onKeyDown={s.onKeyDown}>
       {s.input("Filter…")}
+      <div className="flex gap-1 border-b p-1.5" role="radiogroup" aria-label={`${f.label} operator`}>
+        {[false, true].map((x) => (
+          <Button
+            key={String(x)}
+            size="xs"
+            role="radio"
+            aria-checked={not === x}
+            variant={not === x ? "secondary" : "ghost"}
+            onClick={() => (c ? p.set({ ...c, not: x }) : setPending(x))}
+          >
+            {x ? "is not" : "is"}
+          </Button>
+        ))}
+      </div>
       <div className="max-h-72 overflow-y-auto p-1">
         {shown.map((v) => (
-          <ValueRow key={v} f={f.id} v={v} on={values.includes(v)} toggle={() => toggle(v)} />
+          <ValueRow key={v} f={f.id} v={v} c={c} toggle={() => toggle(v)} />
         ))}
         {match.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">No value</div>}
       </div>
@@ -1051,8 +1125,11 @@ function FilterMenuE({ m, openDisplay }: { m: Model; openDisplay: () => void }) 
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Filter" className="pointer-coarse:min-h-11">
+            <Button variant="ghost" size="icon-sm" aria-label="Filter" className="relative pointer-coarse:min-h-11">
               <ListFilter />
+              {m.modified && (
+                <span aria-label="Modified" className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
+              )}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -1063,15 +1140,20 @@ function FilterMenuE({ m, openDisplay }: { m: Model; openDisplay: () => void }) 
         <div className="max-h-[min(28rem,70vh)] overflow-y-auto p-1">
           {facets.map((f) => {
             const Icon = FACET_ICON[f.id];
-            const n = ticked(m, f.id).length;
+            const c = condOf(m.draft, f.id);
             return (
               <DropdownMenuSub key={f.id}>
                 <DropdownMenuSubTrigger className="gap-2">
                   <Icon className="text-muted-foreground" />
                   {f.label}
-                  {n > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{n}</span>}
+                  {c && (
+                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                      {c.not ? "not " : ""}
+                      {c.values.length}
+                    </span>
+                  )}
                 </DropdownMenuSubTrigger>
-                <ValueMenu sub f={f} values={ticked(m, f.id)} toggle={(v) => toggleValue(m, f.id, v)} />
+                <ValueMenu sub f={f} c={c} set={(x) => setFacet(m, f.id, x)} />
               </DropdownMenuSub>
             );
           })}
@@ -1082,7 +1164,7 @@ function FilterMenuE({ m, openDisplay }: { m: Model; openDisplay: () => void }) 
               f={f.id}
               v={v}
               prefix={f.label}
-              on={ticked(m, f.id).includes(v)}
+              c={condOf(m.draft, f.id)}
               toggle={() => toggleValue(m, f.id, v)}
             />
           ))}
@@ -1108,11 +1190,6 @@ function ChipE({ c, set }: { c: Cond; set: (c: Cond | null) => void }) {
   const t = condText(c);
   const [open, setOpen] = useState(false);
   const seg = "flex h-full items-center gap-1 px-2 hover:bg-accent";
-  const toggle = (v: string) => {
-    const values = c.values.includes(v) ? c.values.filter((x) => x !== v) : [...c.values, v];
-    if (!values.length) setOpen(false);
-    set(values.length ? { ...c, values } : null);
-  };
   return (
     <div className="flex h-7 items-center divide-x overflow-hidden rounded-md border bg-card text-xs">
       <button type="button" className={cn(seg, "text-muted-foreground")} onClick={() => setOpen(true)}>
@@ -1140,12 +1217,44 @@ function ChipE({ c, set }: { c: Cond; set: (c: Cond | null) => void }) {
             <span className="truncate">{t.vals}</span>
           </button>
         </DropdownMenuTrigger>
-        <ValueMenu f={f} values={c.values} toggle={toggle} />
+        <ValueMenu f={f} c={c} set={set} />
       </DropdownMenu>
       <button
         type="button"
         aria-label={`Remove ${f.label} filter`}
         onClick={() => set(null)}
+        className="flex h-full items-center px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+/** One tweak. A facet the view does not hold shows as a full condition; a view-held facet shows its change in words. */
+function TweakChip({ m, f }: { m: Model; f: string }) {
+  const own = condOf(m.active.conds, f);
+  const c = condOf(m.draft, f);
+  const set = (x: Cond | null) => setFacet(m, f, x);
+  if (!own) return <ChipE c={c!} set={set} />;
+  const Icon = FACET_ICON[f];
+  return (
+    <div className="flex h-7 items-center divide-x overflow-hidden rounded-md border bg-card text-xs">
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="flex h-full max-w-64 items-center gap-1 px-2 hover:bg-accent">
+            <Icon className="size-3.5 flex-none text-muted-foreground" />
+            <span className="text-muted-foreground">{facet(f).label}:</span>
+            <span className="truncate font-medium">{tweakText(m, f)}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <ValueMenu f={facet(f)} c={c} set={set} />
+      </DropdownMenu>
+      <button
+        type="button"
+        aria-label={`Restore ${facet(f).label} to the view`}
+        title="Restore the view's own filter"
+        onClick={() => set(own)}
         className="flex h-full items-center px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <X className="size-3" />
@@ -1163,7 +1272,11 @@ function DisplayRow({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-const ORDERING = ["Status", "Last activity", "Created", "Manual"];
+/** The list's sort choices; ordering is a display choice and never modifies the view. */
+const ORDERING: [string, string][] = [
+  ["manual", "Manual"],
+  ["updated", "Last updated"],
+];
 
 /** One labelled select of the Display popover. */
 const pick = (value: string, set: (v: string) => void, items: [string, string][], disabled?: boolean) => (
@@ -1184,8 +1297,8 @@ const pick = (value: string, set: (v: string) => void, items: [string, string][]
 /** Anchored to the whole control group, so the Filter menu can open it below 560 px, where its button hides. */
 function DisplayE(p: { m: Model; open: boolean; setOpen: (o: boolean) => void; children: ReactNode }) {
   const { m } = p;
-  const [order, setOrder] = useState(ORDERING[0]);
-  const changed = m.group !== "none" || order !== ORDERING[0];
+  const [order, setOrder] = useState("manual");
+  const changed = m.group !== "none" || order !== "manual";
   return (
     <Popover open={p.open} onOpenChange={p.setOpen}>
       <PopoverPrimitive.Anchor asChild>
@@ -1213,8 +1326,8 @@ function DisplayE(p: { m: Model; open: boolean; setOpen: (o: boolean) => void; c
       </PopoverPrimitive.Anchor>
       <PopoverContent align="end" className="grid w-80 gap-2.5 p-0 pt-3">
         <div className="grid gap-2.5 px-3">
-          <DisplayRow label="Grouping">{pick(m.group, m.setGroup, GROUP_BY)}</DisplayRow>
-          <DisplayRow label="Sub-grouping">
+          <DisplayRow label="Group by">{pick(m.group, m.setGroup, GROUP_BY)}</DisplayRow>
+          <DisplayRow label="Subgroup by">
             {pick(
               m.sub,
               m.setSub,
@@ -1222,13 +1335,7 @@ function DisplayE(p: { m: Model; open: boolean; setOpen: (o: boolean) => void; c
               m.group === "none",
             )}
           </DisplayRow>
-          <DisplayRow label="Ordering (proposal)">
-            {pick(
-              order,
-              setOrder,
-              ORDERING.map((o): [string, string] => [o, o]),
-            )}
-          </DisplayRow>
+          <DisplayRow label="Ordering">{pick(order, setOrder, ORDERING)}</DisplayRow>
         </div>
         <Separator />
         <div className="px-3">
@@ -1243,7 +1350,7 @@ function DisplayE(p: { m: Model; open: boolean; setOpen: (o: boolean) => void; c
             disabled={!changed}
             onClick={() => {
               m.setGroup("none");
-              setOrder(ORDERING[0]);
+              setOrder("manual");
             }}
           >
             Reset
@@ -1363,26 +1470,24 @@ function VariantE({ listTop }: VariantProps) {
       {listTop &&
         createPortal(
           <>
-            {(m.draft.length > 0 || m.modified) && (
+            {m.modified && (
               <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                {m.draft.map((c, i) => (
-                  <ChipE key={i} c={c} set={(x) => m.setCond(i, x)} />
+                {tweaks(m).map((f) => (
+                  <TweakChip key={f} m={m} f={f} />
                 ))}
-                {m.modified && (
-                  <div className="ml-auto flex items-center gap-1">
-                    <Button size="xs" variant="ghost" onClick={m.discard}>
-                      Discard
+                <div className="ml-auto flex items-center gap-1">
+                  <Button size="xs" variant="ghost" onClick={m.discard}>
+                    Discard
+                  </Button>
+                  <Button size="xs" variant={m.active.builtin ? "default" : "outline"} onClick={dialog.saveAs}>
+                    Save as new…
+                  </Button>
+                  {!m.active.builtin && (
+                    <Button size="xs" onClick={m.save}>
+                      Save
                     </Button>
-                    <Button size="xs" variant={m.active.builtin ? "default" : "outline"} onClick={dialog.saveAs}>
-                      Save as new…
-                    </Button>
-                    {!m.active.builtin && (
-                      <Button size="xs" onClick={m.save}>
-                        Save
-                      </Button>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
             {m.empty && <EmptyState m={m} />}
