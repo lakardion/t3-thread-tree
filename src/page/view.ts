@@ -112,18 +112,37 @@ export const MAX_MOVED = 60;
 export const vtSkip = (diff?: OrderDiff): ReadonlySet<string> | null =>
   !diff ? new Set() : diff.moved > MAX_MOVED ? null : new Set([...diff.stable].map((id) => vtName("t", id)));
 
+/** The surfaces that sit above the rows: fixed or sticky elements and popper menus. */
+const LIFT = ".fixed, .sticky, [data-radix-popper-content-wrapper]";
+
+/** The list scroller; it clips the row groups during a transition. */
+const SCROLLER = "[data-list-scroller]";
+
+/** The stable name of each lifted element, so it keeps one name between the old and new capture. */
+const liftNames = new WeakMap<Element, string>();
+let lifts = 0;
+
 /**
  * Sets the `view-transition-name` of each `[data-vt]` row that is not in `skip` and not inside a leaving (`inert`) row.
- * In the flat layout `stable` also holds section keys; their `t-` names match no row.
+ * In the flat layout `stable` also holds section keys; their `t-` names match no row. Also names the list scroller
+ * `list` and each lifted surface outside a leaving row, so the surface stays above the rows.
  */
 export const nameRows = (root: ParentNode, skip: ReadonlySet<string>) => {
   for (const el of root.querySelectorAll<HTMLElement>("[data-vt]"))
     if (!skip.has(el.dataset.vt!) && !el.closest("[inert]")) el.style.viewTransitionName = el.dataset.vt!;
+  const scroller = root.querySelector<HTMLElement>(SCROLLER);
+  if (scroller) scroller.style.viewTransitionName = "list";
+  for (const el of root.querySelectorAll<HTMLElement>(LIFT)) {
+    if (el.closest("[inert]")) continue;
+    if (!liftNames.has(el)) liftNames.set(el, `lift-${++lifts}`);
+    el.style.viewTransitionName = liftNames.get(el)!;
+  }
 };
 
 /** Removes every `view-transition-name` that `nameRows` set. */
 export const clearNames = (root: ParentNode) => {
-  for (const el of root.querySelectorAll<HTMLElement>("[data-vt]")) el.style.viewTransitionName = "";
+  for (const el of root.querySelectorAll<HTMLElement>(`[data-vt], ${SCROLLER}, ${LIFT}`))
+    el.style.viewTransitionName = "";
 };
 
 /** One row of the flat list: a thread, or a PR stack that moves as one block. */

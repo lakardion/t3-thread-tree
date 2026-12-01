@@ -317,6 +317,12 @@
   height: 100%;
   width: auto;
 }
+[data-list-scroller] :not(.fixed) {
+  view-transition-group: nearest;
+}
+::view-transition-group-children(list) {
+  overflow: clip;
+}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

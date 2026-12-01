@@ -2977,12 +2977,13 @@ const transition = (change: () => void, diff?: OrderDiff) => {
   nameRows(document, skip);
   const id = ++transitions;
   const done = () => id === transitions && clearNames(document);
-  document
-    .startViewTransition(() => {
-      flushSync(change);
-      nameRows(document, skip);
-    })
-    .finished.then(done, done);
+  const started = document.startViewTransition(() => {
+    flushSync(change);
+    nameRows(document, skip);
+  });
+  /** A skipped transition rejects ready; nothing needs to handle it. */
+  started.ready.catch(() => {});
+  started.finished.then(done, done);
 };
 
 const ResetButton = ({ label, onClick }: { label: string; onClick: () => void }) => (

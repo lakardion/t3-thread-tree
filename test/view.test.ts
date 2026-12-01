@@ -340,13 +340,27 @@ describe("vtSkip", () => {
 });
 
 describe("nameRows and clearNames", () => {
-  type Fake = { dataset: { vt: string }; style: { viewTransitionName: string }; closest: (s: string) => unknown };
-  const el = (vt: string, inert = false): Fake => ({
+  type Fake = {
+    dataset: { vt?: string };
+    style: { viewTransitionName: string };
+    closest: (s: string) => unknown;
+  };
+  const el = (vt?: string, inert = false): Fake => ({
     dataset: { vt },
     style: { viewTransitionName: "" },
     closest: (s) => (s === "[inert]" && inert ? {} : null),
   });
-  const root = (els: Fake[]) => ({ querySelectorAll: () => els }) as unknown as ParentNode;
+  /** Each selector returns its own elements. */
+  const root = (rows: Fake[], scroller: Fake | null = null, lifts: Fake[] = []) =>
+    ({
+      querySelectorAll: (s: string) =>
+        s === "[data-vt]"
+          ? rows
+          : s.startsWith("[data-vt],")
+            ? [...rows, ...(scroller ? [scroller] : []), ...lifts]
+            : lifts,
+      querySelector: () => scroller,
+    }) as unknown as ParentNode;
   test("names every row except a skipped one and one inside an inert row", () => {
     const [skipped, leaving, row, rail, section] = [el("t-a"), el("t-b", true), el("t-c"), el("s-x"), el("sec-y")];
     nameRows(root([skipped, leaving, row, rail, section]), new Set(["t-a"]));
@@ -356,11 +370,23 @@ describe("nameRows and clearNames", () => {
     expect(rail.style.viewTransitionName).toBe("s-x");
     expect(section.style.viewTransitionName).toBe("sec-y");
   });
-  test("clearNames empties every name", () => {
-    const els = [el("t-a"), el("s-x")];
-    nameRows(root(els), new Set());
-    clearNames(root(els));
-    expect(els.map((e) => e.style.viewTransitionName)).toEqual(["", ""]);
+  test("names the list scroller and keeps a stable name per lifted surface, skipping one in an inert row", () => {
+    const [scroller, bar, hidden] = [el(), el(), el(undefined, true)];
+    nameRows(root([], scroller, [bar, hidden]), new Set());
+    const name = bar.style.viewTransitionName;
+    expect(scroller.style.viewTransitionName).toBe("list");
+    expect(name).toMatch(/^lift-\d+$/);
+    expect(hidden.style.viewTransitionName).toBe("");
+    bar.style.viewTransitionName = "";
+    nameRows(root([], scroller, [bar]), new Set());
+    expect(bar.style.viewTransitionName).toBe(name);
+  });
+  test("clearNames empties row, list and lift names", () => {
+    const [row, scroller, bar] = [el("t-a"), el(), el()];
+    const r = root([row], scroller, [bar]);
+    nameRows(r, new Set());
+    clearNames(r);
+    expect([row, scroller, bar].map((e) => e.style.viewTransitionName)).toEqual(["", "", ""]);
   });
 });
 
