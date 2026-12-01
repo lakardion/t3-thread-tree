@@ -5,6 +5,7 @@ import { applyOrder, arrange, pinFirst, pinnedList } from "../src/page/order.ts"
 import {
   ageTip,
   blockTime,
+  clearNames,
   closedCounts,
   counted,
   FLAT,
@@ -17,6 +18,8 @@ import {
   headerTip,
   itemIds,
   lastRunOf,
+  MAX_MOVED,
+  nameRows,
   pathFolds,
   sectionHolding,
   sectionList,
@@ -25,6 +28,7 @@ import {
   sortFlat,
   sortTree,
   vtName,
+  vtSkip,
   type FlatItem,
 } from "../src/page/view.ts";
 import { allThreads, REVIEWS, type Group, type GroupKind, type Status, type ThreadNode } from "../src/shared/tree.ts";
@@ -320,6 +324,45 @@ describe("vtName", () => {
   test("replaces characters that a CSS name cannot hold", () => {
     expect(vtName("t", "env:1/abc.d")).toBe("t-env_1_abc_d");
     expect(vtName("s", "stack:p:1")).toBe("s-stack_p_1");
+  });
+});
+
+describe("vtSkip", () => {
+  const diff = (moved: number, keep: string[] = []) => ({ moved, stable: new Set(keep) });
+  test("a user switch with no diff skips no name", () => {
+    expect(vtSkip()).toEqual(new Set());
+  });
+  test("more than the cap of moved rows skips the transition", () => {
+    expect(vtSkip(diff(MAX_MOVED + 1))).toBeNull();
+    expect(vtSkip(diff(MAX_MOVED))).toBeInstanceOf(Set);
+  });
+  test("the stable ids become thread names", () => {
+    expect(vtSkip(diff(1, ["a", "c"]))).toEqual(new Set(["t-a", "t-c"]));
+  });
+});
+
+describe("nameRows and clearNames", () => {
+  type Fake = { dataset: { vt: string }; style: { viewTransitionName: string }; closest: (s: string) => unknown };
+  const el = (vt: string, inert = false): Fake => ({
+    dataset: { vt },
+    style: { viewTransitionName: "" },
+    closest: (s) => (s === "[inert]" && inert ? {} : null),
+  });
+  const root = (els: Fake[]) => ({ querySelectorAll: () => els }) as unknown as ParentNode;
+  test("names every row except a skipped one and one inside an inert row", () => {
+    const [skipped, leaving, row, rail, section] = [el("t-a"), el("t-b", true), el("t-c"), el("s-x"), el("sec-y")];
+    nameRows(root([skipped, leaving, row, rail, section]), new Set(["t-a"]));
+    expect(skipped.style.viewTransitionName).toBe("");
+    expect(leaving.style.viewTransitionName).toBe("");
+    expect(row.style.viewTransitionName).toBe("t-c");
+    expect(rail.style.viewTransitionName).toBe("s-x");
+    expect(section.style.viewTransitionName).toBe("sec-y");
+  });
+  test("clearNames empties every name", () => {
+    const els = [el("t-a"), el("s-x")];
+    nameRows(root(els), new Set());
+    clearNames(root(els));
+    expect(els.map((e) => e.style.viewTransitionName)).toEqual(["", ""]);
   });
 });
 

@@ -28,6 +28,7 @@ import {
   type FlatItem,
   type GroupBy,
   type Layout,
+  type OrderDiff,
   type SortBy,
 } from "./view.ts";
 
@@ -146,14 +147,45 @@ export const pipeline = (ps: Group[], c: Cfg): Derived => {
 };
 
 /** The ids of the rendered rows and section headers, in order. */
-export const rowOrder = (view: Derived["view"], layout: Layout): string =>
-  (layout === "flat" ? (view.flat ?? []).flatMap(itemIds) : view.projects.flatMap(allThreads).map((t) => t.id)).join();
+export const rowOrder = (view: Derived["view"], layout: Layout): string[] =>
+  layout === "flat" ? (view.flat ?? []).flatMap(itemIds) : view.projects.flatMap(allThreads).map((t) => t.id);
+
+/** The length of the longest increasing subsequence of `xs`. */
+const lisLength = (xs: number[]) => {
+  const tails: number[] = [];
+  for (const x of xs) {
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tails[mid] < x) lo = mid + 1;
+      else hi = mid;
+    }
+    tails[lo] = x;
+  }
+  return tails.length;
+};
+
+/**
+ * Compares two row orders. Ids that enter or leave are removed first; a common id that keeps its index in the two
+ * remaining lists is `stable`. `moved` counts the rows that left their relative order, plus those that enter or leave.
+ */
+export function orderDiff(before: string[], after: string[]): OrderDiff {
+  const inBefore = new Set(before);
+  const inAfter = new Set(after);
+  const kept = before.filter((id) => inAfter.has(id));
+  const next = after.filter((id) => inBefore.has(id));
+  const at = new Map(kept.map((id, i) => [id, i]));
+  const stable = new Set(next.filter((id, i) => kept[i] === id));
+  const edges = before.length - kept.length + (after.length - next.length);
+  return { moved: kept.length - lisLength(next.map((id) => at.get(id)!)) + edges, stable };
+}
 
 const sameCfg = (a: Cfg, b: Cfg) =>
   (Object.keys(a) as (keyof Cfg)[]).every((k) => Object.is(a[k], b[k])) &&
   Object.keys(a).length === Object.keys(b).length;
 
-type Entry = { tree: Tree | null; cfg: Cfg; derived: Derived; order?: string };
+type Entry = { tree: Tree | null; cfg: Cfg; derived: Derived; order?: string[] };
 
 /**
  * The page's tree: the last frame with the unchanged parts kept, and the view derived from it once per frame.
@@ -198,7 +230,7 @@ export function treeStore() {
     connect: (o: {
       url: string;
       onState: (s: LiveState, lastPush: string | null) => void;
-      transition: (change: () => void) => void;
+      transition: (change: () => void, diff: OrderDiff) => void;
       open?: () => EventSource;
     }) =>
       liveStream({
@@ -212,18 +244,15 @@ export function treeStore() {
           const prev = current;
           const parsed = JSON.parse(data) as Tree;
           const next = share(prev, parsed);
-          let changed = false;
-          if (latestCfg) {
-            const before = derive(prev, latestCfg);
-            changed = order(derive(next, latestCfg)) !== order(before);
-          }
+          let diff: OrderDiff | undefined;
+          if (latestCfg) diff = orderDiff(order(derive(prev, latestCfg)), order(derive(next, latestCfg)));
           const commit = () => {
             if (id !== seq) return;
             current = next;
             listeners.forEach((fn) => fn());
           };
           /** Only a change of the row order plays a transition; a push every second while a thread works does not. */
-          if (changed && prev && prev.conn !== "connecting") o.transition(commit);
+          if (diff && diff.moved > 0 && prev && prev.conn !== "connecting") o.transition(commit, diff);
           else commit();
         },
       }),

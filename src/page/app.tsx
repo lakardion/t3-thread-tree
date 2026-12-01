@@ -229,7 +229,11 @@ import {
   lastRunOf,
   pathFolds,
   sectionHolding,
+  clearNames,
+  nameRows,
   vtName,
+  vtSkip,
+  type OrderDiff,
   type FlatItem,
   type GroupBy,
   type Layout,
@@ -1714,7 +1718,8 @@ const ThreadRow = memo(function ThreadRow({
       <li
         ref={ref}
         className={cn("my-px", project && "border-l-[3px] pl-1", corners)}
-        style={{ viewTransitionName: vtName("t", t.id), borderLeftColor: project && projectHex(project.label) }}
+        data-vt={vtName("t", t.id)}
+        style={{ borderLeftColor: project && projectHex(project.label) }}
       >
         <div
           className="thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5 max-phone:flex-wrap"
@@ -1931,11 +1936,9 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
             Rail={MapRail}
             liRef={ref}
             liClass={cn(project && "border-l-[3px] pl-1", corners)}
-            liStyle={{
-              /** A map thread row names its own transition; two elements with one name abort it. */
-              viewTransitionName: t.map!.header ? vtName("t", t.id) : undefined,
-              borderLeftColor: project && projectHex(project.label),
-            }}
+            /** A map thread row names its own transition; two elements with one name abort it. */
+            liVt={t.map!.header ? vtName("t", t.id) : undefined}
+            liStyle={{ borderLeftColor: project && projectHex(project.label) }}
             handle={!inStack && !nested && <DragHandle handleRef={handleRef} name={t.map!.name} />}
             pin={p.pin === undefined ? rowPin("lineage", pinIdOf(t), inStack || nested) : p.pin}
           />
@@ -1952,7 +1955,8 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
           Row={NodeRow}
           liRef={ref}
           liClass={cn(project && "border-l-[3px] pl-1", corners)}
-          liStyle={{ viewTransitionName: vtName("t", t.id), borderLeftColor: project && projectHex(project.label) }}
+          liVt={vtName("t", t.id)}
+          liStyle={{ borderLeftColor: project && projectHex(project.label) }}
           handle={!inStack && !nested && <DragHandle handleRef={handleRef} name={t.title || t.id} />}
           pin={p.pin === undefined ? rowPin("run", pinIdOf(t), inStack || nested) : p.pin}
         />
@@ -2482,8 +2486,8 @@ const StackRail = memo(function StackRail({
           project && "border-l-[3px]",
           className,
         )}
+        data-vt={vtName("s", run[0].id)}
         style={{
-          viewTransitionName: vtName("s", run[0].id),
           borderLeftColor: project && projectHex(project.label),
           borderLeftStyle: project && "solid",
         }}
@@ -2762,7 +2766,7 @@ const FlatRow = memo(function FlatRow({
   return (
     <MotionHook>
       {(ref) => (
-        <li ref={ref} style={{ viewTransitionName: vtName("sec", i.key) }}>
+        <li ref={ref} data-vt={vtName("sec", i.key)}>
           <button
             type="button"
             aria-expanded={i.open}
@@ -2905,16 +2909,34 @@ const Legend = () => (
 /** Set while a drag runs. */
 const drag = { on: false };
 
-/** Runs `change` as a View Transition, so the rows slide. Runs it at once when a transition cannot or must not play. */
-const transition = (change: () => void) => {
+/** Counts the started transitions, so the end of an older one does not clear the names of a newer one. */
+let transitions = 0;
+
+/**
+ * Runs `change` as a View Transition, so the rows slide. Rows get a name only during the transition: every row for a
+ * user switch (no `diff`), else the rows that change place, enter or leave. Runs `change` at once when a transition
+ * cannot or must not play.
+ */
+const transition = (change: () => void, diff?: OrderDiff) => {
+  const skip = vtSkip(diff);
   if (
+    !skip ||
     !document.startViewTransition ||
     drag.on ||
     document.hidden ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
-    change();
-  else document.startViewTransition(() => flushSync(change));
+    return change();
+  clearNames(document);
+  nameRows(document, skip);
+  const id = ++transitions;
+  const done = () => id === transitions && clearNames(document);
+  document
+    .startViewTransition(() => {
+      flushSync(change);
+      nameRows(document, skip);
+    })
+    .finished.then(done, done);
 };
 
 const ResetButton = ({ label, onClick }: { label: string; onClick: () => void }) => (

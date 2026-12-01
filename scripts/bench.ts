@@ -1,8 +1,10 @@
 /**
- * The perf measure script: `bun run scripts/bench.ts [A] [B] [C] [T] [--seconds 30] [--churn] [--out file.json]`.
+ * The perf measure script:
+ * `bun run scripts/bench.ts [A] [B] [C] [T] [--seconds 30] [--churn] [--motion] [--out file.json]`.
  * Each scenario reports the server build and flush cost, the real server on a stub T3, the page in Chrome on the
- * stress demo, and Find. One bundle size is reported once. All data is synthetic. `T` is a tiny smoke scenario that
- * runs only when named. One run at a time per machine: a lock folder in the temp folder holds the others back.
+ * stress demo, and Find. `--motion` lets the page run View Transitions. One bundle size is reported once. All data is
+ * synthetic. `T` is a tiny smoke scenario that runs only when named. One run at a time per machine: a lock folder in
+ * the temp folder holds the others back.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +22,7 @@ type Audit = { commit: number; rows: number };
 declare global {
   interface Window {
     audits?: Audit[];
+    vtCount?: number;
   }
 }
 
@@ -369,7 +372,7 @@ async function buildPage(withCounters: boolean) {
 }
 
 /** The page in Chrome on the stress demo: per push script, style, layout and commit cost, then Find. */
-async function pageRun(cfg: StressConfig, assets: Map<string, Blob>) {
+async function pageRun(cfg: StressConfig, assets: Map<string, Blob>, motion: boolean) {
   const dir = mkdtempSync(join(tmpdir(), "t3-stress-"));
   const demoPort = freePort();
   const demo = Bun.spawn(["bun", "run", "scripts/demo.ts"], {
@@ -401,7 +404,17 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>) {
     channel: "chrome",
     headless: true,
     viewport: { width: 1400, height: 1000 },
-    reducedMotion: "reduce",
+    reducedMotion: motion ? "no-preference" : "reduce",
+  });
+  /** Counts the View Transitions that the page starts. */
+  await context.addInitScript(() => {
+    window.vtCount = 0;
+    const start = document.startViewTransition?.bind(document);
+    if (start)
+      document.startViewTransition = (...a: Parameters<typeof start>) => {
+        window.vtCount = (window.vtCount ?? 0) + 1;
+        return start(...a);
+      };
   });
   /** The browser process is the oldest one that runs on this profile. */
   const chromePid = Number(
@@ -437,6 +450,7 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>) {
     /** Metrics read right after each push commits; the delta to the read before is the cost of that push. */
     const deltas: Record<string, number>[] = [];
     let last = await metrics();
+    const vtBefore = await page.evaluate(() => window.vtCount ?? 0);
     for (let n = WARM_PUSHES + 1; n <= WARM_PUSHES + MEASURED_PUSHES; n++) {
       await pushed(n);
       const now = await metrics();
@@ -444,6 +458,7 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>) {
       last = now;
     }
     const audits = (await page.evaluate(() => window.audits ?? [])).slice(WARM_PUSHES, WARM_PUSHES + MEASURED_PUSHES);
+    const transitionsPerPush = round(((await page.evaluate(() => window.vtCount ?? 0)) - vtBefore) / MEASURED_PUSHES);
     const perPush = (key: string) => round(median(deltas.map((d) => d[key])));
 
     await page.keyboard.press("Meta+k");
@@ -478,6 +493,7 @@ async function pageRun(cfg: StressConfig, assets: Map<string, Blob>) {
       domRows,
       scriptMsPerPush: perPush("ScriptDuration"),
       styleMsPerPush: perPush("RecalcStyleDuration"),
+      transitionsPerPush,
       layoutMsPerPush: perPush("LayoutDuration"),
       taskMsPerPush: perPush("TaskDuration"),
       msgToCommitMs: round(median(audits.map((x) => x.commit))),
@@ -505,14 +521,14 @@ async function bundle() {
 
 type Result = Awaited<ReturnType<typeof runScenario>>;
 
-async function runScenario(name: string, seconds: number, churn: boolean, assets: Map<string, Blob>) {
+async function runScenario(name: string, seconds: number, churn: boolean, motion: boolean, assets: Map<string, Blob>) {
   const cfg: StressConfig = { ...SCENARIOS[name], pushMs: 1000, churn, seed: 1 };
   console.log(`Scenario ${name}: server build`);
   const server = inProcess(cfg);
   console.log(`Scenario ${name}: real server, ${seconds} s`);
   const real = await realServer(cfg, seconds);
   console.log(`Scenario ${name}: page and find`);
-  const page = await pageRun(cfg, assets);
+  const page = await pageRun(cfg, assets, motion);
   return { scenario: name, ...SCENARIOS[name], churn, server, real, page };
 }
 
@@ -527,6 +543,9 @@ function table(results: Result[], sizes: Awaited<ReturnType<typeof bundle>>) {
     ["delay median ms", (r) => r.real.delayMs.median],
     ["delay max ms", (r) => r.real.delayMs.max],
     ["page script ms per push", (r) => r.page.scriptMsPerPush],
+    ["style ms per push", (r) => r.page.styleMsPerPush],
+    ["task ms per push", (r) => r.page.taskMsPerPush],
+    ["transitions per push", (r) => r.page.transitionsPerPush],
     ["message to commit ms", (r) => r.page.msgToCommitMs],
     ["ThreadRow renders per push", (r) => r.page.rowRendersPerPush],
     ["find ms", (r) => r.page.findMs],
@@ -546,6 +565,7 @@ const args = process.argv.slice(2);
 const flag = (name: string) => args[args.indexOf(name) + 1];
 const seconds = args.includes("--seconds") ? Number(flag("--seconds")) : 30;
 const churn = args.includes("--churn");
+const motion = args.includes("--motion");
 const out = args.includes("--out") ? flag("--out") : undefined;
 const names = args.filter((a) => a in SCENARIOS);
 
@@ -554,7 +574,7 @@ const sizes = await bundle();
 const assets = new Map((await buildPage(true)).map((f) => [`/${f.path.replace(/^\.\//, "")}`, f as Blob]));
 const results: Result[] = [];
 for (const name of names.length ? names : ["A", "B", "C"]) {
-  const result = await runScenario(name, seconds, churn, assets);
+  const result = await runScenario(name, seconds, churn, motion, assets);
   console.log(JSON.stringify(result));
   results.push(result);
 }
