@@ -2926,6 +2926,8 @@ const transition = (change: () => void, diff: OrderDiff) => {
     !document.startViewTransition ||
     drag.on ||
     document.hidden ||
+    /** A transition freezes the page as a snapshot, so an open popover, menu or dialog would stop responding. */
+    document.querySelector("[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog]") ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
     return change();
