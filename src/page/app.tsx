@@ -235,7 +235,6 @@ import {
   sectionHolding,
   clearNames,
   nameRows,
-  OPEN_DIALOG,
   vtName,
   vtSkip,
   type OrderDiff,
@@ -2962,7 +2961,7 @@ let transitions = 0;
 /**
  * Runs `change` as a View Transition, so the rows slide. Rows get a name only during the transition: every row for a
  * user switch (no `diff`), else the rows that change place, enter or leave. Runs `change` at once when a transition
- * cannot or must not play, such as during a drag or while a dialog is open.
+ * cannot or must not play.
  */
 const transition = (change: () => void, diff?: OrderDiff) => {
   const skip = vtSkip(diff);
@@ -2970,7 +2969,6 @@ const transition = (change: () => void, diff?: OrderDiff) => {
     !skip ||
     !document.startViewTransition ||
     drag.on ||
-    document.querySelector(OPEN_DIALOG) ||
     document.hidden ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
@@ -2979,12 +2977,12 @@ const transition = (change: () => void, diff?: OrderDiff) => {
   nameRows(document, skip);
   const id = ++transitions;
   const done = () => id === transitions && clearNames(document);
-  document
-    .startViewTransition(() => {
-      flushSync(change);
-      nameRows(document, skip);
-    })
-    .finished.then(done, done);
+  const started = document.startViewTransition(() => {
+    flushSync(change);
+    nameRows(document, skip);
+  });
+  started.ready.catch(() => {});
+  started.finished.then(done, done);
 };
 
 const ResetButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -3532,7 +3530,7 @@ function App() {
           ? "find"
           : document.querySelector("[data-pr-graph]")
             ? "graph"
-            : document.querySelector(OPEN_DIALOG)
+            : document.querySelector("[role=dialog]:not([data-triage-drawer]), [role=alertdialog]")
               ? "dialog"
               : document.querySelector("[role=menu], [role=listbox]")
                 ? "menu"
