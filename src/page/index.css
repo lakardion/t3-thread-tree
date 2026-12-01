@@ -317,7 +317,7 @@
   height: 100%;
   width: auto;
 }
-[data-list-scroller] * {
+[data-list-scroller] :not(.fixed) {
   view-transition-group: nearest;
 }
 ::view-transition-group-children(list) {

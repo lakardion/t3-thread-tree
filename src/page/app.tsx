@@ -2981,6 +2981,7 @@ const transition = (change: () => void, diff?: OrderDiff) => {
     flushSync(change);
     nameRows(document, skip);
   });
+  /** A skipped transition rejects ready; nothing needs to handle it. */
   started.ready.catch(() => {});
   started.finished.then(done, done);
 };
