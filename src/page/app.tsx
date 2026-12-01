@@ -38,6 +38,7 @@ import { MorphIcon } from "morphicons/react";
 import {
   createContext,
   Fragment,
+  lazy,
   memo,
   useCallback,
   useContext,
@@ -45,6 +46,7 @@ import {
   useMemo,
   useRef,
   useState,
+  Suspense,
   type ComponentProps,
   type Dispatch,
   type ReactNode,
@@ -53,7 +55,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Retouche } from "retouche-dev";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -83,7 +84,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 
 import appIcon from "../../assets/icon.svg" with { type: "text" };
-import retoucheConfig from "../../retouche.config.ts";
 import type { UpdateState } from "../shared/desktop.ts";
 import { hits } from "../shared/find.ts";
 import type { LocalConfig, LocalState, ModelPick, Offered } from "../shared/model.ts";
@@ -4131,12 +4131,19 @@ function App() {
   );
 }
 
+/** Dev only: the production define folds this to null, so the bundle drops the overlay and its config. */
+const DevOverlay = process.env.NODE_ENV === "production" ? null : lazy(() => import("./dev-overlay.tsx"));
+
 /** Hot reload re-runs this module; reuse the root so two roots never share one container. */
 const container = document.getElementById("root")!;
 const root = import.meta.hot ? (import.meta.hot.data.root ??= createRoot(container)) : createRoot(container);
 root.render(
   <>
     <App />
-    <Retouche config={retoucheConfig} />
+    {DevOverlay && (
+      <Suspense fallback={null}>
+        <DevOverlay />
+      </Suspense>
+    )}
   </>,
 );

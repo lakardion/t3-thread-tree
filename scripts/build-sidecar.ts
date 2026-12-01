@@ -7,6 +7,7 @@ const result = await Bun.build({
   compile: { target: "bun-darwin-arm64", outfile: "dist/sidecar/server" },
   /** Drops the dev-only Retouche overlay from the compiled app. */
   define: { "process.env.NODE_ENV": '"production"' },
+  minify: true,
   plugins: [tailwind],
 });
 
