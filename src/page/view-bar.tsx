@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 import { BUILT_IN_VIEWS, type View } from "../shared/views.ts";
+import { Hint } from "./key-hints.tsx";
 import { nameError } from "./saved-views.ts";
 
 export const FILTER_ITEM =
@@ -43,9 +44,20 @@ type PillProps = {
   remove: (id: string) => void;
 };
 
-/** The view pills with the Filter menu and the buttons after them. A view picker takes the place of the pills when they do not fit. */
-export function ViewBar({ children, ...p }: PillProps & { children: ReactNode }) {
+/**
+ * The view pills with the Filter menu and the buttons after them. A view picker takes the place of the pills when they
+ * do not fit. `listOpen` opens the view list: the picker's menu, else the same menu under the active pill.
+ */
+export function ViewBar({
+  children,
+  listOpen,
+  setListOpen,
+  ...p
+}: PillProps & { children: ReactNode; listOpen: boolean; setListOpen: (open: boolean) => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const pillsRef = useRef<HTMLDivElement>(null);
+  /** Where the list sits while it opens from the pills: over the active pill. */
+  const [anchor, setAnchor] = useState<{ left: number; width: number } | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const sizerRef = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(true);
@@ -66,13 +78,40 @@ export function ViewBar({ children, ...p }: PillProps & { children: ReactNode })
     ro.observe(sizerRef.current!);
     return () => ro.disconnect();
   }, [measure]);
+  useLayoutEffect(() => {
+    const pill = listOpen ? pillsRef.current?.querySelector<HTMLElement>('[aria-checked="true"]') : null;
+    setAnchor(pill ? { left: pill.offsetLeft, width: pill.offsetWidth } : null);
+  }, [listOpen]);
   const pills = <Pills {...p} />;
+  /** Read in the render that opens the list, so it follows the CSS: the picker shows when the pills do not. */
+  const picker = !fits || matchMedia("(width < 62rem)").matches;
   return (
     <div ref={boxRef} className="flex min-w-0 flex-1 items-center gap-x-4 max-compact:gap-x-2">
       <div ref={slotRef} className="flex min-w-0">
-        <div className={cn("flex min-w-0 max-wide:hidden", !fits && "hidden")}>{pills}</div>
+        <div ref={pillsRef} className={cn("relative flex min-w-0 max-wide:hidden", !fits && "hidden")}>
+          {pills}
+          <DropdownMenu modal={false} open={listOpen && !picker && !!anchor} onOpenChange={setListOpen}>
+            <DropdownMenuTrigger asChild>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-0 h-full"
+                style={{ left: anchor?.left, width: anchor?.width }}
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="min-w-52"
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                pillsRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+              }}
+            >
+              <ViewListItems {...p} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         <div className={cn("min-w-0", fits ? "hidden max-wide:flex" : "flex")}>
-          <Picker {...p} />
+          <Picker {...p} open={listOpen && picker} setOpen={setListOpen} />
         </div>
         {/** Gives the natural width of the pills. It takes no room and no scroll width. */}
         <div className="relative h-0 w-0 overflow-hidden">
@@ -85,6 +124,13 @@ export function ViewBar({ children, ...p }: PillProps & { children: ReactNode })
     </div>
   );
 }
+
+const ViewHint = ({ on }: { on: boolean }) =>
+  on && (
+    <Hint surface="header" className="-top-2 -right-2">
+      v
+    </Hint>
+  );
 
 const Dot = ({ on }: { on: boolean }) =>
   on && <span aria-hidden title="Modified" className="size-1.5 flex-none rounded-full bg-primary" />;
@@ -107,6 +153,7 @@ function Pills({ views, active, modified, needs, pick, rename, remove }: PillPro
             <ToggleGroupItem key={v.id} value={v.id} className={cn(PILL, "gap-1.5")}>
               {v.name}
               {dot}
+              <ViewHint on={v.id === active} />
             </ToggleGroupItem>
           );
         if (v.id === "needs")
@@ -136,6 +183,7 @@ function Pills({ views, active, modified, needs, pick, rename, remove }: PillPro
                 )}
               </span>
               {dot}
+              <ViewHint on={v.id === active} />
             </ToggleGroupItem>
           );
         /** Every saved pill has the menu wrapper, so the tree stays the same when it becomes active. The menu opens only on the active pill. */
@@ -160,6 +208,7 @@ function Pills({ views, active, modified, needs, pick, rename, remove }: PillPro
               >
                 <span className="truncate">{v.name}</span>
                 {dot}
+                <ViewHint on={v.id === active} />
               </ToggleGroupItem>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -179,48 +228,60 @@ function Pills({ views, active, modified, needs, pick, rename, remove }: PillPro
   );
 }
 
-function Picker({ views, active, modified, needs, pick, rename, remove }: PillProps) {
+/** The view list: one radio item for each view, and for a saved active view Rename and Delete. */
+function ViewListItems({ views, active, needs, pick, rename, remove }: PillProps) {
   const current = views.find((v) => v.id === active) ?? views[0];
   const saved = !BUILT_IN_VIEWS.some((v) => v.id === current.id);
   return (
-    <DropdownMenu modal={false}>
+    <>
+      <DropdownMenuRadioGroup value={active} onValueChange={pick}>
+        {views.map((v, i) => (
+          <div key={v.id}>
+            {i === BUILT_IN_VIEWS.length && <DropdownMenuSeparator />}
+            <DropdownMenuRadioItem value={v.id}>
+              <span className="truncate">{v.name}</span>
+              {v.id === "needs" && needs.count > 0 && <span className={COUNT}>{needs.count}</span>}
+            </DropdownMenuRadioItem>
+          </div>
+        ))}
+      </DropdownMenuRadioGroup>
+      {saved && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => rename(current)}>
+            <Pencil />
+            Rename “{current.name}”…
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => remove(current.id)}>
+            <Trash2 />
+            Delete view
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
+function Picker({ open, setOpen, ...p }: PillProps & { open: boolean; setOpen: (open: boolean) => void }) {
+  const current = p.views.find((v) => v.id === p.active) ?? p.views[0];
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button
           size="xs"
           variant="ghost"
           aria-label="Views"
+          aria-keyshortcuts="V"
           className="h-7 max-w-32 min-w-0 gap-1.5 rounded-full border bg-accent text-sm text-foreground"
         >
           <span className="truncate">{current.name}</span>
-          <Dot on={modified} />
+          <Dot on={p.modified} />
           <ChevronDown />
+          <ViewHint on />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-52">
-        <DropdownMenuRadioGroup value={active} onValueChange={pick}>
-          {views.map((v, i) => (
-            <div key={v.id}>
-              {i === BUILT_IN_VIEWS.length && <DropdownMenuSeparator />}
-              <DropdownMenuRadioItem value={v.id}>
-                <span className="truncate">{v.name}</span>
-                {v.id === "needs" && needs.count > 0 && <span className={COUNT}>{needs.count}</span>}
-              </DropdownMenuRadioItem>
-            </div>
-          ))}
-        </DropdownMenuRadioGroup>
-        {saved && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => rename(current)}>
-              <Pencil />
-              Rename “{current.name}”…
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => remove(current.id)}>
-              <Trash2 />
-              Delete view
-            </DropdownMenuItem>
-          </>
-        )}
+        <ViewListItems {...p} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -343,10 +343,11 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 - Header, one line that wraps: the title "Thread tree" (15 px, semibold), the header counts, the view pills, then at the right the "Reset order" button, the "show settled" switch and the theme choice. "Reset order" is a ghost `sm` button. It shows only when the user has a stored order. A click clears the stored order.
 - The banner is below the header, as now.
 - **Narrow screens, header.** The header fits one row from 468 px up. The widths are the `compact` (840 px) and `narrow` (720 px) breakpoints (see "Narrow screens").
-  - **840 px and up:** the title, the view pills, Triage and look-done with labels, the toolbar (fold all, Display), PR graph and Settings.
-  - **Below 840 px (`max-compact:`):** the toolbar stays as it is. Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
+  - **840 px and up:** the title, the view pills, the Filter and Display buttons, fold all, Triage and look-done with labels, then at the right PR graph and Settings.
+  - **Below 840 px (`max-compact:`):** Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
   - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg`, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
   - **Below 992 px (`max-wide:`):** the view picker takes the place of the view pills. It also takes their place at any width where the pills do not fit.
+  - **Below 560 px (`max-tight:`):** the Display button hides. The Filter menu ends with a footer item "Display…" (`SlidersHorizontal`, after a separator line) that opens the Display popover. The popover anchors to the Filter and Display group, so it opens under the group with the button hidden. The `D` key opens the menu with focus on that item.
   - The header stays outside the scrolling list, so it is always visible.
   - Below 468 px (phone), the header can wrap to 2 rows.
 - A fold that closes at the end of the list or the Settings panel keeps its header in place: the lost height stays as blank room at the end, given back as you scroll up.
@@ -681,7 +682,7 @@ The `?` dialog of SPEC.md › UI › Key list. Variant A of the prototype of map
 
 Add components with the shadcn CLI. Status icons, washes, edges and the stack rail are plain Tailwind classes and the CSS in this spec.
 
-**Key hints.** A key hint is a small, muted `Kbd` in the `sm` size: `h-4 min-w-4`, 10 px text, `text-muted-foreground`. It floats over the corner of its control, with a 1 px border, the popover background and a small shadow. The row pill uses the same border, background and shadow. The Find bar and the legend bar use the Find bar look instead: `bg-popover/95`, `shadow-md` and a backdrop blur. A hint takes no space. Every key cap is mono. The rules are in [SPEC.md](SPEC.md) › UI › Key hints.
+**Key hints.** The header hints are `v` on the active pill or the view picker, `f` on Filter, `D` on Display, and `⌘S` and `⌘⇧S` on Save and Save as new. A key hint is a small, muted `Kbd` in the `sm` size: `h-4 min-w-4`, 10 px text, `text-muted-foreground`. It floats over the corner of its control, with a 1 px border, the popover background and a small shadow. The row pill uses the same border, background and shadow. The Find bar and the legend bar use the Find bar look instead: `bg-popover/95`, `shadow-md` and a backdrop blur. A hint takes no space. Every key cap is mono. The rules are in [SPEC.md](SPEC.md) › UI › Key hints.
 
 ## Data
 

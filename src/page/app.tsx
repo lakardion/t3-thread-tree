@@ -64,7 +64,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -100,7 +100,7 @@ import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
 import { ChipRow, FilterMenu, type FilterModel } from "./filter-menu.tsx";
 import { linearParams, setCondition } from "./filter.ts";
-import { FindDialog, FIND_KEY, MAC } from "./find.tsx";
+import { FindDialog, FIND_KEY, MAC, SAVE_AS_KEY, SAVE_KEY } from "./find.tsx";
 import {
   ago,
   agoAt,
@@ -638,11 +638,15 @@ function DisplayRow({
 }
 
 /**
- * The Display popover: Group by, Subgroup by and Ordering. A dot shows when a choice is not the default. "Linear
- * project" stays disabled until the server holds a working Linear key. "Watched label" shows only while Watched labels
- * are set. Subgroup by is disabled with Group by None and never offers the Group by facet.
+ * The Display popover: Group by, Subgroup by and Ordering. `children` and the button form the control group that the
+ * popover anchors to, so it opens under the group while the button is hidden below 560 px. A dot shows when a choice is
+ * not the default. "Linear project" stays disabled until the server holds a working Linear key. "Watched label" shows
+ * only while Watched labels are set. Subgroup by is disabled with Group by None and never offers the Group by facet.
  */
 function DisplayPopover({
+  open,
+  onOpenChange,
+  children,
   group,
   setGroup,
   subgroup,
@@ -653,6 +657,9 @@ function DisplayPopover({
   linearKey,
   hasLabels,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
   group: GroupChoice;
   setGroup: (g: GroupChoice) => void;
   subgroup: SubgroupBy;
@@ -666,23 +673,37 @@ function DisplayPopover({
   const changed = group !== "none" || subgroup !== "off" || sortBy !== "manual";
   const { tip, onCloseAutoFocus } = useQuietTip();
   return (
-    <Popover>
-      <Tooltip {...tip}>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Display" className="relative pointer-coarse:min-h-11">
-              <SlidersHorizontal />
-              {changed && (
-                <>
-                  <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
-                  <span className="sr-only">Changed</span>
-                </>
-              )}
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Display</TooltipContent>
-      </Tooltip>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverAnchor asChild>
+        <div className="flex items-center gap-1">
+          {children}
+          <Tooltip {...tip}>
+            <TooltipTrigger asChild>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Display"
+                  aria-keyshortcuts="Shift+D"
+                  className="relative max-tight:hidden pointer-coarse:min-h-11"
+                >
+                  <SlidersHorizontal />
+                  {changed && (
+                    <>
+                      <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
+                      <span className="sr-only">Changed</span>
+                    </>
+                  )}
+                  <Hint surface="header" className="-top-2 -right-2">
+                    D
+                  </Hint>
+                </Button>
+              </PopoverTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Display (D)</TooltipContent>
+          </Tooltip>
+        </div>
+      </PopoverAnchor>
       <PopoverContent align="end" className="grid w-80 gap-2.5 p-0 pt-3" onCloseAutoFocus={onCloseAutoFocus}>
         <div className="grid gap-2.5 px-3">
           <DisplayRow
@@ -3078,6 +3099,10 @@ function App() {
     [],
   );
   const [nameDialog, setNameDialog] = useState<{ rename?: View } | null>(null);
+  const [viewList, setViewList] = useState(false);
+  /** The Filter menu is open, and the item that takes focus. */
+  const [filterOpen, setFilterOpen] = useState<{ at: "search" | "display" } | null>(null);
+  const [displayOpen, setDisplayOpen] = useState(false);
   /** A failed first load tries again every 5 s: until a load works, no view can be written or edited. */
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -3504,6 +3529,12 @@ function App() {
     t3cli,
     looksDone: lookDone.length,
     live,
+    views,
+    viewId: currentView.id,
+    canSave: modified && !!savedViews,
+    isSaved: isSavedView,
+    openView,
+    saveCurrent,
   });
   useEffect(() => {
     latest.current = {
@@ -3514,6 +3545,12 @@ function App() {
       t3cli,
       looksDone: lookDone.length,
       live,
+      views,
+      viewId: currentView.id,
+      canSave: modified && !!savedViews,
+      isSaved: isSavedView,
+      openView,
+      saveCurrent,
     };
   });
   /** A thread that left the Settled list: revealed and focused once its row is in the tree. */
@@ -3584,7 +3621,9 @@ function App() {
         field: field && !(e.key === "?" && el instanceof HTMLInputElement && !el.value && el.closest("[data-find]")),
         panel: settingsOpenRef.current,
         overlay,
+        modified: latest.current.canSave,
       });
+      /** Cmd+S and Cmd+Shift+S keep the browser default in Triage, because they never reach a branch below. */
       if (action === null || (triageRef.current && action !== "find" && action !== "undo" && action !== "keys")) return;
       if (action === "keys") {
         e.preventDefault();
@@ -3641,6 +3680,25 @@ function App() {
         if (!stop) return;
         if (action === "menu") openMenu(stop);
         else graphStop(stop);
+      } else if (action === "views" || action === "filter" || action === "display") {
+        e.preventDefault();
+        if (action === "views") setViewList(true);
+        else if (action === "filter") setFilterOpen({ at: "search" });
+        else if (matchMedia("(width < 35rem)").matches) setFilterOpen({ at: "display" });
+        else setDisplayOpen(true);
+      } else if (action === "prevView" || action === "nextView" || action === "pickView") {
+        e.preventDefault();
+        const l = latest.current;
+        const step = action === "nextView" ? 1 : -1;
+        const to =
+          action === "pickView"
+            ? l.views[Number(e.key) - 1]
+            : l.views[(l.views.findIndex((v) => v.id === l.viewId) + step + l.views.length) % l.views.length];
+        if (to && to.id !== l.viewId) l.openView(to.id);
+      } else if (action === "save" || action === "saveAs") {
+        e.preventDefault();
+        if (action === "save" && latest.current.isSaved) latest.current.saveCurrent();
+        else setNameDialog({});
       } else if (action === "graphAll") {
         setGraphScope("all");
       } else if (action === "send") {
@@ -3867,14 +3925,12 @@ function App() {
           pick={(id) => id !== currentView.id && openView(id)}
           rename={(w) => setNameDialog({ rename: w })}
           remove={deleteView}
+          listOpen={viewList}
+          setListOpen={setViewList}
         >
-          <FilterMenu m={filter} />
-          <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
-          {lookDoneButton}
-        </ViewBar>
-        <div className="ml-auto flex items-center gap-1">
-          {projects && <FoldAll inner={inner} closed={closed} fold={fold} />}
           <DisplayPopover
+            open={displayOpen}
+            onOpenChange={setDisplayOpen}
             group={groupChoice}
             setGroup={pickGroupBy}
             subgroup={subgroupBy}
@@ -3884,7 +3940,20 @@ function App() {
             reset={resetDisplay}
             linearKey={tree?.linearKey}
             hasLabels={labels.length > 0}
-          />
+          >
+            <FilterMenu
+              m={filter}
+              open={!!filterOpen}
+              onOpenChange={(o) => setFilterOpen(o ? { at: "search" } : null)}
+              at={filterOpen?.at ?? "search"}
+              openDisplay={() => setDisplayOpen(true)}
+            />
+          </DisplayPopover>
+          {projects && <FoldAll inner={inner} closed={closed} fold={fold} />}
+          <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
+          {lookDoneButton}
+        </ViewBar>
+        <div className="ml-auto flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -3925,13 +3994,25 @@ function App() {
               size="xs"
               variant={isSavedView ? "outline" : "default"}
               disabled={!savedViews}
+              aria-keyshortcuts={MAC ? "Meta+Shift+S" : "Control+Shift+S"}
               onClick={() => setNameDialog({})}
             >
               Save as new…
+              <Hint surface="header" className="-top-2 -right-2">
+                {SAVE_AS_KEY}
+              </Hint>
             </Button>
             {isSavedView && (
-              <Button size="xs" disabled={!savedViews} onClick={saveCurrent}>
+              <Button
+                size="xs"
+                disabled={!savedViews}
+                aria-keyshortcuts={MAC ? "Meta+S" : "Control+S"}
+                onClick={saveCurrent}
+              >
                 Save
+                <Hint surface="header" className="-top-2 -right-2">
+                  {SAVE_KEY}
+                </Hint>
               </Button>
             )}
           </>

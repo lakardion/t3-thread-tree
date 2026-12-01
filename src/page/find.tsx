@@ -27,6 +27,8 @@ export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 export const FIND_KEY = MAC ? "⌘K" : "Ctrl+K";
 export const SEND_KEY = MAC ? "⌘↵" : "Ctrl+↵";
 export const UNDO_KEY = MAC ? "⌘Z" : "Ctrl+Z";
+export const SAVE_KEY = MAC ? "⌘S" : "Ctrl+S";
+export const SAVE_AS_KEY = MAC ? "⌘⇧S" : "Ctrl+Shift+S";
 
 /** The most threads that the empty query lists. */
 const RECENT_MAX = 8;
