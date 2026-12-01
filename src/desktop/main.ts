@@ -113,6 +113,7 @@ function startServer(port: number, PATH: string, attempt: number) {
     T3_TOKEN_FILE: dataFile("token"),
     LINEAR_KEY_FILE: dataFile("linear-key"),
     VIRTUAL_LINKS_FILE: dataFile("virtual-links"),
+    VIEWS_FILE: dataFile("views"),
     APP_VERSION: app.getVersion(),
     WORKFLOWS_VERSION_FILE: dataFile("workflows-version"),
   };

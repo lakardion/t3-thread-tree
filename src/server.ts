@@ -53,6 +53,7 @@ import {
   USERDATA,
 } from "./server/t3.ts";
 import { parseToken, readToken, tokenResponse, writeToken } from "./server/token.ts";
+import { viewsRoutes } from "./server/views.ts";
 import { nextLinks, readLinks, serializeLinks, writeLinks } from "./server/virtual-links.ts";
 import {
   type About,
@@ -226,6 +227,8 @@ const linear = parseLinear(process.env.LINEAR_WORKSPACE, process.env.LINEAR_TEAM
 const virtualLinksFile =
   process.env.VIRTUAL_LINKS_FILE ?? join(homedir(), ".config", "t3-thread-tree", "virtual-links");
 let links = readLinks(virtualLinksFile);
+
+const viewsFile = process.env.VIEWS_FILE ?? join(homedir(), ".config", "t3-thread-tree", "views");
 
 const treeFor = (
   settled: boolean,
@@ -632,6 +635,7 @@ const server = Bun.serve({
     "/models": { GET: async () => Response.json(await models.offered()) },
     ...send.routes,
     ...localModelRoutes(localModelFile),
+    ...viewsRoutes(viewsFile),
     ...pickRoutes(pickFile, () => {
       if (!readPickFile(pickFile).catchUp) catchUp.clear();
       changed();
