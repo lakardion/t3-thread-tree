@@ -220,15 +220,18 @@ export function treeStore() {
     },
     /**
      * Opens the stream. A frame equal to the last one only sets the time of the last push. Another frame is shared with
-     * the current tree and derived once; its row order decides whether `transition` wraps the commit.
+     * the current tree and derived once; after the first frame, its row order decides whether `transition` wraps the
+     * commit.
      */
     connect: (o: {
       url: string;
       onState: (s: LiveState, lastPush: string | null) => void;
       transition: (change: () => void, diff: OrderDiff) => void;
       open?: () => EventSource;
-    }) =>
-      liveStream({
+    }) => {
+      /** The first frame of a stream may hold another grouping (a new URL), so it commits with no transition. */
+      let fresh = true;
+      return liveStream({
         open: o.open ?? (() => new EventSource(o.url)),
         onState: (s) => o.onState(s, lastPush),
         onBeat: () => (lastPush = new Date().toISOString()),
@@ -248,10 +251,13 @@ export function treeStore() {
             listeners.forEach((fn) => fn());
           };
           /** Only a change of the row order plays a transition; a push every second while a thread works does not. */
-          if (diff && diff.moved > 0 && prev && prev.conn !== "connecting") o.transition(commit, diff);
+          const first = fresh;
+          fresh = false;
+          if (!first && diff && diff.moved > 0 && prev && prev.conn !== "connecting") o.transition(commit, diff);
           else commit();
         },
-      }),
+      });
+    },
   };
 }
 
