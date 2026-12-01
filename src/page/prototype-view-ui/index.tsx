@@ -3,7 +3,7 @@
  * `?variant=<key>` replaces the "All / Needs you" toggle and the Layout and Group menus
  * with one variant of the View UI. State is in memory only.
  */
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 
 import { variants as claudeVariants } from "./claude.tsx";
@@ -28,7 +28,7 @@ function Switcher({ current }: { current: string }) {
     0,
     ALL.findIndex((v) => v.key === current),
   );
-  const step = (d: number) => go(ALL[(i + d + ALL.length) % ALL.length]!.key);
+  const step = (d: number) => go(ALL[(i + d + ALL.length) % ALL.length].key);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -55,10 +55,8 @@ function Switcher({ current }: { current: string }) {
   );
 }
 
-/** The header slot. The list-top slot is the `#proto-list-top` element that app.tsx renders above the list. */
-export function ViewUiPrototype({ variant }: { variant: string }) {
-  const [listTop, setListTop] = useState<HTMLElement | null>(null);
-  useEffect(() => setListTop(document.getElementById("proto-list-top")), []);
+/** The header slot. `listTop` is the element that app.tsx renders above the list. */
+export function ViewUiPrototype({ variant, listTop }: { variant: string; listTop: HTMLElement | null }) {
   const v = ALL.find((x) => x.key === variant);
   return (
     <>

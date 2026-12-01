@@ -3815,6 +3815,7 @@ function App() {
       : (projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? []);
   const foldClosed = layout === "flat" ? new Set([...closed, ...[...shutSections].map((k) => `sec:${k}`)]) : closed;
   const tabCount = tree ? needsYouThreads(tree.projects, runs).length : 0;
+  const [protoTop, setProtoTop] = useState<HTMLElement | null>(null);
 
   return (
     /** A tooltip covers the row above, so a hoverable one stays open while the pointer moves up. */
@@ -3832,7 +3833,7 @@ function App() {
           />
         </h1>
         {protoVariant ? (
-          <ViewUiPrototype variant={protoVariant} />
+          <ViewUiPrototype variant={protoVariant} listTop={protoTop} />
         ) : (
           <ToggleGroup
             type="single"
@@ -3931,7 +3932,7 @@ function App() {
         data-list-scroller=""
         className={cn("scroll-hold min-h-0 flex-1 overflow-y-auto", projects?.length === 0 && "flex flex-col")}
       >
-        {protoVariant && <div id="proto-list-top" />}
+        {protoVariant && <div ref={setProtoTop} />}
         <Reveal value={stableReveal}>
           <Settles value={settles}>
             {lost && (
