@@ -76,7 +76,7 @@ All three take JSON only (415 for another content type, 400 for a bad body) and 
 
 ### Where they show
 
-- **Needs you.** Each item counts in the Needs-you badge, the tab title, the Dock badge and the menu-bar list. The "Needs you" filter and the tree do not change.
+- **Needs you.** Each item counts in the Needs-you badge, the tab title, the Dock badge and the menu-bar list. The "Needs you" view and the tree do not change.
 - **Open next queue.** Items and threads mix, oldest Wait first. The skip memory keys an item by `id` and `since`: `runId` + `name` + `askedAt` for a question, `runId` + `updatedAt` for a paused run. Open next opens the run page.
 - **Triage card, Run question.** It has the layout of the thread card. The header has the `Workflow` icon and "Run question" in the plan color, "· <workflow>", the Wait, the count and Close. Then the question title and, in muted text, the run title. The choices show as numbered chips. A click or the keys `1` to `9` select one; it does not answer. The field "Reason (optional)…" is the reason. "Answer" and Cmd/Ctrl+Enter send the choice and the reason, and stay off until a choice is selected. On success, the card goes to the next one. On a failure, the card shows the error and stays. With no choices, a box says that T3 takes only a choice and offers "Open run in T3". The footer has "Talk it through" (only when `threadHref` is set; it opens that thread), "Open run in T3" (`o`) and Skip (`j`).
 - **Triage card, Paused run.** The header has the `CirclePause` icon and "Paused run" in the failed color. Under the run title, a muted line says "Waits for you", or "Its workflow version is gone. It cannot resume." for a retired run. The `detail` shows clamped to 3 lines; "Show detail" (`space`) shows all. "Resume" is hidden for a retired run. "Cancel" shows the confirm "Cancel run <title>?" with "Cancel run" and "Keep"; while the call runs, the card says "Cancelling…". "Open run in T3" is there too.
@@ -95,9 +95,9 @@ A **Run** with a **Step thread** shows in the tree as a **run row**. The step th
 
 ### Rules
 
-- **Step threads.** A step thread is never a top-level thread, and never a member of a **Lineage group** (see "Lineage groups"). It is not in the tree, the flat view or the Settled list. It shows only under its run. A subagent or side chat with `workflowRun` stays hidden.
+- **Step threads.** A step thread is never a top-level thread, and never a member of a **Lineage group** (see "Lineage groups"). It is not in the tree, the flat list or the Settled list. It shows only under its run. A subagent or side chat with `workflowRun` stays hidden.
 - **Which runs show.** A run shows when it has at least one step thread, and its status is `running`, `waiting` or `paused`, or one of its step threads is `working`, `starting`, `needs-input` or `plan-ready`. A run that is not in the snapshot counts as ended. Its title is the `workflow` of its first step thread. A run with no step thread is not in the tree. Its question or pause still shows in Needs you, Triage and Up next.
-- **Placement.** A root run has no `parentRunId`, or its parent run does not show. It enters the pool like a top-level thread (see "Placement rules"), in the project of its first step thread (the oldest `createdAt`). Its issue key is the first key in the run title, else the key of its first step thread. Only the Reviews rule (a title that starts with `Review #`) and the Issue key rule claim a run. Lineage group and PR stack skip it. A run that no rule claims is a **Loose thread**.
+- **Placement.** A root run has no `parentRunId`, or its parent run does not show. It enters the pool like a top-level thread (see "Placement rules"), in the project of its first step thread (the oldest `createdAt`). Its issue key is the first key in the run title, else the key of its first step thread. Only the Reviews rule (a title that starts with `Review #`) claims a run. Lineage group and PR stack skip it. A run that no rule claims is a **Loose thread**, which the Linear layout places by its issue key.
 - **Children.** Under a run: all its step threads (from any project, settled or not) and its child runs, to any depth. A child run nests under its parent run and is never placed by itself. A step thread from another project than its run shows a muted project chip. A step thread in a PR stack stays under its run and keeps its stack badge. Its keyless stack mates still go to the stack group. The snooze rules apply to step threads as to threads. Subagents stay hidden (Tree rule 2).
 - **Order.** Children sort by `createdAt` (a child run by `startedAt`), oldest first. A tie goes to the id. A run row drags like a top-level thread in its group. With "Last updated", a run sorts by the newest of its `updatedAt` and the **Last run** of its step threads. The row shows that same time (see "Row time").
 - **Row data.** The status and phrase of the run:
@@ -108,7 +108,7 @@ A **Run** with a **Step thread** shows in the tree as a **run row**. The step th
   - `<step>` is the last step that is running or failed, else the question name. With neither, the phrase is only the word.
   - The `detail` of the run is the tooltip of the phrase. A run row has no PR chips.
 - **Steps.** One line for each step from `workflows.get`: `running` is current, `completed` is done, `failed` is failed. A line shows the step thread whose id is the `threadId` of the step. Else it shows the child run whose `parentStep` is the step name. A child that no line took follows, as a line named by its step. Without fetched steps, the lines are the children in order. There is no pending line, because T3 lists only steps that started.
-- **Flat view.** A run with its children is one unit. In Group by Status, the unit goes to its most urgent section, from the run status and the statuses of its step threads. Group by Linear project places a run by its issue key, like a thread. A run does not count as a thread in a section header.
+- **Flat list.** A run with its children is one unit. It shows in each section that fits the run row or one of its step threads (see "Views and grouping"). A run does not count as a thread in a section header.
 - **Find.** Find matches a run by its title. Enter opens the run page in a new window. A step thread result shows "in <run title>".
 - **Keys.** A run row is a stop. Enter opens the run page. `o`, `l` and `h` fold and unfold its rail. `s` does nothing.
 - **Left out.** A run is not a thread. It never joins Needs you, Open next, Triage or Looks done. Its step threads count as threads. A run row has no Settle and no Send.
@@ -134,7 +134,7 @@ Every spawn tree shows as one **Lineage group** under its **Lineage root**. Only
 - **Edges.** Launch and delegate edges only: the spawner of "Launched-thread lineage" (`t3_thread_launch`, `create_threads`, `delegate_task`, `senderThreadId`). A subagent keeps its native parent and is not in the tree. A **Step thread** stays under its run. It is never a member and never a root. A thread is an **ancestor** of another when it is on that thread's spawner chain.
 - **Lineage root.** The top of a spawner chain: a top-level thread with no spawner. When a spawner id is not in the thread table (archived and deleted rows stay in it), the topmost known thread of the chain is the root. A thread that the user started by hand is its own root, whatever its first message says.
 - **Member.** Each top-level thread with the root on its spawner chain, live or settled. A member stays in the group also when it has an **Issue key**, a `Review #…` title or another project.
-- **Stack mates.** A thread with no Issue key and no spawner, that spawned no thread, joins the group of a member in its PR stack, in stack order. A thread with an Issue key stays in its key group. In a stack with members of two groups, each member stays in its own group, and these stack mates go to the group of the lowest member. A virtual stack thread counts as in the PR stack of its stack unit (see "Virtual stacks").
+- **Stack mates.** A thread with no Issue key and no spawner, that spawned no thread, joins the group of a member in its PR stack, in stack order. A thread with an Issue key places by the later rules, in its PR stack group. In a stack with members of two groups, each member stays in its own group, and these stack mates go to the group of the lowest member. A virtual stack thread counts as in the PR stack of its stack unit (see "Virtual stacks").
 - **When a group shows.** When the root has one or more visible members. A root with no visible member is a plain row and places by the later rules, also when it has a **Map key**.
 - **No split.** A group never splits: not at another Issue key, another project or a sub-map. Research 02 finds no root that spawns unrelated work. A group can hold several maps.
 
@@ -161,7 +161,7 @@ Every spawn tree shows as one **Lineage group** under its **Lineage root**. Only
 
 ### Placement
 
-- **First rule.** The Lineage group rule is always first in the rule chain. It claims each member, and the stack mates of "Members", under the head of the group, before Reviews, PR stack and Issue key can claim them. A member never places by itself.
+- **First rule.** The Lineage group rule is always first in the rule chain. It claims each member, and the stack mates of "Members", under the head of the group, before Reviews and PR stack can claim them. A member never places by itself.
 - **The head.** The root is a normal row and places by the later rules in its own project. The group comes with it. The PR stack rule can claim the root, because the root is not a member. The root then sits in its stack group, and its group comes with it. A snoozed root stays as a muted row.
 - **Lineage header.** When the root is settled, archived or deleted, a **Lineage header** takes the place that the root would have by the later rules. Its id is the root id. It shows also over one visible member, so the id, the fold, the pin and the PR graph button stay the same when a second member comes. The header follows `settledAt` of the root and nothing else. A callback to a settled root brings back the row only when T3 unsettles the thread.
 - **Map header.** A **Map header** heads a **Map label** whose anchor row does not show:
@@ -196,12 +196,11 @@ Every group uses one **group rail**. The color and the icon tell a plain lineage
 - **Fold.** The group fold hides the rail and the members. The head stays. The closed state is saved in `thread-tree:closed` under the root id, also while the Lineage header shows. A nested map label folds under its map thread id. A Map header under a root of several maps uses `map:<key>`.
 - **Keys.** The group fold and each header fold are stops. On a root row and a map thread row, `o`, `l` and `h` act on the fold. On a header, Enter folds and unfolds, and `s` does nothing. `g` works on a head that has a graph scope (see "Row actions" › Keys).
 
-### Flat view
+### Flat list
 
-- **One unit.** The head and all members, nested by spawner chain, never split over sections, in every "Group by" choice. A header shows at the head of the unit, as a run row does. It does not count as a thread in a section header. Rails and nested map labels show as in the tree.
-- **Group by Status.** The unit goes to the section of its most urgent member, the root included. The other members are context rows. As in a PR stack, a row folds when it and all its subthreads are context rows, and a "+N other threads" button shows them. In the waiting sections, the unit sorts by the oldest Wait of its members.
+- **One unit.** The head and all members, nested by spawner chain, never split over sections, in every Group by choice. A header shows at the head of the unit, as a run row does. It does not count as a thread in a section header. Rails and nested map labels show as in the tree.
+- **Sections.** The unit shows in each section that one of its members fits, the root included (see "Views and grouping"). The other members are context rows. As in a PR stack, a row folds when it and all its subthreads are context rows, and a "+N other threads" button shows them. In the waiting sections, the unit sorts by the oldest Wait of its members.
 - **Group by None.** The unit sits at its place in the flat order.
-- **Group by Linear project.** The unit goes to the section of its head, as in the Linear tree.
 
 ### Linear tree
 
@@ -409,7 +408,7 @@ The look is in [DESIGN-SPEC.md](DESIGN-SPEC.md) › PR graph.
 - PRs of a gone thread in a markdown-ticket map, or with no Issue key in its title: no key query finds them.
 - Local-only gh stacks: T3 knows only the stacks on GitHub.
 - A graph button on a project header, and a stored last scope.
-- A graph for a group that is not a project, a map or a Lineage group, such as a PR stack or an Issue key group.
+- A graph for a group that is not a project, a map or a Lineage group, such as a PR stack.
 - Any change to the `t3-map-pr-graph` skill.
 
 ## Start workflow
@@ -610,25 +609,25 @@ A **top-level thread** has no native `parentThreadId`. A **subagent** has `relat
 
 1. **Visible.** A top-level, non-archived thread is visible when `settledAt` is null, whatever its status. No recency window applies. Settled threads are never in the tree, except the held rows of a stack rail (see "Virtual stacks" › Stack hold). A step thread (a thread with `workflowRun`) is never a top-level thread; it shows only under its run (see "Runs in the tree"). The settled toggle shows them in the Settled list.
 2. **Subagents are not shown.** The tree holds top-level threads only. It shows no subagent rows, counts or signals.
-3. **Snoozed** threads stay visible, unless "Show snoozed threads" is off. They are shown muted, with their wake time. When it is off, a page filter hides them. A snoozed thread with a visible subthread stays as a muted context row.
+3. **Snoozed** threads are in the tree. They are shown muted, with their wake time. The "All" view leaves them out; in a matched block they show as Context rows (see "Views and grouping").
 4. **Issue key:** the first match of `/\b[A-Z][A-Z0-9]+-\d+\b/` in the title of a top-level thread. `Review #15708 JED-4319` gives `JED-4319`.
 5. **Visible spawner:** start at the thread's spawner and go up the spawner chain. Skip threads that are not visible, and stop at the first visible one. If no thread in the chain is visible, the thread has no visible spawner.
 6. **Placement.** A thread is always placed in its own `projectId`, except a member of a **Lineage group**, which goes into its group (see "Lineage groups"). The chain of **Placement rules** decides the rest (see "Placement rules").
 7. **Launcher threads** get no special rule.
-8. **PR stack:** it adds no level to the tree. Each thread in a stack shows a badge with its position, for example `⧉ 3/6`. Key groups and the stack group in one project that share a stack sit next to each other, in stack order. A group with no PR of its own in the stack goes after the others.
+8. **PR stack:** it adds no level to the tree. Each thread in a stack shows a badge with its position, for example `⧉ 3/6`. A Lineage group and the stack group in one project that share a stack sit next to each other, in stack order. A group with no PR of its own in the stack goes after the others.
    - Stack membership: the thread's open PRs with `source` `created`, `stack` or `agent`, and every PR that T3 lists in the stack layers of those PRs, merged ones too. A stack of fewer than 2 such PRs is not a stack. A stack forms only inside one host and repository, because PR numbers are unique only there.
    - Stack order: as computed by `build.py` on branch `prototype/005-tree-ui`.
    - Virtual and joined stacks: a PR based on the head of a stack PR adds to that stack, at any depth (see "Virtual stacks"). Its row shows a `⑂` or `⧉` chip in place of the position badge.
 9. **Order:**
    - Projects are sorted by their oldest thread, oldest first.
-   - In a project, the groups (Reviews, issue-key groups, PR stack groups, Lineage groups) and the **Loose threads** form one list. It is sorted by the oldest thread of each item, oldest first, with stack mates kept together at the slot of the oldest member. No item has a fixed first or last place.
+   - In a project, the groups (Reviews, PR stack groups, Lineage groups) and the **Loose threads** form one list. It is sorted by the oldest thread of each item, oldest first, with stack mates kept together at the slot of the oldest member. No item has a fixed first or last place.
    - Threads and nested threads are sorted by `createdAt`, oldest first. A tie goes to the thread id.
    - A new item goes at the end of its list. A status change, a new PR or a new run does not move a row.
    - The user can reorder project cards, the items of a project list (a stack run moves as one block), review groups and top-level threads by drag. A Lineage group moves as one block with its head (see "Lineage groups"). The page stores the order of each list in `localStorage`. An id that is not in the stored list goes after the stored ones, in base order. Ids that no longer exist drop out. Subthreads keep the base order. No drag crosses lists.
    - A **Pin** puts an item at the top of its own list (see "Pins"). A drag works inside the pinned part or inside the unpinned part of a list.
    - A save keeps only the ids of the current view. Settled threads, held rows included, are never in the stored order.
    - A live push during a drag does not change the dragged list until the drop.
-   - A row drags only where its handle shows: "Manual" sort, a list of two or more units, not on a PR stack rail, and not in the waiting sections of the grouped flat view.
+   - A row drags only where its handle shows: "Manual" sort, a list of two or more units, not on a PR stack rail, and not in the waiting sections of the flat list.
 
 ## Placement rules
 
@@ -640,45 +639,41 @@ The server places every thread with one ordered chain of **Placement rules**. Th
 
 - **Pool.** The **Pool** starts as the visible top-level threads (Tree rules 1 to 3) and the root runs (see "Runs in the tree").
 - **Claim.** Each rule that is on gets the pool, in chain order. It claims a set of threads, each one `into` a group or `under` a row (a group head). A claimed thread leaves the pool. So the first claim wins, and a thread never has two places. A rule reads facts (stacks, keys, spawner chain, maps, Linear data) and never changes a node. The Lineage group rule can also add Lineage headers, which the later rules place.
-- **Loose thread.** A thread that no rule claims is a **Loose thread**. It sits directly under its project (project layout) or at the top level (Linear layout).
+- **Loose thread.** A thread that no rule claims is a **Loose thread**. It sits directly under its project (project layout). In the Linear layout, its issue key places it in its Linear project and milestone, else in "No project"; with no key it sits at the top level.
 - **Module.** One deep module, `place(input, rules, layout)`, on the server. It holds the facts, the rule list and the two layouts. A developer adds a rule in the rule list only. Rule ids and labels for Settings are in a shared module with no logic.
 
 ### Rules
 
-| Rule          | Id        | It claims                                                                                                                           | Place in the chain                                                | Default |
-| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
-| Lineage group | `lineage` | Each member of a **Lineage group**, and the stack mates of a member, under the group head (see "Lineage groups").                   | Always first: it adds the Lineage headers that later rules place. | On      |
-| Reviews       | `review`  | A thread whose title starts with `Review #` into Reviews: into the subgroup of its issue key, or directly into Reviews with no key. | The user can reorder it.                                          | On      |
-| PR stack      | `stack`   | The threads of a PR stack (Tree rule 8), with its virtual and joined stacks. A stack outranks the spawner.                          | The user can reorder it.                                          | On      |
-| Issue key     | `key`     | A thread with an issue key (Tree rule 4) into the group of its key.                                                                 | The user can reorder it.                                          | On      |
+| Rule          | Id        | It claims                                                                                                         | Place in the chain                                                | Default |
+| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
+| Lineage group | `lineage` | Each member of a **Lineage group**, and the stack mates of a member, under the group head (see "Lineage groups"). | Always first: it adds the Lineage headers that later rules place. | On      |
+| Reviews       | `review`  | A thread whose title starts with `Review #` into Reviews.                                                         | The user can reorder it.                                          | On      |
+| PR stack      | `stack`   | The threads of a PR stack (Tree rule 8), with its virtual and joined stacks. A stack outranks the spawner.        | The user can reorder it.                                          | On      |
 
-- **PR stack, project layout.** A stack thread with an issue key goes to its own key group while the Issue key rule is on. The other stack threads go to `Project › PR stack #<n>`, where `<n>` is the bottom open PR of the stack, or the first PR in the T3 stack layers when no PR is open. All keyless threads of one stack share this group, and it gets the stack rail. For virtual and joined stacks, see "Virtual stacks" › Placement.
+- **PR stack, project layout.** The stack threads go to `Project › PR stack #<n>`, where `<n>` is the bottom open PR of the stack, or the first PR in the T3 stack layers when no PR is open. All threads of one stack share this group, and it gets the stack rail. For virtual and joined stacks, see "Virtual stacks" › Placement.
 - **PR stack rail folds.** Merged rows show by default. The merged fold (`merged:<stack id>` in `thread-tree:closed`) hides them: they become one pile at the place of the first merged row, shown as up to 4 purple dots and the caption "N merged". The same count shows in the header as one button. A closed rail keeps the threads of its two bottom open PRs. Its other rows become one pile with the caption "N more". A click on a pile opens the rail and the merged fold. A click on the dot of a merged row sets the merged fold; a click on the dot of another row closes an open rail. A rail in a Lineage group or in the flat list has no chevron. It folds through its dots and piles. "Collapse all" and "Show in tree" set the merged fold with the rail fold; "Show in tree" also opens the branch folds of the unit. A stack unit adds branch rows and branch folds, and piles skip held rows (see "Virtual stacks" › Folds).
 - **PR stack, Linear layout.** The lowest free stack thread that has an issue key and is not a review places the full stack. Each other stack thread uses the key of that thread in the Linear layout. The candidates are the parent gh stack threads in stack order, then the threads of virtual and joined stacks in unit order (see "Virtual stacks"). A stack with no such thread is a set of loose threads.
-- **Runs.** A run enters the pool. Lineage group and PR stack skip it, so only Reviews and Issue key place it.
+- **Runs.** A run enters the pool. Lineage group and PR stack skip it, so only Reviews places it.
 - **Not rules.** Visibility (Tree rules 1 to 3), runs, loose threads, the Linear project and milestone levels, drag order, sort, sections and pins.
 
 ### Layouts
 
 The rule chain is the same for all views. A layout turns the claims into groups.
 
-| Claim        | Project layout                                                  | Linear layout                                                                                                                                |
-| ------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reviews      | `Project › Reviews › <key>`, or `Project › Reviews` with no key | Reviews at the top level, with the same subgroups                                                                                            |
-| Issue key    | `Project › <key>`                                               | Linear project › milestone, else "No milestone". With no Linear project, no answer yet, or an issue that Linear does not know: "No project". |
-| PR stack     | See "PR stack, project layout"                                  | See "PR stack, Linear layout"                                                                                                                |
-| Under a row  | A nested row                                                    | A nested row                                                                                                                                 |
-| Loose thread | Directly under the project                                      | At the top level                                                                                                                             |
+| Claim        | Project layout                 | Linear layout                                                                                                                                                                                  |
+| ------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviews      | `Project › Reviews`            | Reviews at the top level                                                                                                                                                                       |
+| PR stack     | See "PR stack, project layout" | See "PR stack, Linear layout"                                                                                                                                                                  |
+| Under a row  | A nested row                   | A nested row                                                                                                                                                                                   |
+| Loose thread | Directly under the project     | With an issue key: Linear project › milestone, else "No milestone". With no Linear project, no answer yet, or an issue that Linear does not know: "No project". With no key: at the top level. |
 
-The flat view and the Linear sections use the output of a layout and place nothing.
+The flat list uses the output of a layout and places nothing.
 
 ### Rule order
 
-- The default order is Lineage group, Reviews, PR stack, Issue key. There are no fixed group places.
-- Only two swaps change the tree:
-  - Reviews below PR stack: a review thread in a PR stack shows in its stack, not in Reviews.
-  - Issue key above PR stack: a stack thread with a key goes to its key group. In the Linear tree it goes to its own milestone, and the stack can split. Stack mates with no key stay in the stack.
-- A rule that is off claims nothing. Its threads fall to the next rules. Lineage group off: no Lineage group shows, and no thread nests under its spawner. Reviews off: a review places by its key. PR stack off: no stack group or virtual stack shows, and the Linear tree has no stack placer. The stack badge and the stack rail data stay. Issue key off: no key group shows; the Linear tree shows little.
+- The default order is Lineage group, Reviews, PR stack. There are no fixed group places.
+- Only one swap changes the tree: Reviews below PR stack. A review thread in a PR stack then shows in its stack, not in Reviews.
+- A rule that is off claims nothing. Its threads fall to the next rules. Lineage group off: no Lineage group shows, and no thread nests under its spawner. Reviews off: a review places by the later rules. PR stack off: no stack group or virtual stack shows, and the Linear tree has no stack placer. The stack badge and the stack rail data stay.
 - No combination is invalid. Settings shows a hint and blocks nothing.
 
 ### Groups
@@ -692,15 +687,13 @@ The flat view and the Linear sections use the output of a layout and place nothi
 - **Storage.** `localStorage` key `thread-tree:rules`: the rule ids in chain order, each with its switch. With no saved value, the page uses the defaults. A saved `map` or `nest` id reads as in "Lineage groups" › Migration.
 - **Stream.** The page sends `rules=<ids>` on `/events`: the ids of the rules that are on, in chain order, joined with `,`. An empty value means that all rules are off. It replaces `nest=1`. The value joins the stream cache key, so the server builds one tree for each set.
 - **Server check.** With no `rules` parameter, the server uses the default chain. It ignores an unknown or a repeated id. It always puts `lineage` first.
-- **Grouping section.** Settings has a **Grouping** section between View and Setup. One list of four rows, in chain order. Each row has the rule name, a one-line hint and a switch at the right.
+- **Grouping section.** Settings has a **Grouping** section between Appearance and Setup. One list of three rows, in chain order. Each row has the rule name, a one-line hint and a switch at the right.
   - Lineage group shows a lock icon. Its hint ends in "Always first.".
-  - Reviews, PR stack and Issue key have drag handles. The user drags them to reorder them.
-  - Hints. Lineage group: "Threads that an agent launched go under the thread that started them." Reviews: "Review threads go in one Reviews group." PR stack: "Threads with stacked PRs go in their stack." Issue key: "Threads go in the group of their issue key."
+  - Reviews and PR stack have drag handles. The user drags them to reorder them.
+  - Hints. Lineage group: "Threads that an agent launched go under the thread that started them." Reviews: "Review threads go in one Reviews group." PR stack: "Threads with stacked PRs go in their stack."
   - Under the list, one line says "A thread goes to the first rule that fits it, top to bottom." Below it, one plain line for each difference from the default, else "Default placement.":
     - Reviews below PR stack: "A review thread in a PR stack shows in its stack, not in Reviews."
-    - Issue key above PR stack: "A stack thread with a key goes to its key group" (Linear tree: "to its own milestone"). "Stack mates without a key stay in the stack."
-    - One line for each of Lineage group, Reviews, PR stack and Issue key that is off.
-  - In the Linear tree with Issue key off, a warning box under the list says that the Linear tree groups by issue key, and that most threads then show as loose threads. It does not block the change.
+    - One line for each of Lineage group, Reviews and PR stack that is off.
   - A change applies at once. There is no Save button.
 
 ## Virtual stacks
@@ -732,13 +725,12 @@ GitHub changes the base of a nested PR when the branch of its parent PR is delet
 
 ### Placement
 
-- **Project layout.** A keyless thread of a virtual or joined stack goes to `PR stack #<n>` of its stack unit. This group shows also when every thread of the parent gh stack has an issue key and sits in its key group. A thread with an issue key goes to its key group while the Issue key rule is on.
+- **Project layout.** A thread of a virtual or joined stack goes to `PR stack #<n>` of its stack unit.
 - **Lineage group.** A virtual stack thread counts as in the PR stack of its unit for the stack mate rule (see "Lineage groups" › Members). A keyless virtual thread with no spawner, that spawned no thread, joins the group of a gh stack member, on a branch rail of the small stack rail. A virtual thread that is a member of another Lineage group stays there as a plain member, with no branch rail.
 - **Linear layout.** One placer for the stack unit. The candidates are in unit order, so a keyed gh stack thread always wins over a keyed virtual thread (see "PR stack, Linear layout").
-- **Flat view.** The threads of a stack unit are one unit. It never splits over sections. With "Group by Status", it goes to the section of its most urgent row.
-- **Order.** Key groups and the stack group that share a stack unit sit next to each other in unit order.
+- **Flat list.** The threads of a stack unit are one unit. It never splits. It shows in each section that one of its rows fits (see "Views and grouping").
 - **Reviews and runs.** No special case. A `Review #…` thread on a virtual stack PR goes to Reviews by default, and to the stack with Reviews below PR stack. A step thread stays under its run.
-- **PR stack off.** No virtual stack shows. Its threads place by the Issue key rule or are loose threads.
+- **PR stack off.** No virtual stack shows. Its threads are loose threads, unless an earlier rule claims them.
 
 ### Look
 
@@ -759,14 +751,14 @@ GitHub changes the base of a nested PR when the branch of its parent PR is delet
 The stack hold applies to every gh stack, also to one with no virtual stack.
 
 - **Rule.** While one or more threads of a stack unit are not settled, the rail keeps its settled threads as **Held rows**. When the last thread settles, the whole unit leaves the tree at once. It never leaves in parts.
-- **Where.** On every stack rail: the project tree stack group, the stack rail of a Lineage group, the flat view and the Linear layout. It holds rail rows only. A settled thread with an issue key, which sits in its key group, is not held.
+- **Where.** On every stack rail: the project tree stack group, the stack rail of a Lineage group, the flat list and the Linear layout. It holds rail rows only.
 - **Data.** The server gets every settled thread and keeps the settled threads of a unit with live threads before it computes the stacks. A held row has the frozen PR data from when it settled. The rail stops come from the stack layers of the live threads.
 - **Held row.** A context row: a muted title, a faded node on the main rail or a dashed hollow ring on a branch rail, and no Settled chip. Its Row menu has Unsettle in place of Settle. The Settled list still lists it.
 - **Not counted.** A held row is not visible in the sense of Tree rule 1. It does not count for Needs you, the Dock badge, Triage, Open next, Looks done, member and section counts, block time or piles. It claims no place: a rail of held rows only does not show. It does not make a Lineage group show, and is not a pin target. The merged fold hides it as any merged row. A held row that is not merged stays on the rail.
 
 ### Counts, drag, pins and workflows
 
-- **Counts.** A virtual stack thread counts as a member everywhere: the Lineage member count, flat-view section counts, "+N other threads" and the block time of the group.
+- **Counts.** A virtual stack thread counts as a member everywhere: the Lineage member count, flat list section counts, "+N other threads" and the block time of the group.
 - **Drag and pin.** A branch rail row has no drag handle and no pin. It moves and pins with the stack block. A branch rail does not change the stack id or the pin id. A stack pin is still lost when the bottom PR of the parent gh stack merges.
 - **Workflows.** "Start workflow" on the rail header fills `stack` with the parent gh stack PRs only, bottom first. A branch rail has no workflow item of its own.
 
@@ -783,11 +775,11 @@ A row shows the same time that it sorts by.
 
 - **Last run.** The time of a thread for sort and age: `lastRun` (the newest of `activityRunStartedAt`, `latestRunStartedAt` and `latestRunCompletedAt`), else `createdAt` when the thread has no run. Never `updatedAt`, which changes about once a second while a thread works.
 - **Block time.** A row that heads a block (a parent with subthreads, a group head row) sorts by and shows the newest **Last run** of the counted threads of the block.
-- **Counted threads.** The threads that the view shows. Settled threads count only when all threads of the block are settled. A held row never counts (see "Virtual stacks" › Stack hold). Snoozed threads count only while "Show snoozed threads" is on; when all are snoozed, all count. Folded threads still count, so a fold never moves a row.
-- **Headers.** A PR stack rail, an issue-key group, a Lineage header, a Map header and Reviews show no age. They sort by the block time of their threads, and their hover shows "Last run <date> · <title>". Linear project and milestone order does not change with the sort.
+- **Counted threads.** The threads that the view shows. Settled threads count only when all threads of the block are settled. A held row never counts (see "Virtual stacks" › Stack hold). Threads that the view leaves out, snoozed threads under "All" included, count only when no thread of the block matches. Folded threads still count, so a fold never moves a row.
+- **Headers.** A PR stack rail, a Lineage header, a Map header and Reviews show no age. They sort by the block time of their threads, and their hover shows "Last run <date> · <title>". Linear project and milestone order does not change with the sort.
 - **Tooltip of a row age.** "Last run <date>". When another thread of the block gives the time: "Last run <date> · <thread title>". With no run: "Created <date>".
 - **Run row.** It sorts by the newest of its `updatedAt` and the Last run of its step threads, shows that time, and its tooltip is "Last activity <date>".
-- **Scope.** The same time in both sorts, in the tree and the flat view, and in Find (the Recent list and the row age). Details keeps "Updated" and adds a "Last run" line. Details also shows "Status" (the status icon tooltip text) first, and "Age" (the row age tooltip text) before "Updated". The "Last message" line of Details is the Catch-up source.
+- **Scope.** The same time in both sorts, in the tree and the flat list, and in Find (the Recent list and the row age). Details keeps "Updated" and adds a "Last run" line. Details also shows "Status" (the status icon tooltip text) first, and "Age" (the row age tooltip text) before "Updated". The "Last message" line of Details is the Catch-up source.
 
 ## Pins
 
@@ -795,45 +787,141 @@ Source: ticket 04 of the wayfinder map `thread-organization` in the wiki. Propos
 
 The user can **Pin** an item, so that it stays at the top of its own list, whatever the sort. A pin is local to the page. It is not T3's own thread pin, and it is not a placement rule: it orders a list that the server already built.
 
-- **What can be pinned.** What the user can drag: a top-level thread (a loose thread or a run row), a Lineage group, a PR stack run, an issue-key group, Reviews, a Reviews key subgroup, No project, a T3 project card and a Linear project. A subthread, a member of a Lineage group, a stack member and a Linear milestone cannot be pinned. Reviews starts unpinned.
+- **What can be pinned.** What the user can drag: a top-level thread (a loose thread or a run row), a Lineage group, a PR stack run, Reviews, No project, a T3 project card and a Linear project. A subthread, a member of a Lineage group, a stack member and a Linear milestone cannot be pinned. Reviews starts unpinned.
 - **Ids.** A pin uses the drag id of its item. A Lineage group with the map look pins as `map:<key>`, any other as its root id. Both stay when the root settles.
 - **Place.** A pinned item leads its own list, in every view. It never moves to another list, project or section.
   - Status sections: a pinned item leads its own section. In Needs input, Plan ready and Your turn, the pin goes before the Wait order, and Wait order applies inside the pinned part and the unpinned part. The Open next queue and Triage keep pure Wait order.
-  - Flat view: thread and stack pins work. A group pin and a project pin do nothing there, because the flat view has no header for them. With "Group by Linear project", a pinned top-level item leads the sections.
+  - Flat list: thread and stack pins work. A group pin and a project pin do nothing there, because the flat list has no header for them.
 - **Order among pins.** The active sort: drag order in "Manual", Last run in "Last updated". No pin order is stored.
 - **Drag.** A drag works inside the pinned part or inside the unpinned part. A drag never pins or unpins. Pin and unpin never change the stored drag order, so an unpinned item goes back to its old place. "Reset order" keeps the pins.
-- **Sleeping pin.** A pin sleeps while its item is not in the view: settled, snoozed, filtered, nested, or a new group id after a rule change. It wakes when the item comes back. Only Unpin removes a pin. There is no "Clear pins" action, and `prune` of the drag order does not touch pins. A stack pin is lost when the bottom PR of the stack merges, because the stack id changes.
+- **Sleeping pin.** A pin sleeps while its item is not on the page: settled, left out by the view, nested, or a new group id after a rule change. It wakes when the item comes back. Only Unpin removes a pin. There is no "Clear pins" action, and `prune` of the drag order does not touch pins. A stack pin is lost when the bottom PR of the stack merges, because the stack id changes.
 - **Storage.** `localStorage` key `thread-tree:pins`: one set of ids. Not on the server. The Browser version and the Desktop app do not share it.
 - **Control.** A "Pin" / "Unpin" item in the Row menu, and a rose pinned mark on a pinned row, which unpins on click (see "Row actions" › Pinned mark). The key `p` pins or unpins the focused stop. The row-details tag for T3's own pin says "Pinned in T3".
 
+## Views and grouping
+
+Source: wayfinder map `filter-views` in the wiki (`t3-thread-tree/issues/filter-views/`). Research 001 lists the filter and the "Group by" of before. Ticket 002 fixes the facets, ticket 003 the match rules, ticket 004 the group by facet, ticket 005 the views, ticket 008 Group by and Subgroup by, ticket 006 the UI (prototype on branch `prototype/006-view-ui`, variant E).
+
+The main list has two controls. A **View** filters it: a named set of conditions on **Facets**. **Group by** and **Subgroup by** give it its shape. A view holds no group-by, and a change to the group-by does not change the view. Both apply to the main list only. Needs you, Open next, Triage, Looks done, the Needs-you badge, the tab title, the Dock badge, the menu-bar list, the Up next window, the PR graph, Find and the Settled list do not change.
+
+### Facets
+
+A facet is a property of a thread with a fixed, ordered set of values, most urgent first. One list of facets drives the filter and the group-by.
+
+| Facet           | Values, in order                                                           | Group by |
+| --------------- | -------------------------------------------------------------------------- | -------- |
+| Status          | Needs input, Plan ready, Your turn, Failed, Working, Idle, Snoozed, Done   | Yes      |
+| Stack           | PR stack, Virtual stack, Joined stack, None                                | Yes      |
+| Bottom of stack | Yes, No                                                                    | No       |
+| PR state        | Draft, Open, Merged, Closed, No PR                                         | Yes      |
+| Checks          | Failing, Pending, Passing, None                                            | Yes      |
+| Review          | Changes requested, Review required, Approved, None                         | Yes      |
+| Conflicts       | Conflicting, Clean                                                         | Yes      |
+| T3 project      | Each project. No "none" value.                                             | Tree     |
+| Linear project  | Each Linear project, then No project (also for a thread with no issue key) | Tree     |
+| Issue key       | Each key in a thread title, then No key                                    | No       |
+| Review thread   | Yes, No                                                                    | Yes      |
+| Watched label   | Each **Watched label** in the Settings order, then None                    | Yes      |
+
+- **Status.** The values are the Status sections: Failed is `failed` and `interrupted`; Working is `working`, `starting` and `waiting`. Idle and Snoozed are two values, so the "All" view can leave out snoozed threads only.
+- **Stack.** One value for each thread: PR stack when the thread is in a gh stack, else the kind of its **Branch rail** (Virtual stack, Joined stack), else None. Virtual stack and Joined stack show only while the PR stack rule is on.
+- **Bottom of stack.** Yes for the lowest open layer: position 1 of the gh stack, or position 1 of a virtual or joined branch. A thread with no position is never the bottom.
+- **PR facets.** PR state, Checks, Review, Conflicts and Watched label read the own PRs of the thread, not the PRs of its stack mates. Merged and closed PRs count. A thread can have several values of one PR facet.
+- **Run row.** A run row has the Status of its row data, the T3 project and Issue key of its placement, and no PR. Its other facets take their "none" value.
+- **Shown facets.** Linear project shows only while the Linear key state is `ok`. A condition on it, or the group-by, sends `linear=1`. Watched label shows only while one or more Watched labels are set.
+- **Data.** The page computes every facet from the tree data. The server gets no view and no condition.
+
+### Match
+
+- **Condition.** A condition has a facet, "is" or "is not", and one or more values. "is" passes when the thread has one of the values. "is not" passes when the thread has none of them.
+- **Combine.** AND across conditions, OR inside one condition. One facet holds one condition. The test is per thread: one thread must pass every condition. A view with no condition matches every thread.
+- **Unit match.** When a row matches, its whole top-level block shows: the stack rail group with its branch rails, the Lineage group from its root, the run row with its step threads, or a loose thread with its subthreads. Rows of the block that do not match show as **Context rows**: muted and not counted. The rail and the tree shape stay whole.
+- **Run rows.** A run row matches on its own facets. So "Needs you" shows a Run question or a Paused run, also with no waiting step thread.
+- **Never match.** Settled threads, **Held rows**, Lineage headers and Map headers never match. They show only as Context rows in a matched block.
+- **Groups.** A project, milestone, Reviews, No project or section with no matched block does not show. A header counts its matched rows only.
+- **Folds.** Folds stay. A merged pile, a folded Branch rail and a closed section still fold Context rows.
+- **Snoozed.** A snoozed thread is an ordinary row. The "All" view leaves it out by its condition. In a matched block it shows as a muted Context row with its wake time.
+
+### Views
+
+- **Built-in views.** "All" (Status is not Snoozed) and "Needs you" (Status is Needs input, Plan ready or Your turn), always first, with the ids `all` and `needs`. The user cannot rename, delete, move or save over them. The user can change their conditions, then "Save as new" or "Discard".
+- **Saved views.** They follow the built-ins in creation order. There is no drag reorder. A name is required, trimmed, unique with case ignored, and at most 40 characters. Rename and delete are on the active pill (see "Header"). Delete acts at once and shows a "Deleted ‹name› · Undo" toast, with the shape and time of the settle toast (see "Looks done" › Undo). Deleting the active view opens "All".
+- **View data.** `{ id, name, conditions: { facet, op: "is" | "isNot", values }[] }`. The page makes the id with `crypto.randomUUID()`. A value that no longer exists (a deleted project, a removed Watched label) stays in the condition and matches no thread.
+- **Storage.** Saved views live on the server in a JSON file: `VIEWS_FILE`, else `~/.config/t3-thread-tree/views`. The desktop app sets it to its data folder. Every page of one server shares them.
+- **Routes.** `GET /views` answers `{ views }`. `POST /views` takes the full list as `{ views }`. It is JSON only: another content type gets `415`. A list that breaks the name rules, or has a repeated id, an unknown facet or a built-in id, gets `400`. Else the server writes the file and answers `204`. The page reads the list on load and after each write. The last write wins.
+- **Active view.** The page keeps the active view id and its unsaved tweaks per browser in `localStorage` under `thread-tree:view`, as `{ id, tweaks }`. On load, the page opens that view with its tweaks. When the view no longer exists, it opens "All". There is no default-view setting.
+
+### Modified view
+
+- **Tweak.** A facet whose current condition differs from the condition that the view saved: added, changed or removed. A change that lets through the same values as the saved condition is no tweak.
+- **Modified.** The view is a **Modified view** while it has one or more tweaks. When the user undoes a change by hand, the view is no longer modified. There is no unnamed filter: a filter always starts from the active view.
+- **Actions.** While the view is modified, the right end of the chip row shows "Discard", "Save as new…" and, on a saved view, "Save". Save writes the tweaks into the view. "Save as new…" asks for a name and makes a view with all the current conditions, then makes it active. Discard drops the tweaks.
+- **Switch.** Switching to another view drops the tweaks of the view that the user leaves.
+
+### Group by and Subgroup by
+
+- **Group by.** None, T3 project, Linear project, or a facet with "Yes" in the Group by column. None is the default.
+  - **None.** The flat list: all threads of all projects in one list, with no sections.
+  - **T3 project.** The project tree (project layout, see "Placement rules").
+  - **Linear project.** The Linear tree (Linear layout, see "Linear grouping"). It is disabled unless the Linear key state is `ok`, and it sends `linear=1`.
+  - **A facet.** The flat list with one section for each value, in the facet order (Watched label: the Settings order, then None).
+- **Subgroup by.** Off, or a facet with "Yes" in the Group by column, not the Group by facet. It is off and disabled with Group by None. A tree is only a top level, so Subgroup by never offers T3 project or Linear project. When Group by takes the facet of the subgroup, the subgroup goes off.
+- **Storage.** `thread-tree:group-by` and `thread-tree:subgroup-by` in `localStorage`, per browser. Switching the view does not change them.
+- **Placement rules.** They apply in the two trees only, with the Settings "Grouping" section. The flat list keeps the units of a layout and places nothing.
+- **Units.** A **Stack unit**, a Lineage group and a run with its children are units. A unit never splits.
+- **Sections.** A unit shows in each section where one or more of its counted members has the value of the section. A thread with several values shows in the section of each value. Members of the unit without the value are Context rows, folded behind "+N other threads". Settled threads, Held rows and Context rows of the view do not pull a unit into a section. Example: a stack with checks Passing, Failing and None shows under Failing and under Passing.
+- **Subsections.** Each section holds one subsection for each value of the subgroup facet. In a tree, the subsections sit in each project, or in the Linear tree in the innermost node: the milestone, else the project. The placement rules run inside each subsection, so units stay whole there. A unit shows in section S, subsection T only when one counted member has value S and value T.
+- **Section look.** A section and a subsection each have a fold button header with the count of its matched rows. A row in two sections counts in each. A section with no matched row does not show. A row drags only inside its innermost section, and all sections share the one flat order.
+- **Wait order.** When the innermost section is Needs input, Plan ready or Your turn, its units sort by the oldest Wait of their members in the section, and drag is off. Other sections follow the sort.
+- **Folds.** Closed sections save in `thread-tree:sections` under their section path: the value keys from the top down, joined with `/`, for example `checks:failing/status:working`. With no saved list, the Idle, Snoozed and Done sections of the Status facet are closed. A new thread does not open a closed section.
+- **Find.** "Show in tree" goes to the first section that holds the row, and opens it.
+
+### Header
+
+The header shows, from left to right: the title, the view pills, the Filter button, the Display button, "Triage", "N look done", the PR graph button and the Settings button.
+
+- **View pills.** "All", "Needs you" with its count badge (as the old "Needs you" chip), then the saved views. The active pill is filled, with a dot while the view is modified. A click on the active saved pill opens Rename and Delete. While all pills fit, they show. When they do not fit, or below 992 px, one picker with the name of the active view (truncated) takes their place. It lists all views, then Rename and Delete for a saved active view.
+- **Filter button.** An icon button. It shows a dot while the view has a tweak. It opens a cascading menu:
+  - "Add filter…" at the top searches facets and values. A value hit shows as "Facet › value".
+  - One row for each shown facet, with its icon, the count of selected values and a ▸ submenu.
+  - The submenu has a "Filter…" search, an "is | is not" switch, one row for each value with its match count, and "Show N options with no matches". Values with no match hide at first.
+  - Values under "is" show a tick. Values under "is not" show a ⊘ mark and struck text. A tick edits the one condition of the facet.
+- **Chips.** Chips show the tweaks only, never the conditions that the view saved. With no tweak there is no chip row.
+  - A facet that the view does not hold: `[Facet] [is / is not] [values] [×]`. × removes the condition.
+  - A facet that the view holds: a chip in plain words, for example "Status: Snoozed shown". × gives back the saved condition.
+  - A click on a chip opens the value list of its facet. The chip row can wrap.
+- **Display button.** A sliders icon, with a dot when a choice is not the default. It opens a popover with Group by, Subgroup by, Ordering (the old sort: "Manual", "Last updated") and Reset. A choice here never makes a view modified. The fold all button sits beside it.
+- **Narrow width.** The header stays one row from 468 px up. Below 560 px, the Display button goes into the Filter menu as "Display…".
+- **Empty state.** With no match, the list shows "No threads match ‹view›" and "Show all threads", which opens "All". A Modified view also gets "Clear filter", which discards the tweaks.
+
 ## UI
 
-The page shows an outline tree: Project, group, thread. Each thread row has a status icon, a title link to `t3code://threads/<environmentId>/<threadId>`, a stack badge, PR links and, when a PR has a Watched label, a Label pill (see "Label pills"). A row that waits on the user (needs input, plan ready or your turn) shows its phrase and the Wait beside the icon, for example "Approval 12m". The Wait is the time since `since`. A guest message has no `since`, so it shows the phrase only. A failed row shows "Failed" with no time. Other rows show no text. This reverses `d602e6e` (#18) for these rows only. The row end shows the age of the row's **Last run**, or of its block time (see "Row time"). Closed rows are saved in `localStorage`. A toggle shows the Settled list below the tree or the flat list. A toggle "Show snoozed threads" hides snoozed threads when it is off; it saves `"0"` under `thread-tree:snoozed`, and it is on by default. It changes the page only: the Needs-you count, the Dock badge and the notifications do not change, and the server gets no parameter. The Lineage group rule in Settings › Grouping nests launched threads (see "Lineage groups"). When a Linear workspace is set, an issue key links to its Linear issue. With team keys set, only a key of a listed team links. The Settings panel keeps the workspace and teams in `localStorage`; `LINEAR_WORKSPACE` and `LINEAR_TEAMS` give the default. A banner shows when T3 is down, when no token is set, or when T3 rejects the token. The token banners open the Settings panel.
+The page shows an outline tree: Project, group, thread. Each thread row has a status icon, a title link to `t3code://threads/<environmentId>/<threadId>`, a stack badge, PR links and, when a PR has a Watched label, a Label pill (see "Label pills"). A row that waits on the user (needs input, plan ready or your turn) shows its phrase and the Wait beside the icon, for example "Approval 12m". The Wait is the time since `since`. A guest message has no `since`, so it shows the phrase only. A failed row shows "Failed" with no time. Other rows show no text. This reverses `d602e6e` (#18) for these rows only. The row end shows the age of the row's **Last run**, or of its block time (see "Row time"). Closed rows are saved in `localStorage`. A toggle shows the Settled list below the tree or the flat list. The active view decides which rows show (see "Views and grouping"). The Lineage group rule in Settings › Grouping nests launched threads (see "Lineage groups"). When a Linear workspace is set, an issue key links to its Linear issue. With team keys set, only a key of a listed team links. The Settings panel keeps the workspace and teams in `localStorage`; `LINEAR_WORKSPACE` and `LINEAR_TEAMS` give the default. A banner shows when T3 is down, when no token is set, or when T3 rejects the token. The token banners open the Settings panel.
 
-The header holds the title, the filter ("All", "Needs you"), "Triage", the PR graph button (see "PR graph" › Where it opens), a sort menu ("Manual", "Last updated"), a Tree / Flat switch, a "Group by" menu ("T3 project", "Linear project" in the tree; "None", "Status", "Linear project" in the flat view), a fold all button beside it (always in the tree; in the flat view only when it has a Lineage group or, with "Group by Linear project", a section), and a Settings button (a cog). Below 840 px, the fold all button, the sort menu, the Tree / Flat switch and the "Group by" menu are in one "Sort and layout" menu. Below 720 px, the app logo takes the place of the title. The header fits one row from 468 px up. The "Needs you" chip shows the Needs-you count as a badge. Then it shows the your-turn count as a muted number. A "·" sits between them when both show. Each count shows only when above 0. The tooltip reads "N need you, M your turn". The cog and the key `,` open the Settings panel on the right, beside the tree; `,` closes it again. Its header stays in view while the panel scrolls, and Escape closes it. Opening it focuses its first control. Closing it applies "Focus after an overlay". The panel has four groups. "Updates" (desktop app only) has the version, the update state and its action. "View" has show settled, show snoozed, show key hints, "Enter in Find (⌘K) shows the thread in the tree" (the Find key as a `Kbd`, in parentheses), reset order (it clears the tree order and the Linear tree order) and the theme as three icons (Light, System, Dark). "Grouping" has the placement rules (see "Placement rules"). "Setup" has six folds, closed at first: T3 token, Linear links (the workspace and team keys, and an API key field with its own Save, see "Linear grouping"), Catch-up (see "Catch-up fold"), Local model (see "Model picks"), Watched labels (see "Label pills") and the status icon legend. A "Keys" row follows, with a "Show all keys" button and the `Kbd` `?`. The button opens the Key list over the panel, and the panel stays open. A fold shows its state at the right: green text when set, yellow text with a warning sign when not set (Local model shows "Checking…" in neutral text until the first `GET /local-model` answers, then "Ready", or "Not reachable", "Model not found" or "Not set" in yellow; Watched labels shows a neutral "None" instead), a blue info icon for the legend. The token banners open the panel with the T3 token fold open. When the panel opens in the desktop app, it checks for updates, but not when the last good check is less than 60 s old.
+The header holds the title, the view pills, the Filter and Display buttons (see "Views and grouping" › Header), "Triage", the PR graph button (see "PR graph" › Where it opens), a fold all button beside the Display button (always in a tree; in the flat list only when it has a Lineage group or a section), and a Settings button (a cog). Below 720 px, the app logo takes the place of the title. The header fits one row from 468 px up. The "Needs you" pill shows the Needs-you count as a badge. Then it shows the your-turn count as a muted number. A "·" sits between them when both show. Each count shows only when above 0. The tooltip reads "N need you, M your turn". The cog and the key `,` open the Settings panel on the right, beside the tree; `,` closes it again. Its header stays in view while the panel scrolls, and Escape closes it. Opening it focuses its first control. Closing it applies "Focus after an overlay". The panel has four groups. "Updates" (desktop app only) has the version, the update state and its action. "Appearance" has show settled, show key hints, "Enter in Find (⌘K) shows the thread in the tree" (the Find key as a `Kbd`, in parentheses), reset order (it clears the tree order and the Linear tree order) and the theme as three icons (Light, System, Dark). "Grouping" has the placement rules for the two trees (see "Placement rules"). "Setup" has six folds, closed at first: T3 token, Linear links (the workspace and team keys, and an API key field with its own Save, see "Linear grouping"), Catch-up (see "Catch-up fold"), Local model (see "Model picks"), Watched labels (see "Label pills") and the status icon legend. A "Keys" row follows, with a "Show all keys" button and the `Kbd` `?`. The button opens the Key list over the panel, and the panel stays open. A fold shows its state at the right: green text when set, yellow text with a warning sign when not set (Local model shows "Checking…" in neutral text until the first `GET /local-model` answers, then "Ready", or "Not reachable", "Model not found" or "Not set" in yellow; Watched labels shows a neutral "None" instead), a blue info icon for the legend. The token banners open the panel with the T3 token fold open. When the panel opens in the desktop app, it checks for updates, but not when the last good check is less than 60 s old.
 
-The tree choice of the "Group by" menu is saved under `thread-tree:tree-group` (`"t3"` or `"linear"`). "Linear project" is disabled unless the key state is `ok`, and the tree shows T3 projects while the state is `no-key`. While the tree groups by Linear project and the key state is `rejected`, a banner reads "Linear rejected the API key." Its "Set the key" link opens the panel with the "Linear links" fold open. The tree keeps the last good data.
+"Group by Linear project" is disabled unless the key state is `ok`, and the page shows the T3 project tree while the state is `no-key`; the saved choice stays. While the tree groups by Linear project and the key state is `rejected`, a banner reads "Linear rejected the API key." Its "Set the key" link opens the panel with the "Linear links" fold open. The tree keeps the last good data.
 
-With "Linear project", the page sends `linear=1` and shows the Linear tree (see "Linear grouping"). A Linear project header has the project icon, the name, a link to the Linear project and the thread count. A milestone header has the name, the target date in muted text ("Dec 4", read as UTC) and the count. A Reviews or No project header has the name, the count and a neutral left edge. Reviews has its eye icon. A thread row shows its issue key as a chip and its T3 project as a muted chip (an icon only on a phone). The Linear projects, Reviews, No project and the loose threads form one top-level list, and they drag together. A loose thread has no header and no fold. Threads drag inside a milestone, in Reviews and in No project. Milestones do not drag. The order of the Linear tree is saved under `thread-tree:order-linear`, apart from `thread-tree:order`. "Last updated" sorts the top-level list by block time, newest first, keeps the order of the milestones, and sorts the threads inside each group. Find and Up next show the T3 project of a thread.
+With "Group by Linear project", the page sends `linear=1` and shows the Linear tree (see "Linear grouping"). A Linear project header has the project icon, the name, a link to the Linear project and the thread count. A milestone header has the name, the target date in muted text ("Dec 4", read as UTC) and the count. A Reviews or No project header has the name, the count and a neutral left edge. Reviews has its eye icon. A thread row shows its issue key as a chip and its T3 project as a muted chip (an icon only on a phone). The Linear projects, Reviews, No project and the loose threads form one top-level list, and they drag together. A loose thread has no header and no fold. Threads drag inside a milestone, in Reviews and in No project. Milestones do not drag. The order of the Linear tree is saved under `thread-tree:order-linear`, apart from `thread-tree:order`. "Last updated" sorts the top-level list by block time, newest first, keeps the order of the milestones, and sorts the threads inside each group. Find and Up next show the T3 project of a thread.
 
 A pending request wins over snooze. A snoozed thread with a pending request shows as needs input.
 
-The sort menu keeps its choice in `localStorage` under `thread-tree:sort`. "Last updated" sorts by the **Last run** of a row, or by its block time (see "Row time"). The page sorts the arranged tree. Projects keep their order. In a project, the groups and the loose threads sort together, newest first, and a group or PR stack sorts by the block time of its counted threads. Pins lead each list (see "Pins"). Ties keep the manual order. Drag is off in "Last updated".
+The Ordering choice of the Display popover keeps its value in `localStorage` under `thread-tree:sort`. "Last updated" sorts by the **Last run** of a row, or by its block time (see "Row time"). The page sorts the arranged tree. Projects keep their order. In a project, the groups and the loose threads sort together, newest first, and a group or PR stack sorts by the block time of its counted threads. Pins lead each list (see "Pins"). Ties keep the manual order. Drag is off in "Last updated".
 
-The flat view lists all threads of all projects in one list. The switch keeps its choice in `localStorage` under `thread-tree:layout`, and "Group by" under `thread-tree:group`. With "Group by Status", each section header is a fold button. A closed section keeps its header and its count, and shows no rows, so its rows have no drag. The closed sections are saved as a JSON list of section keys under `thread-tree:sections`. With no saved list, "Idle and snoozed" and "Done" are closed. A new thread does not open a closed section. The "Needs you" filter and the sort keep the folds. "Group by None" has no folds. In the flat view, fold all closes or opens every Lineage group and Map label and, with "Group by Linear project", every section. It never touches Status sections or PR stack rails. It hides when nothing can fold. Drag works with "Manual" sort and is off in "Last updated". The flat list keeps its own order in the stored orders (`thread-tree:order`, list key `flat`), so "Reset order" clears it. It starts as the tree order, flattened, and a new thread goes last. A flat drag never changes the tree order, and the reverse. With "Group by Status", a row drags only inside its section; all sections share the one flat order. A stack run is one block, and subthreads stay under their parent. "Manual" keeps the tree order, flattened. "Last updated" sorts the whole list. "Group by Linear project" makes sections from the Linear tree (see "Linear grouping"). The sections follow the top-level list: a pinned top-level item leads, and "Last updated" sorts them by block time, newest first. "Group by Status" makes sections in this order: Needs input, Plan ready, Your turn, Failed (`failed`, `interrupted`), Working (`working`, `starting`, `waiting`), Idle and snoozed, Done. A section with no thread is hidden. A unit (a thread, a stack or a Lineage group) goes to the section of its most urgent thread, subthreads included. Settled threads do not pull; a unit with only settled threads goes by all of them. With "Group by Status", Needs input, Plan ready and Your turn sort by Wait, oldest first, with both sort choices. A row with no Wait goes last, and a unit sorts by the oldest Wait of its threads in the section, subthreads included, settled threads left out. Drag is off there. The stored flat order does not change, so a row that stops waiting goes back to its place. A **context row** is a thread row in a section whose status is not one of the section's statuses, or that is settled. A section header counts the threads that match the section, subthreads included, settled threads left out. A context row shows muted title text. In a PR stack or a Lineage group, a row folds when it and all its subthreads are context rows. The rail header then shows a "+N other threads" button that shows and hides them. The open state is not saved. Saved tree folds stay unchanged.
+The flat list (Group by None or a facet) lists all threads of all projects in one list. A closed section keeps its header and its count, and shows no rows, so its rows have no drag. The view and the sort keep the folds. Group by None has no folds. In the flat list, fold all closes or opens every Lineage group and Map label. It never touches sections or PR stack rails. It hides when nothing can fold. Drag works with "Manual" sort and is off in "Last updated". The flat list keeps its own order in the stored orders (`thread-tree:order`, list key `flat`), so "Reset order" clears it. It starts as the tree order, flattened, and a new thread goes last. A flat drag never changes the tree order, and the reverse. A stack run is one block, and subthreads stay under their parent. "Manual" keeps the tree order, flattened. "Last updated" sorts the whole list. In the Needs input, Plan ready and Your turn sections, a row with no Wait goes last, and a unit sorts by the oldest Wait of its threads in the section, subthreads included, settled threads left out. The stored flat order does not change, so a row that stops waiting goes back to its place. A **context row** is a thread row that does not match its section or the view, or that is settled. A context row shows muted title text. In a PR stack or a Lineage group, a row folds when it and all its subthreads are context rows. The rail header then shows a "+N other threads" button that shows and hides them. The open state is not saved. Saved tree folds stay unchanged. Sections, subsections and their counts are in "Views and grouping" › Group by and Subgroup by.
 
 The flat list mounts only the rows near the viewport. The focused row, the row that a reveal targets, and a row that is dragged stay mounted. Nothing else changes for the user.
 
 **Open next** opens in T3 the thread, Run question or Paused run that has waited longest. The page owns the target and the skip memory; the key `n`, the menu-bar item and the Up next window share them.
 
-- **Target.** The queue holds all threads of the server's tree, subthreads included, with status `needs-input`, `plan-ready` or `your-turn`, not settled. The filter, "Show settled", folds, layout and sort do not change it. The queue sorts by `since`, oldest first, no `since` last. Ties keep the server's tree order, not a saved manual order.
+- **Target.** The queue holds all threads of the server's tree, subthreads included, with status `needs-input`, `plan-ready` or `your-turn`, not settled. The view, "Show settled", folds, Group by and the sort do not change it. The queue sorts by `since`, oldest first, no `since` last. Ties keep the server's tree order, not a saved manual order.
 - **Skip memory.** The page keeps, in memory, the threads it opened, keyed by thread id plus `since`. The target is the first thread of the queue that is not in the memory. A new Wait of a thread (a new `since`) makes it a target again. When all threads were opened, the target is the top thread, and the memory starts again with that thread only.
 - **Key `n`.** It is a page key (see **Page keys**). It does nothing with no target.
 - **Opens.** It goes to `t3code://threads/<environmentId>/<threadId>`, the same URL as the row link. It writes nothing to T3.
 
 **Triage mode.** A card at the top of the list walks the Open next queue one item at a time. The queue is the Open next queue. A Run question or a Paused run has its own card (see "Run questions").
 
-- **Button.** A "Triage" button after the filter shows the queue count. The key `t` and the button open and close it. Below 840 px, the button shows its icon and the count. With an empty queue it still opens and says "Nothing waits".
+- **Button.** A "Triage" button after the Display button shows the queue count. The key `t` and the button open and close it. Below 840 px, the button shows its icon and the count. With an empty queue it still opens and says "Nothing waits".
 - **Round.** Each open starts a round. The card in hand stays until the user acts, also when the queue changes. A thread that leaves the queue while its card shows gets a dashed "No longer waits" note with a "Next" link. A thread that joins the queue shows as "+K new". "Skip" sends the thread out of the round. Sent, settled and snoozed threads count as done.
 - **Card.** The card is sticky at the top of the list. Below 720 px it is a bottom drawer that floats over the tree (see DESIGN-SPEC.md › Triage card). A swipe down or the handle folds it to one line; it never closes Triage. It shows the status, the phrase, the Wait, "N of M", the title link, the Catch-up line, "Show last message" (`space`), the chips, the reply field, the actions and a "Next:" line with the next three titles (not in the drawer). When the card changes, the tree scrolls to its row.
 - **Chips.** The Catch-up options come first. A your-turn thread then gets the PR rule chip, "Fix PR #N" or "Merge PR #N". A chip only fills the field. The keys `1` to `9` pick a chip.
@@ -857,10 +945,10 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 
 **Find.** The key Cmd+K (Ctrl+K off macOS) opens a dialog: a search input on top, the results below. It is full screen at phone width. It is a shadcn `Command` (`cmdk`) in the `Dialog`, with `shouldFilter={false}`: the match decides the results. Escape or a pick closes it, and the query clears.
 
-- **Set.** Every thread of the loaded tree, subthreads included. The filter, the folds and hidden snoozed threads do not limit it. Settled threads come in only through the settled search.
+- **Set.** Every thread of the loaded tree, subthreads included. The view and the folds do not limit it. Settled threads come in only through the settled search.
 - **Match.** `find` in `src/shared/find.ts`, shared by the page and the server. It is case-insensitive. The query splits on spaces, and every word must be a substring of one field: title, issue key, project label, `detail.branch`, or the PR numbers written as `#123 #456` (so `123`, `#123` and `12` match PR 123). A word scores 0 when it is in the issue key or starts the title or a title word, else 1. The order is the sum of the scores, then tree order. An empty query matches nothing. There is no fuzzy match.
 - **Row.** The status icon, the full title (it wraps), and at the right the Wait text as in the tree (`phrase · age` for a thread that needs the user, the phrase only with no `since` or for a failed thread), else the age of its **Last run** (see "Row time"). A muted second line shows project, issue key and branch, and "in <parent title>" for a subthread. There are no PR badges. A settled result has a muted title.
-- **Actions.** Enter or a click opens the thread in T3, like the row link, and closes the dialog. The "Enter in Find shows the thread in the tree" switch in the View group sets `thread-tree:find-enter-shows` (off by default). On, Enter on a thread result does Show in tree, and Cmd+Enter (Ctrl+Enter off macOS) opens the thread in T3. A result with no Show in tree opens on Enter. A click still opens the thread. On, Find rows have no ⌖ Show in tree button; Shift+Enter still works. Other results keep their own action. **Show in tree**, a row button and Shift+Enter, closes the dialog, then shows the row. It first unfolds the path to the row and stores the folds: in the tree, the project, the groups and the PR stack on the path; in the flat view with "Group by Status" or "Group by Linear project", the shut section that holds the thread. It then scrolls to the row (instant with reduced motion), and the row flashes for about 1.5 s. The row's stop gets focus. A result that a view setting hides ("Needs you" filter, hidden snoozed) and a settled result have no Show in tree. Find never changes a view setting.
+- **Actions.** Enter or a click opens the thread in T3, like the row link, and closes the dialog. The "Enter in Find shows the thread in the tree" switch in the Appearance group sets `thread-tree:find-enter-shows` (off by default). On, Enter on a thread result does Show in tree, and Cmd+Enter (Ctrl+Enter off macOS) opens the thread in T3. A result with no Show in tree opens on Enter. A click still opens the thread. On, Find rows have no ⌖ Show in tree button; Shift+Enter still works. Other results keep their own action. **Show in tree**, a row button and Shift+Enter, closes the dialog, then shows the row. It first unfolds the path to the row and stores the folds: in the tree, the project, the groups and the PR stack on the path; in the flat view with "Group by Status" or "Group by Linear project", the shut section that holds the thread. It then scrolls to the row (instant with reduced motion), and the row flashes for about 1.5 s. The row's stop gets focus. A result that a view setting hides ("Needs you" filter, hidden snoozed) and a settled result have no Show in tree. Find never changes a view setting.
 - **Settled search.** With a query, the last row is "Search settled threads". A pick calls `GET /find?q=<query>`. The server runs `find` over the settled threads of the settled tree and returns `{ hits, total }`: at most 50 `{ t, project, parent }` rows, best first, with `t.children` empty, and the count of all matches. The rows show in a "Settled" group below the active ones. When `total` is more than the rows, a muted line "N more, keep typing" follows the group; it is not a result, so the keys skip it. The server keeps the settled rows (for Find and for `GET /settled`) until a settled thread, a project, the title of a thread, the stack fields of a live PR, a spawner or a virtual link changes. Until then, the fields that depend on the clock and a map key that is read late can lag. For the rest of the dialog session, a change of the query fetches the group again after 200 ms, and a newer query cancels the older request. On close, Find goes back to active threads only. A missing or blank `q` gives `{ hits: [], total: 0 }`.
 - **Actions group.** The "Actions" group holds the PR graph item (see "PR graph" › Where it opens).
 - **Empty and no match.** An empty input lists the threads with the newest **Last run**, up to 8 ("Recent"). With none, an icon state reads "Find by title, issue key, project, branch or #PR". With no match, an icon state reads "No thread matches", plus the "Search settled threads" row when it applies.
@@ -911,7 +999,7 @@ The hints are:
 - A bar over the bottom of the Find list: `↑↓ Move`, `↵ Open`, `⇧↵ Show in tree`, `esc Close`.
 - In the Up next window: `n` on Open next, `↵` on the row in focus, and a bar over the bottom of the list: `j k Move`, `↵ Open`, `n Open next`, `esc Hide`.
 
-The "Show key hints" switch in the View group sets `thread-tree:key-hints` (on by default). Off, the hold does nothing. The Up next window reads the same setting and follows a change at once. A touch device (`(hover: none), (pointer: coarse)`) has no hold and no hints. The ⌖ button in a Find row has the tooltip "Show in tree (Shift+Enter)". It shows only with the "Enter in Find" switch off.
+The "Show key hints" switch in the Appearance group sets `thread-tree:key-hints` (on by default). Off, the hold does nothing. The Up next window reads the same setting and follows a change at once. A touch device (`(hover: none), (pointer: coarse)`) has no hold and no hints. The ⌖ button in a Find row has the tooltip "Show in tree (Shift+Enter)". It shows only with the "Enter in Find" switch off.
 
 The header has a System / Light / Dark choice. The full design is in [DESIGN-SPEC.md](DESIGN-SPEC.md).
 
@@ -942,7 +1030,7 @@ Pin comes first. Then the thread items, then the group items.
 | Start workflow            | `Workflow`                          | —   | "Start workflow", with a submenu                                                                      | thread rows and stack rail headers, when a workflow fits          |
 | PR graph                  | `GitBranch`                         | `g` | "PR graph"                                                                                            | heads that have a graph scope (see "PR graph" › Where it opens)   |
 | Collapse all / Expand all | `ChevronsDownUp` / `ChevronsUpDown` | —   | "Collapse all" / "Expand all"                                                                         | group rows, milestone groups and project headers with inner folds |
-| Open in Linear            | `ExternalLink`                      | —   | "Open in Linear"                                                                                      | key group rows and Linear project headers with a Linear link      |
+| Open in Linear            | `ExternalLink`                      | —   | "Open in Linear"                                                                                      | Linear project headers with a Linear link                         |
 
 - **Scope headings.** When one menu holds thread items and group items (the Lineage root row), a separator and the muted headings "Thread" and "Group" split them. Pin stays first, above the headings. Other menus have no heading.
 - **Disabled items** stay in the list, greyed, with the reason in a muted line under the label. Send and Start workflow with no `t3` CLI say "Needs the T3 CLI". A disabled item takes focus, but a pick does nothing.
@@ -955,12 +1043,11 @@ Pin comes first. Then the thread items, then the group items.
 | Row                                                            | Items                                                                                          |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Top-level thread row (tree, flat)                              | Pin, Settle, Send message, Start workflow                                                      |
-| Thread row that a key group of one thread renders              | Pin group, Settle, Send message, Start workflow                                                |
 | Nested member, stack member, run step thread, Settled list row | Settle (Unsettle in the Settled list and on a held row), Send message, Start workflow. No Pin. |
 | Lineage root row                                               | Pin group; Thread: Settle, Send message, Start workflow; Group: PR graph                       |
 | Map thread row inside a group                                  | Thread: Settle, Send message, Start workflow; Group: PR graph. No Pin.                         |
 | Lineage header, Map header                                     | Pin (when it can be pinned), PR graph                                                          |
-| Key group row, Reviews                                         | Pin, Collapse all, Open in Linear                                                              |
+| Reviews                                                        | Pin, Collapse all                                                                              |
 | Milestone group                                                | Collapse all                                                                                   |
 | Project header (T3 or Linear)                                  | Pin, Collapse all, Open in Linear                                                              |
 | Stack rail header                                              | Pin (when the rail is a unit), Start workflow                                                  |
@@ -971,7 +1058,7 @@ Pin comes first. Then the thread items, then the group items.
 
 - **Thread row.** Drag handle · status icon (with phrase and Wait) · issue key chip (the Linear link) · project badge · pinned mark · title (the Open link) · chips · PR chips · age · `⋯` · Details fold.
 - **Lineage root row** (and a map thread row inside a group, with no drag handle). Drag handle · fold · group node · status · chip · project badge · pinned mark · title · chips · PR chips · age · `⋯` · member count.
-- **Header rows** (Lineage and Map header, key group row, Reviews, milestone, project header). Drag handle · fold · group icon (not on a Lineage or Map header: its node shows the icon) · name · Open link · pinned mark · closed summary · then, at the row end, `⋯` and the member count (Lineage and Map header only).
+- **Header rows** (Lineage and Map header, Reviews, milestone, project header). Drag handle · fold · group icon (not on a Lineage or Map header: its node shows the icon) · name · Open link · pinned mark · closed summary · then, at the row end, `⋯` and the member count (Lineage and Map header only).
 - **Stack rail header.** Drag handle · fold (tree only) · `Layers` · pinned mark · base · PR stops, up to 2 / 4 / 6 / 8 by header width (a shown stop with branches adds its `⑂n ⧉m` tally) · `+M` for the rest · "+N other threads" · `#N` · `⋯` at the row end.
 - **Run row.** Drag handle · fold · run icon · pinned mark · title (the Open link) · step strip · phrase · workflow name · age · `⋯`.
 - **End slot.** The last 20px of a row is one slot: the Details fold on a thread row, the member count on the Lineage root row, a map thread row and the Lineage and Map header, empty on other rows. The slot keeps its width when it is empty, so each `⋯` sits at the same distance from the row end.
@@ -1011,7 +1098,7 @@ Pin comes first. Then the thread items, then the group items.
 - **Actions keep their keys and act with the menu closed.** On the focused stop, `p` pins or unpins, `s` opens Send, `g` opens the PR graph of the head. A key does not need a visible button. When the row has no such item, the key does nothing.
 - **`m`** opens the Row menu of the focused stop's row and focuses its first item. It does nothing on a row with no `⋯`.
 - **`o`, `l`, `h`** act on the Details fold of a thread row, and on the row's fold on a header, the Lineage root row and the run row. On the `fold:<id>` stop they act on that fold.
-- **Stops.** The run row fold and the Lineage root row fold are stops (`fold:<id>`). A stack rail header in the flat view and in a Map group is a stop (`rail:<id>`), so `p` and `m` reach it. There, Enter, `o`, `l` and `h` do nothing, because it has no fold trigger.
+- **Stops.** The run row fold and the Lineage root row fold are stops (`fold:<id>`). A stack rail header in the flat list and in a Map group is a stop (`rail:<id>`), so `p` and `m` reach it. There, Enter, `o`, `l` and `h` do nothing, because it has no fold trigger.
 - **Row hint.** On the row whose stop has focus, the hint lists the keys that act there: `o Details` on a thread row, `o Fold` on the Lineage root row, a header and a run row, then `s Send` (when Send is available), `e Settle` (`e Unsettle` in the Settled list) on a thread row, `p Pin` (when the row can be pinned), `g Graph` (when the head has a graph scope) and `m Menu` (when the row has `⋯`).
 - The Key list (see "UI" › Key list) has `m` Row menu in the Focused row and Focused header groups.
 
@@ -1064,7 +1151,7 @@ With `linear=1`, the server builds `projects` with `buildLinearTree`, not `build
 - **Stack placement.** With the default rule order, a PR stack stays whole in one milestone (see "PR stack, Linear layout" in "Placement rules").
 - **Placement.** The same chain of placement rules as the T3 tree, with the Linear layout (see "Placement rules"). A member of a **Lineage group** goes into its group, which follows its root (see "Lineage groups"), whatever its own key.
 - **Launched by.** A thread that has a spawner and does not nest under it (the Lineage group rule is off) gets `launchedBy`, as in the T3 tree.
-- **Top level.** The Linear projects, Reviews, "No project" and the loose threads form one list. No item has a fixed place. A group with no thread is left out. Reviews keeps one subgroup per issue key, in first-seen order, and its keyless reviews directly in it.
+- **Top level.** The Linear projects, Reviews, "No project" and the loose threads form one list. No item has a fixed place. A group with no thread is left out. Reviews holds its threads directly, with no key subgroups.
 - **Loose threads.** They have no group header and no fold. The server sends them in one branch with the id `lf:loose` and an empty label. The page puts each one in the top-level list as its own item.
 - **Order.**
   - The top-level list sorts by the oldest thread of each item. This is the Manual base order. "Last updated" sorts it by block time instead.
@@ -1075,29 +1162,16 @@ With `linear=1`, the server builds `projects` with `buildLinearTree`, not `build
 - **Headers.** Project: name, project URL, thread count. Milestone: name, target date, count. Reviews and No project: name and count. The server sends no count.
 - **Ids.** These ids feed the fold store and the order lists. They never clash with the T3 ids `p:` and `g:`.
 
-  | Group                | Id                    |
-  | -------------------- | --------------------- |
-  | Linear project       | `lp:<projectId>`      |
-  | Milestone            | `lm:<milestoneId>`    |
-  | No milestone         | `lm:<projectId>:none` |
-  | Reviews              | `lf:reviews`          |
-  | Reviews key subgroup | `lf:reviews:<key>`    |
-  | No project           | `lf:none`             |
-  | Loose threads        | `lf:loose`            |
+  | Group          | Id                    |
+  | -------------- | --------------------- |
+  | Linear project | `lp:<projectId>`      |
+  | Milestone      | `lm:<milestoneId>`    |
+  | No milestone   | `lm:<projectId>:none` |
+  | Reviews        | `lf:reviews`          |
+  | No project     | `lf:none`             |
+  | Loose threads  | `lf:loose`            |
 
-- **Payload shape.** Every top-level group and every milestone group has `linear`. A project has `linear.url`. A milestone has `linear.date` (`"YYYY-MM-DD"` or `null`). Reviews and No project have `linear: {}`. A branch of the T3 tree never has `linear`. Each group has a `kind`, so the page tells Reviews and No project from a project with no label match. Projects have milestone branches in `branches` and no `threads`. Milestones, Reviews and No project hold the threads. Reviews holds its key subgroups in `branches`.
-
-### Flat
-
-The flat view has a third "Group by" choice, "Linear project", saved under `thread-tree:group` as `"linear"`. It is disabled unless the key state is `ok`. While the key state is `no-key`, the flat view shows "None" and the saved choice stays. While the choice is on, the page sends `linear=1` and the sections follow the Linear tree.
-
-- **Sections.** One fold section per milestone, headed "Project · Milestone" or "Project · No milestone", with the target date in muted text beside the name, and one for Reviews and one for "No project". The order is the order of the Linear tree. A section with no thread is hidden.
-- **Loose threads.** They are rows with no header and no fold, at their place in the order of the Linear tree, among the sections.
-- **Units.** A thread goes to the section that holds it. Reviews keeps one section for all its key subgroups. The Linear tree keeps a PR stack in one milestone, so all its threads are in one section. A Lineage group is one unit in the section of its head. Each thread is one row.
-- **Count.** A header counts all threads of its rows, subthreads and settled threads included, as the Tree does.
-- **No context rows.** A section groups by place, not by status. So no row shows muted, no PR stack folds, and no "+N other threads" button shows.
-- **Rows.** A row shows its issue key as a chip and its T3 project as a muted chip, as in the Tree. It shows no Linear project column.
-- **Folds and drag.** As "Group by Status": a header is a fold button, closed sections save in `thread-tree:sections`, a row drags only inside its section, and all sections share the one flat order. That order is saved under `thread-tree:order-linear`, key `flat`. A new section starts open.
+- **Payload shape.** Every top-level group and every milestone group has `linear`. A project has `linear.url`. A milestone has `linear.date` (`"YYYY-MM-DD"` or `null`). Reviews and No project have `linear: {}`. A branch of the T3 tree never has `linear`. Each group has a `kind`, so the page tells Reviews and No project from a project with no label match. Projects have milestone branches in `branches` and no `threads`. Milestones, Reviews and No project hold the threads.
 
 ## Label pills
 
@@ -1277,7 +1351,7 @@ The server runs the T3 CLI as a child process (`Bun.spawn`), like the model runn
 - **Find the CLI:** `T3_BIN` from `.env`, else `~/.t3/bin/t3` (`os.homedir()`). At server start, the server checks that the file exists and is executable (`fs.access` with `X_OK`). The result holds until a restart.
 - **Timeout:** 30 s, then SIGTERM. The request fails with "timed out".
 - **No lock:** sends and starts can run at the same time.
-- **Started thread placement:** the CLI starts the thread with `t3_thread_launch`, so it is a **Launched thread**. Its first message has no `senderThreadId`, and no launch tool call names it, so it has no spawner. The tree rules place it by the issue key in its title. The title default carries the key for that reason.
+- **Started thread placement:** the CLI starts the thread with `t3_thread_launch`, so it is a **Launched thread**. Its first message has no `senderThreadId`, and no launch tool call names it, so it has no spawner. The Linear layout places it by the issue key in its title. The title default carries the key for that reason.
 
 ### HTTP contract
 

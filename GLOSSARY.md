@@ -23,7 +23,7 @@ The **Status** of a thread whose run waits on another thread. The row says "Wait
 _Avoid_: waiting (that word is for **Wait**)
 
 **Settled**:
-A thread that T3 marks as finished, by the user or by an agent. It leaves the default view and stays findable. On a stack rail it can stay as a **Held row**.
+A thread that T3 marks as finished, by the user or by an agent. It leaves the tree and stays findable. On a stack rail it can stay as a **Held row**.
 _Avoid_: archived, closed, done (done is a **Status**)
 
 **Snoozed**:
@@ -46,7 +46,7 @@ _Avoid_: ancestry, history
 A top-level thread that an agent started with a launch tool. T3 does not record its spawner as a parent.
 
 **Active thread**:
-An unsettled top-level thread (any **Status**, snoozed included), or a subagent whose top-level ancestor is active. The default view shows only active threads.
+An unsettled top-level thread (any **Status**, snoozed included), or a subagent whose top-level ancestor is active. The tree shows only active threads.
 
 ### Structure
 
@@ -54,7 +54,7 @@ An unsettled top-level thread (any **Status**, snoozed included), or a subagent 
 A T3 Code project, usually one repo.
 
 **Issue key**:
-A tracker key in a thread title, such as `JED-4313` or `ENG-6081`. It groups the work thread and its review threads.
+A tracker key in a thread title, such as `JED-4313` or `ENG-6081`. It links a thread to its Linear issue and places it in the Linear tree. It is a filter **Facet**, not a group.
 _Avoid_: ticket id, slug
 
 **PR stack**:
@@ -85,20 +85,46 @@ _Avoid_: kept row, ghost row, settled row
 Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, for example "3 merged", "2 more" or "⑂ 2 more" for a folded **Branch rail**.
 
 **Group**:
-A named set of rows in the tree: a **Project**, an **Issue key**, a **PR stack**, a **Lineage group**, the Reviews group, No project, or a Linear project or milestone.
+A named set of rows in the tree: a **Project**, a **PR stack**, a **Lineage group**, the Reviews group, No project, or a Linear project or milestone.
 _Avoid_: branch (that word is for git)
 
+**Section**:
+A fold group of the **Flat list**, or of a tree with Subgroup by, that holds the units with one value of a **Facet**. A unit shows in every section that fits one of its threads.
+_Avoid_: bucket
+
 **Status section**:
-A group of the flat view, with "Group by Status", that holds the threads of one or more statuses, most urgent first.
-_Avoid_: status group, bucket
+A **Section** of the Status **Facet**, such as Needs input or Snoozed.
+_Avoid_: status group
 
 **Context row**:
-A row that shows only to give context: a thread outside the statuses of its **Status section**, a settled thread, a **Held row**, or a kept spawner in the "Needs you" filter. It shows muted and does not count.
+A row that shows only to give context: a thread that does not match its **Section** or the active **View**, but shares a unit with one that does, a settled thread, or a **Held row**. It shows muted and does not count.
+
+### Views
+
+**Facet**:
+A property of a thread with a fixed, ordered set of values, such as Status, Checks or Watched label. One list of facets drives the **View** filter and Group by. The Status facet's values are the **Status sections**, not the raw **Statuses**.
+_Avoid_: field, attribute, property
+
+**View**:
+A named set of filter conditions on **Facets**, applied to the main list. "All" and "Needs you" are built-in views. A view holds no Group by.
+_Avoid_: filter view, saved filter, filter
+
+**Tweak**:
+A **Facet** whose current condition differs from the condition that the active **View** saved.
+_Avoid_: draft, change
+
+**Modified view**:
+The active **View** while it has one or more **Tweaks**, before Save or Discard.
+_Avoid_: dirty view, unsaved view
+
+**Flat list**:
+The main list with Group by None or a **Facet**: all threads of all projects in one list, with no project tree.
+_Avoid_: flat view, flat layout
 
 ### Placement
 
 **Placement rule**:
-One step of the ordered chain that decides where a thread goes: **Lineage group**, Reviews, PR stack or Issue key. The user can switch each one on or off and reorder the last three.
+One step of the ordered chain that decides where a thread goes in a tree: **Lineage group**, Reviews or PR stack. The user can switch each one on or off and reorder the last two.
 _Avoid_: grouping, group rule, placement mode
 
 **Pool**:
@@ -111,7 +137,7 @@ _Avoid_: match, assign
 
 **Layout**:
 The shape that turns the claims into groups: the project layout (the T3 tree) or the Linear layout (the Linear tree).
-_Avoid_: view (the flat view uses a layout and places nothing)
+_Avoid_: view (that is a **View**), flat layout (say **Flat list**)
 
 **Loose thread**:
 A thread that no **Placement rule** claims. It sits directly under its **Project**, or at the top level of the Linear tree.
@@ -345,7 +371,8 @@ _Avoid_: mini window, small window, Needs-you window
 
 ## Relationships
 
-- A **Project** holds many **Issue keys**; an **Issue key** holds one or more **Spawn lineage** trees.
+- A **View** filters the main list; Group by and Subgroup by shape it. Switching the view never changes the group-by.
+- A unit (**Stack unit**, **Lineage group**, run) never splits. A filter shows it whole, with **Context rows**, and it shows in every **Section** that fits it.
 - A **Thread** has zero or one parent and zero or more **Subthreads**.
 - A **PR stack** can span threads of more than one **Issue key**.
 - A thread goes to the first **Placement rule** that **Claims** it. With the default order, a thread in a **PR stack** shows in its stack block, whatever its **Issue key**; but a member of a **Lineage group** shows in its group first, with its stack mates inside the group, and a **Review thread** outside a lineage stays in Reviews.
@@ -359,4 +386,4 @@ _Avoid_: mini window, small window, Needs-you window
 ## Example dialogue
 
 > **Dev:** "Where did the `Verify review candidates` thread come from?"
-> **Domain expert:** "It is a **Subthread** of `Review #14998 ENG-5779`, which is under issue key `ENG-5779` in the frontend **Project**."
+> **Domain expert:** "It is a **Subthread** of `Review #14998 ENG-5779`, which is in the Reviews group of the frontend **Project**."
