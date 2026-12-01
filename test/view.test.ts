@@ -21,6 +21,7 @@ import {
   lastRunOf,
   MAX_MOVED,
   nameRows,
+  OPEN_DIALOG,
   pathFolds,
   sectionHolding,
   sectionList,
@@ -1199,5 +1200,14 @@ describe("flatItemOf", () => {
   test("is null for an unknown id and skips section headers", () => {
     expect(idOf("zzz")).toBeNull();
     expect(flatItemOf(sequence(items, "status"), "a")).toBe("t:a");
+  });
+});
+
+describe("OPEN_DIALOG", () => {
+  test("matches dialogs and alert dialogs, never the Triage drawer", () => {
+    const parts = OPEN_DIALOG.split(", ");
+    expect(parts).toContain("[role=dialog]:not([data-triage-drawer])");
+    expect(parts).toContain("[role=alertdialog]");
+    expect(parts).not.toContain("[role=dialog]");
   });
 });

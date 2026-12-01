@@ -467,3 +467,6 @@ export const sectionHolding = (
   groupSections(units, groupBy, snoozed, projects, new Set()).find((s) =>
     s.units.some((u) => everyThread(u).some((t) => t.id === id)),
   )?.key ?? null;
+
+/** An open dialog. The Triage drawer stays mounted as a non-modal dialog, so it does not count. */
+export const OPEN_DIALOG = "[role=dialog]:not([data-triage-drawer]), [role=alertdialog]";
