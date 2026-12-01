@@ -207,6 +207,20 @@ export function reorder(full: string[], visible: string[], from: number, to: num
   return full.map((id) => (shown.has(id) ? moved[next++] : id));
 }
 
+/**
+ * The index in `visible` of `source` after a drag. `local` is the ids of the mounted rows in their order after the drag.
+ * `source` goes before the mounted row that follows it, or after the one that precedes it. Unmounted rows keep their place.
+ */
+export function dropIndex(visible: string[], local: string[], source: string): number {
+  const at = local.indexOf(source);
+  const rest = visible.filter((id) => id !== source);
+  const next = rest.indexOf(local[at + 1]);
+  if (at >= 0 && next >= 0) return next;
+  const prev = rest.indexOf(local[at - 1]);
+  if (at > 0 && prev >= 0) return prev + 1;
+  return visible.indexOf(source);
+}
+
 /** The stored orders from JSON text. Keeps only the entries that are arrays of strings. */
 export function parseOrders(raw: string | null): Orders {
   try {

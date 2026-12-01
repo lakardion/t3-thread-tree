@@ -4,6 +4,7 @@ import { onlyNeedsYou } from "../src/page/needs-you.ts";
 import {
   applyOrder,
   arrange,
+  dropIndex,
   parseOrders,
   pinFirst,
   pinIdOf,
@@ -392,5 +393,48 @@ describe("pins", () => {
     const freeze: Freeze = { list: pinnedList("groups:p:a"), ids: ["g:a4", "g:a1"], units: new Map() };
     const { lists } = arrange(sample(), {}, freeze, pin("g:a1", "g:a4"));
     expect(lists.get(pinnedList("groups:p:a"))).toEqual(["g:a4", "g:a1"]);
+  });
+});
+
+describe("dropIndex", () => {
+  const visible = Array.from({ length: 500 }, (_, i) => `r${i}`);
+  /** The ids that the plugin has sorted among the mounted rows 200 to 249, after moving `id` to local place `to`. */
+  const moved = (id: string, to: number) => {
+    const local = visible.slice(200, 250).filter((x) => x !== id);
+    local.splice(to, 0, id);
+    return local;
+  };
+  const dropped = (id: string, to: number) =>
+    reorder(visible, visible, visible.indexOf(id), dropIndex(visible, moved(id, to), id));
+
+  test("a drag down one place gives the next global index", () => {
+    expect(dropIndex(visible, moved("r205", 6), "r205")).toBe(206);
+  });
+  test("a drag to the first mounted place gives the global index of the first mounted row", () => {
+    expect(dropIndex(visible, moved("r205", 0), "r205")).toBe(200);
+  });
+  test("a drag to the last mounted place lands before the first unmounted row", () => {
+    expect(dropIndex(visible, moved("r205", 49), "r205")).toBe(249);
+    expect(dropped("r205", 49).slice(247, 251)).toEqual(["r248", "r249", "r205", "r250"]);
+  });
+  test("with no window the result is the plain index", () => {
+    const local = visible.filter((x) => x !== "r205");
+    local.splice(3, 0, "r205");
+    expect(dropIndex(visible, local, "r205")).toBe(3);
+    expect(dropIndex(visible, visible, "r7")).toBe(7);
+  });
+  test("a kept row that is out of the range is in the local ids", () => {
+    expect(dropIndex(visible, [...moved("r205", 2), "r10"], "r205")).toBe(202);
+    expect(dropIndex(visible, ["r10", ...moved("r205", 2)], "r205")).toBe(202);
+  });
+  test("the local ids that the plugin has not sorted yet give the original index", () => {
+    expect(dropIndex(visible, visible.slice(200, 250), "r205")).toBe(205);
+  });
+  test("a removed row leaves a gap that does not matter", () => {
+    const local = moved("r205", 6).filter((x) => x !== "r207");
+    expect(dropIndex(visible, local, "r205")).toBe(207);
+  });
+  test("keeps the index when the source is alone in the local ids", () => {
+    expect(dropIndex(visible, ["r205"], "r205")).toBe(205);
   });
 });

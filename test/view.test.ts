@@ -10,6 +10,7 @@ import {
   counted,
   FLAT,
   flatFoldIds,
+  flatItemOf,
   flatLists,
   flatPinId,
   flatten,
@@ -1179,5 +1180,30 @@ describe("flatFoldIds", () => {
   });
   test("is empty with no Map head and no Linear grouping", () => {
     expect(flatFoldIds([project("p", [branch("g", [thread("a")])])], [sec("working")], false)).toEqual([]);
+  });
+});
+
+describe("flatItemOf", () => {
+  const items = flatten([
+    project("p", [
+      branch("g", [thread("a", 1, [thread("b", 1, [{ ...thread("c", 1), settled: true }])])]),
+      branch("s1", [thread("s1", 1)], [], "st"),
+      branch("s2", [thread("s2", 1)], [], "st"),
+    ]),
+  ]);
+  const idOf = (threadId: string) => flatItemOf(items, threadId);
+  test("finds the unit of a top thread and of a subthread", () => {
+    expect(idOf("a")).toBe("t:a");
+    expect(idOf("b")).toBe("t:a");
+  });
+  test("finds the unit of a settled subthread of a live unit", () => {
+    expect(idOf("c")).toBe("t:a");
+  });
+  test("finds the stack unit of a thread in a stack", () => {
+    expect(idOf("s2")).toBe(items.find((i) => i.kind === "stack")!.id);
+  });
+  test("is null for an unknown id and skips section headers", () => {
+    expect(idOf("zzz")).toBeNull();
+    expect(flatItemOf(sequence(items, "status"), "a")).toBe("t:a");
   });
 });

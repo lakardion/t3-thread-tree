@@ -46,21 +46,16 @@ export function merge<T>(shown: Entry<T>[], items: T[], keyOf: (t: T) => string,
   return out;
 }
 
-const PhaseContext = createContext<Phase | undefined>(undefined);
+export const PhaseContext = createContext<Phase | undefined>(undefined);
 
 /** The phase of the `Presence` entry around the caller. */
 export const usePhase = () => useContext(PhaseContext);
 
-/** Renders `items` and keeps a removed item in its slot until its exit ends. The first render and any change during a drag or with reduced motion do not animate. */
-export function Presence<T>({
-  items,
-  keyOf,
-  children,
-}: {
-  items: T[];
-  keyOf: (t: T) => string;
-  children: (item: T) => ReactNode;
-}) {
+/**
+ * The entries to show for `items`: a removed item stays in its slot until its exit ends, with its last data.
+ * The first render and any change during a drag or with reduced motion do not animate.
+ */
+export function usePresence<T>(items: T[], keyOf: (t: T) => string): Entry<T>[] {
   const { source } = useDragOperation();
   const keys = items.map(keyOf).join("\n");
   const [s, set] = useState(() => ({ keys, shown: merge([], items, keyOf, false) }));
@@ -82,9 +77,22 @@ export function Presence<T>({
     return () => clearTimeout(id);
   }, [s.shown]);
   const live = new Map(items.map((i) => [keyOf(i), i]));
-  return s.shown.map((e) => (
+  return s.shown.map((e) => ({ ...e, item: live.get(e.key) ?? e.item }));
+}
+
+/** Renders `items` through `usePresence`. */
+export function Presence<T>({
+  items,
+  keyOf,
+  children,
+}: {
+  items: T[];
+  keyOf: (t: T) => string;
+  children: (item: T) => ReactNode;
+}) {
+  return usePresence(items, keyOf).map((e) => (
     <PhaseContext key={e.key} value={e.phase}>
-      {children(live.get(e.key) ?? e.item)}
+      {children(e.item)}
     </PhaseContext>
   ));
 }
