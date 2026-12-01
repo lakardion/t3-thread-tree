@@ -1725,6 +1725,29 @@ describe("Lineage groups", () => {
       expect(loose(tree)[0].children.map((c) => c.rail?.number)).toEqual([42, 42]);
     });
 
+    test("the rail number comes from the most recently synced PR, falling through one with no number", () => {
+      const railNumbers = (fresh: object | null) => {
+        const tree = build(
+          [
+            shell("root", "root"),
+            shell("a", "a", {
+              pullRequests: [pr(10, "created", "open", fresh, "2026-11-12T09:00:00.000Z"), pr(11, "stack")],
+            }),
+            shell("b", "b", {
+              pullRequests: [
+                pr(11, "created", "open", { number: 42, base: "main" }, "2026-11-12T08:00:00.000Z"),
+                pr(10, "stack"),
+              ],
+            }),
+          ],
+          { a: "root", b: "root" },
+        );
+        return loose(tree)[0].children.map((c) => c.rail?.number);
+      };
+      expect(railNumbers({ number: 77, base: "main" })).toEqual([77, 77]);
+      expect(railNumbers(null)).toEqual([42, 42]);
+    });
+
     test("a keyless stack mate with no spawner joins the group; a keyed non-member stays", () => {
       const tree = build(
         [
