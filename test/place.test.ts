@@ -128,12 +128,12 @@ const stacked = () => [
 describe("defaultRules", () => {
   test("follows the RULES order", () => {
     expect(ON).toEqual(RULES.filter((r) => r.on).map((r) => r.id));
-    expect(ON).toEqual(["lineage", "review", "stack", "key"]);
+    expect(ON).toEqual(["lineage", "review", "stack"]);
   });
 });
 
 describe("Lineage group rule", () => {
-  test("a member goes under its head, not in a key group", () => {
+  test("a member goes under its head, not in a stack group", () => {
     const raws = [shell("chart", "Wayfinder"), shell("t1", "WEB-1 a"), shell("other", "other")];
     const tree = projectOf(raws, { t1: "chart", other: "chart" }, keys({ t1: "/m/x" }));
     expect(tree[0].groups).toEqual([]);
@@ -168,7 +168,7 @@ describe("Lineage group rule", () => {
 });
 
 describe("Reviews rule", () => {
-  test("a review goes into Reviews, in a subgroup by key; a review run too", () => {
+  test("a review goes into Reviews, with no subgroups; a review run too", () => {
     const raws = [
       shell("r", "Review #1 WEB-1"),
       shell("st", "step", { workflowRun: { runId: "r1", workflow: "ship", step: "go" } }),
@@ -176,13 +176,13 @@ describe("Reviews rule", () => {
     const over = { runs: runsOf("Review #9 WEB-4"), origin: "http://t3" };
     const p = projectOf(raws, {}, over);
     expect(labels(p[0].groups)).toEqual(["Reviews"]);
-    expect(child(p, "frontend", "Reviews").groups.map((g) => [g.label, g.threads.length])).toEqual([
-      ["WEB-1", 1],
-      ["WEB-4", 1],
-    ]);
+    const reviews = child(p, "frontend", "Reviews");
+    expect(reviews.groups).toEqual([]);
+    expect(reviews.threads.map((t) => t.key ?? "").toSorted()).toEqual(["WEB-1", "WEB-4"]);
     const l = linearOf(raws, {}, over);
     expect(l.map((g) => g.id)).toEqual(["lf:reviews"]);
-    expect(l[0].groups.map((g) => g.label)).toEqual(["WEB-1", "WEB-4"]);
+    expect(l[0].groups).toEqual([]);
+    expect(l[0].threads.map((t) => t.key ?? "").toSorted()).toEqual(["WEB-1", "WEB-4"]);
   });
 });
 
@@ -192,20 +192,45 @@ describe("PR stack rule", () => {
     shell("loose", "loose thread", { pullRequests: [pr(12, "stack"), pr(10, "stack")] }),
   ];
 
-  test("project: keyless mates share the stack group with a rail; a keyed mate keeps its key group", () => {
+  test("project: every stack thread, keyed or not, goes to the stack group with a rail", () => {
     const tree = projectOf(withMates());
+    expect(labels(tree[0].groups)).toEqual(["PR stack #10"]);
     const g = child(tree, "frontend", "PR stack #10");
     expect(g.kind).toBe("stack");
     expect(g.stack).toEqual({ id: "s10", total: 3, base: "main" });
-    expect(titles(g.threads)).toEqual(["loose thread"]);
-    expect(titles(child(tree, "frontend", "WEB-1").threads)).toEqual(["WEB-1 base"]);
+    expect(titles(g.threads).toSorted()).toEqual(["WEB-1 base", "WEB-2 middle", "WEB-3 top", "loose thread"]);
   });
 
-  test("Linear: the lowest keyed thread places the whole stack", () => {
+  test("Linear: the lowest keyed thread places the whole stack in one stack branch", () => {
     const tree = linearOf(withMates());
     expect(tree.map((g) => g.id)).toEqual(["lp:x"]);
     const groups = tree[0].groups[0].groups;
-    expect(groups.map((g) => g.label)).toEqual(["WEB-1", "WEB-2", "WEB-3", "PR stack #10"]);
+    expect(groups.map((g) => g.label)).toEqual(["PR stack #10"]);
+    expect(groups[0].id).toBe("lm:x:none:s10:PR stack #10");
+    expect(groups[0].threads).toHaveLength(4);
+  });
+
+  test("Linear: a stack with no placer is loose threads: a keyed review places by its own key, the keyless mate is loose", () => {
+    const raws = [
+      shell("rv", "Review #11 WEB-1", { pullRequests: [pr(11, "created"), pr(10, "stack")] }),
+      shell("m", "mate", { pullRequests: [pr(10, "created", "open", { base: "main" }), pr(11, "stack")] }),
+    ];
+    const tree = place(inputOf(raws, {}, { linearOf: (k) => answers[k] }), ["stack", "review"], "linear");
+    expect(tree.map((g) => g.id)).toEqual(["lp:x", "lf:loose"]);
+    expect(titles(tree[0].groups[0].groups.flatMap((g) => g.threads))).toEqual(["Review #11 WEB-1"]);
+    expect(titles(tree[1].groups.flatMap((g) => g.threads))).toEqual(["mate"]);
+  });
+
+  test("Linear: a Lineage map head in a stack with no placer still places by its map", () => {
+    const raws = [
+      shell("chart", "Wayfinder", { pullRequests: [pr(10, "created", "open", { base: "main" }), pr(11, "stack")] }),
+      shell("t1", "WEB-1 a"),
+      shell("o", "other", { pullRequests: [pr(11, "created"), pr(10, "stack")] }),
+    ];
+    const tree = linearOf(raws, { t1: "chart" }, keys({ t1: "/m/x" }));
+    expect(tree.map((g) => g.id)).toEqual(["lp:x", "lf:loose"]);
+    expect(tree[0].groups[0].groups.flatMap((g) => g.threads).map((t) => t.id)).toEqual(["chart"]);
+    expect(titles(tree[1].groups.flatMap((g) => g.threads))).toEqual(["other"]);
   });
 
   test("Linear: a stack with no key is loose and nests under its spawner", () => {
@@ -222,13 +247,17 @@ describe("PR stack rule", () => {
   });
 });
 
-describe("Issue key rule", () => {
-  test("project: a key group; Linear: a milestone, or No project without Linear data", () => {
-    const raws = [shell("a", "WEB-1 a"), shell("b", "WEB-9 b")];
-    expect(labels(projectOf(raws)[0].groups)).toEqual(["WEB-1", "WEB-9"]);
+describe("loose threads with an issue key", () => {
+  test("project: they stay loose in the project; Linear: a milestone, No project, or the loose branch", () => {
+    const raws = [shell("a", "WEB-1 a"), shell("b", "WEB-9 b"), shell("c", "no key")];
+    const p = projectOf(raws);
+    expect(p[0].groups).toEqual([]);
+    expect(titles(p[0].threads)).toEqual(["WEB-1 a", "WEB-9 b", "no key"]);
     const tree = linearOf(raws);
-    expect(tree.map((g) => g.id)).toEqual(["lp:x", "lf:none"]);
+    expect(tree.map((g) => g.id)).toEqual(["lp:x", "lf:none", "lf:loose"]);
     expect(tree[0].groups[0].threads.map((t) => t.title)).toEqual(["WEB-1 a"]);
+    expect(tree[1].threads.map((t) => t.title)).toEqual(["WEB-9 b"]);
+    expect(tree[2].threads.map((t) => t.title)).toEqual(["no key"]);
   });
 });
 
@@ -246,12 +275,6 @@ describe("Lineage rule", () => {
 });
 
 describe("chain order", () => {
-  test("the first claim wins, and the loop follows the rules list", () => {
-    const raws = [shell("r", "Review #1 WEB-1")];
-    expect(labels(place(inputOf(raws), ["review", "key"], "project")[0].groups)).toEqual(["Reviews"]);
-    expect(labels(place(inputOf(raws), ["key", "review"], "project")[0].groups)).toEqual(["WEB-1"]);
-  });
-
   test("a rule that is not in the list claims nothing", () => {
     const tree = place(inputOf([shell("a", "WEB-1 a")]), [] as RuleId[], "project");
     expect(tree[0].groups).toEqual([]);
@@ -281,10 +304,6 @@ describe("kind", () => {
     expect(kinds(projectOf(raws))).toEqual({
       "p:p1": "project",
       "g:p1:Reviews": "review",
-      "g:p1:Reviews:WEB-5": "key",
-      "g:p1:WEB-1": "key",
-      "g:p1:WEB-2": "key",
-      "g:p1:WEB-3": "key",
       "g:p1:PR stack #10": "stack",
     });
   });
@@ -299,10 +318,9 @@ describe("kind", () => {
     const k = kinds(linearOf(raws));
     expect(k["lp:x"]).toBe("linear-project");
     expect(k["lm:x:none"]).toBe("milestone");
-    expect(k["lm:x:none:s10:WEB-1"]).toBe("stack");
+    expect(k["lm:x:none:s10:PR stack #10"]).toBe("stack");
     expect(k["lf:none"]).toBe("no-project");
     expect(k["lf:reviews"]).toBe("review");
-    expect(k["lf:reviews:WEB-5"]).toBe("key");
     expect(Object.values(k).every((v) => v !== undefined)).toBe(true);
   });
 });
@@ -314,20 +332,23 @@ describe("parseRules", () => {
   });
 
   test("unknown and repeated ids drop, the first repeat wins", () => {
-    expect(parseRules("lineage,x,review,lineage,review,key")).toEqual(["lineage", "review", "key"]);
+    expect(parseRules("lineage,x,review,lineage,review,stack")).toEqual(["lineage", "review", "stack"]);
   });
 
   test("map and nest drop; lineage goes first and the other order stays", () => {
-    expect(parseRules("nest,key,map")).toEqual(["key"]);
-    expect(parseRules("key,stack,review,lineage")).toEqual(["lineage", "key", "stack", "review"]);
+    expect(parseRules("nest,stack,map")).toEqual(["stack"]);
+    expect(parseRules("stack,review,lineage")).toEqual(["lineage", "stack", "review"]);
+  });
+
+  test("a sent key drops as unknown", () => {
+    expect(parseRules("key,stack,review")).toEqual(["stack", "review"]);
   });
 });
 
 describe("Rule order", () => {
   const chain = (...ids: RuleId[]) => ids;
-  const DEFAULT = chain("lineage", "review", "stack", "key");
-  const REVIEW_LAST = chain("lineage", "stack", "review", "key");
-  const KEY_FIRST = chain("lineage", "review", "key", "stack");
+  const DEFAULT = chain("lineage", "review", "stack");
+  const REVIEW_LAST = chain("lineage", "stack", "review");
   const without = (id: RuleId) => DEFAULT.filter((r) => r !== id);
   const projectBy = (rules: RuleId[], raws: object[], spawners: Record<string, string> = {}, over = {}) =>
     place(inputOf(raws, spawners, over), rules, "project");
@@ -378,14 +399,18 @@ describe("Rule order", () => {
     expect(homes(l).rv).toBe("Proj x > No milestone > PR stack #10");
   });
 
-  test("Issue key above PR stack: a keyed stack thread goes to its key group, keyless mates stay in the stack", () => {
-    const p = homes(projectBy(KEY_FIRST, split()));
-    expect(p).toMatchObject({ a: "frontend > WEB-1", b: "frontend > WEB-2", m: "frontend > PR stack #10" });
-    const l = homes(linearBy(KEY_FIRST, split(), {}, milestones));
-    expect(l.a).not.toBe(l.b);
-    expect(l.a).toContain("One");
-    expect(l.b).toContain("Two");
-    expect(l.m).toContain("PR stack");
+  test("a stack with keys of two milestones is one branch, in the milestone of the lowest keyed thread", () => {
+    expect(homes(projectBy(DEFAULT, split()))).toMatchObject({
+      a: "frontend > PR stack #10",
+      b: "frontend > PR stack #10",
+      m: "frontend > PR stack #10",
+    });
+    const l = homes(linearBy(DEFAULT, split(), {}, milestones));
+    expect(l).toEqual({
+      a: "Proj x > One > PR stack #10",
+      b: "Proj x > One > PR stack #10",
+      m: "Proj x > One > PR stack #10",
+    });
   });
 
   test("Map group off: no map group, the member places by the next rules", () => {
@@ -393,7 +418,7 @@ describe("Rule order", () => {
     const m = keys({ t1: "/m/x" });
     expect(homes(projectBy(DEFAULT, raws, { t1: "chart" }, m)).t1).toBeUndefined();
     const p = projectBy(without("lineage"), raws, { t1: "chart" }, m);
-    expect(homes(p).t1).toBe("frontend > WEB-1");
+    expect(homes(p).t1).toBe("frontend");
     expect(p[0].threads.flatMap((t) => t.children)).toEqual([]);
     const on = linearBy(DEFAULT, raws, { t1: "chart" }, m);
     expect(titles(on.flatMap(allThreads).find((t) => t.id === "chart")!.children)).toEqual(["WEB-1 a"]);
@@ -403,34 +428,36 @@ describe("Rule order", () => {
     expect(off.flatMap(allThreads).some((t) => t.children.some((c) => c.id === "t1"))).toBe(false);
   });
 
-  test("Reviews off: a review places by its key", () => {
+  test("Reviews off: a review is a loose thread, which Linear places by its key", () => {
     const raws = [shell("r", "Review #1 WEB-1")];
-    expect(homes(projectBy(without("review"), raws)).r).toBe("frontend > WEB-1");
+    expect(homes(projectBy(without("review"), raws)).r).toBe("frontend");
     expect(homes(linearBy(without("review"), raws)).r).toContain("Proj x");
   });
 
-  test("PR stack off: no stack group, and the thread and key rail data stay", () => {
+  test("PR stack off: no stack group, and the thread rail data stays", () => {
     const p = projectBy(without("stack"), [
       ...stacked(),
       shell("m", "mate", { pullRequests: [pr(12, "stack"), pr(10, "stack")] }),
     ]);
-    expect(labels(p[0].groups)).toEqual(["WEB-1", "WEB-2", "WEB-3"]);
-    expect(titles(p[0].threads)).toEqual(["mate"]);
+    expect(p[0].groups).toEqual([]);
+    expect(p[0].threads).toHaveLength(4);
     expect(p[0].threads[0].stack).toBeDefined();
-    expect(child(p, "frontend", "WEB-1").threads[0].stack).toBeDefined();
     const l = linearBy(without("stack"), stacked());
-    expect(Object.keys(kinds(l)).filter((id) => id.includes("PR stack"))).toEqual([]);
-    expect(Object.values(kinds(l))).toContain("stack");
+    expect(Object.values(kinds(l))).not.toContain("stack");
+    expect(Object.values(homes(l)).every((h) => h === "Proj x > No milestone")).toBe(true);
   });
 
-  test("Issue key off: no key group; stack threads go to the stack group in a project, and are loose in Linear", () => {
-    const raws = [...stacked(), shell("k", "WEB-9 solo")];
-    const p = projectBy(without("key"), raws);
-    expect(Object.values(kinds(p))).not.toContain("key");
-    expect(homes(p)).toMatchObject({ s1: "frontend > PR stack #10", s2: "frontend > PR stack #10", k: "frontend" });
-    const l = linearBy(without("key"), raws);
-    expect(l.map((g) => g.id)).toEqual(["lf:loose"]);
-    expect(Object.keys(homes(l)).toSorted()).toEqual(["k", "s1", "s2", "s3"]);
-    expect(Object.values(homes(l)).every((h) => !h.includes("Proj"))).toBe(true);
+  test("a settled keyed stack thread with a live mate is held, in both layouts", () => {
+    const raws = [
+      shell("a", "WEB-1 a", {
+        ...SETTLED,
+        pullRequests: [pr(10, "created", "open", { base: "main" }), pr(11, "stack")],
+      }),
+      shell("b", "WEB-2 b", { pullRequests: [pr(11, "created"), pr(10, "stack")] }),
+    ];
+    const rows = (g: Group): ThreadNode[] => [...g.threads, ...g.groups.flatMap(rows)];
+    const held = (b: Group[]) => b.flatMap(rows).find((t) => t.id === "a")?.held;
+    expect(held(projectOf(raws))).toBe(true);
+    expect(held(linearOf(raws))).toBe(true);
   });
 });

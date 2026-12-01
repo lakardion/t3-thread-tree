@@ -66,7 +66,7 @@ const branch = (
   threads: ThreadNode[] = [],
   groups: Group[] = [],
   stack?: string,
-  kind: GroupKind = "key",
+  kind: GroupKind = "stack",
 ): Group => ({
   id,
   label: id,
@@ -187,10 +187,14 @@ describe("sortTree", () => {
   test("sorts threads newest first, null last, ties in input order", () => {
     const [p] = sortTree([
       project("p", [
-        branch("g", [thread("old", 1), thread("none"), thread("new", 9), thread("tie1", 4), thread("tie2", 4)]),
+        loose(thread("old", 1)),
+        loose(thread("none")),
+        loose(thread("new", 9)),
+        loose(thread("tie1", 4)),
+        loose(thread("tie2", 4)),
       ]),
     ]);
-    expect(ids(p.groups[0].threads)).toEqual(["new", "tie1", "tie2", "old", "none"]);
+    expect(ids(p.groups)).toEqual(["t:new", "t:tie1", "t:tie2", "t:old", "t:none"]);
   });
 
   test("sorts groups by their newest thread, a subthread included", () => {
@@ -205,19 +209,19 @@ describe("sortTree", () => {
   });
 
   test("sorts a thread with no run by its creation, not last", () => {
-    const [p] = sortTree([project("p", [branch("g", [thread("old", 1), created("c", 5), thread("none")])])]);
-    expect(ids(p.groups[0].threads)).toEqual(["c", "old", "none"]);
+    const [p] = sortTree([project("p", [loose(thread("old", 1)), loose(created("c", 5)), loose(thread("none"))])]);
+    expect(ids(p.groups)).toEqual(["t:c", "t:old", "t:none"]);
   });
 
   test("a settled newer subthread does not lift its parent", () => {
-    const [p] = sortTree([project("p", [branch("g", [thread("a", 2, [settledT(thread("s", 9))]), thread("b", 5)])])]);
-    expect(ids(p.groups[0].threads)).toEqual(["b", "a"]);
+    const [p] = sortTree([project("p", [loose(thread("a", 2, [settledT(thread("s", 9))])), loose(thread("b", 5))])]);
+    expect(ids(p.groups)).toEqual(["t:b", "t:a"]);
   });
 
   test("a snoozed newer subthread lifts its parent only with snoozed on", () => {
-    const tree = () => [project("p", [branch("g", [thread("a", 2, [snoozedT(thread("s", 9))]), thread("b", 5)])])];
-    expect(ids(sortTree(tree(), true)[0].groups[0].threads)).toEqual(["a", "b"]);
-    expect(ids(sortTree(tree(), false)[0].groups[0].threads)).toEqual(["b", "a"]);
+    const tree = () => [project("p", [loose(thread("a", 2, [snoozedT(thread("s", 9))])), loose(thread("b", 5))])];
+    expect(ids(sortTree(tree(), true)[0].groups)).toEqual(["t:a", "t:b"]);
+    expect(ids(sortTree(tree(), false)[0].groups)).toEqual(["t:b", "t:a"]);
   });
 
   test("sorts the stack runs and loose threads of a milestone together by block time", () => {
@@ -248,23 +252,16 @@ describe("sortTree", () => {
     expect(ids(sortTree([p])[0].groups[0].groups)).toEqual(["lm:m:K2", "t:l", "lm:m:K1"]);
   });
 
-  test("sorts Reviews, key groups and loose threads together, and sorts inside them", () => {
+  test("sorts Reviews, stack groups and loose threads together, and sorts inside them", () => {
     const [p] = sortTree([
       project("p", [
         loose(thread("n", 9)),
         branch("g", [thread("a", 5)]),
-        branch(
-          REVIEWS,
-          [],
-          [branch("r1", [thread("x", 1)]), branch("r2", [thread("y", 2), thread("z", 7)])],
-          undefined,
-          "review",
-        ),
+        branch(REVIEWS, [], [loose(thread("x", 1)), loose(thread("z", 7)), loose(thread("y", 2))], undefined, "review"),
       ]),
     ]);
     expect(ids(p.groups)).toEqual(["t:n", REVIEWS, "g"]);
-    expect(ids(p.groups[1].groups)).toEqual(["r2", "r1"]);
-    expect(ids(p.groups[1].groups[0].threads)).toEqual(["z", "y"]);
+    expect(ids(p.groups[1].groups)).toEqual(["t:z", "t:y", "t:x"]);
   });
 
   test("moves a stack run as one block and keeps its inner order", () => {
@@ -1094,10 +1091,12 @@ describe("Map groups in the views", () => {
   test("a header adds no run to Last updated: the group sorts by its members", () => {
     const [p] = sortTree([
       project("p", [
-        branch("g", [thread("old", 1), { ...header("h", [thread("m", 7)]), lastRun: null }, thread("mid", 4)]),
+        loose(thread("old", 1)),
+        loose({ ...header("h", [thread("m", 7)]), lastRun: null }),
+        loose(thread("mid", 4)),
       ]),
     ]);
-    expect(ids(p.groups[0].threads)).toEqual(["h", "mid", "old"]);
+    expect(ids(p.groups)).toEqual(["t:h", "t:mid", "t:old"]);
   });
 });
 
@@ -1115,11 +1114,6 @@ describe("pins in the view", () => {
     ];
     expect(ids(sortTree(tree, true)[0].groups)).toEqual(["g1", "g3", "t:l", "g2"]);
     expect(ids(sortTree(tree, true, pin("g2", "t:l"))[0].groups)).toEqual(["t:l", "g2", "g1", "g3"]);
-  });
-
-  test("sortTree puts a pinned thread first in its key group", () => {
-    const tree = [project("p", [branch("g", [thread("a", 5), thread("b", 1)])])];
-    expect(ids(sortTree(tree, true, pin("t:b"))[0].groups[0].threads)).toEqual(["b", "a"]);
   });
 
   test("sections puts a pinned unit before the Wait order in a waiting section", () => {

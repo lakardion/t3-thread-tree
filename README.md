@@ -4,15 +4,15 @@
 
 A live map of your [T3 Code](https://github.com/pingdotgg/t3code) threads.
 
-T3 Code shows threads as a flat list. When agents launch threads, review PRs and work through PR stacks, a flat list does not show how the work fits together. This app shows the active threads as one tree, **Project › issue key › thread**, with a status and PR marks on each row. Click a thread to open it in T3 Code.
+T3 Code shows threads as a flat list. When agents launch threads, review PRs and work through PR stacks, a flat list does not show how the work fits together. This app shows the active threads as one tree, **Project › group › thread**, with a status and PR marks on each row. Click a thread to open it in T3 Code.
 
 Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notifications, a menu-bar entry and a small Up next window.
 
-![The thread tree: projects, issue keys and threads, with status, PR marks and a PR stack](docs/hero.png)
+![The thread tree: projects, groups and threads, with status, PR marks and a PR stack](docs/hero.png)
 
 ## Features
 
-- **One live tree.** Threads group by project, issue key, review and PR stack. Changes arrive as T3 streams them, with no reload.
+- **One live tree.** Threads group by project, review and PR stack. Changes arrive as T3 streams them, with no reload.
 - **Status and PR marks.** Each row shows its status, its wait time, and its PRs with checks, review and conflict marks.
 - **PR stacks and the PR graph.** Threads of one PR stack sit in one block. The PR graph (`G`) shows all PRs from the root branch, with the problems marked.
 - **Lineage and workflow runs.** Threads that an agent launched sit under the thread that started them. A workflow run shows its steps.

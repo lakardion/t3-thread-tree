@@ -633,7 +633,7 @@ A **top-level thread** has no native `parentThreadId`. A **subagent** has `relat
 
 Source: wayfinder map `thread-organization` in the wiki (`t3-thread-tree/issues/thread-organization/`). Ticket 01 audits the placement of today, ticket 03 fixes the rule model, ticket 07 picks the Settings control (prototype on branch `prototype/07-settings-rules-ui`, variant A). The design is in [ADR 0001](docs/adr/0001-placement-rule-chain.md).
 
-The server places every thread with one ordered chain of **Placement rules**. The user can switch each rule on or off and reorder the last three rules. The page owns all order after placement: drag order, drag freeze, filters, sort, sections and pins.
+The server places every thread with one ordered chain of **Placement rules**. The user can switch each rule on or off and reorder the last two rules. The page owns all order after placement: drag order, drag freeze, filters, sort, sections and pins.
 
 ### The chain
 
@@ -678,7 +678,7 @@ The flat list uses the output of a layout and places nothing.
 
 ### Groups
 
-- A `Group` has a `kind` (`review`, `key`, `stack`, `no-project`, …). It has no fixed place. The page reads `kind` and never matches a group by its label text.
+- A `Group` has a `kind` (`review`, `stack`, `no-project`, …). It has no fixed place. The page reads `kind` and never matches a group by its label text.
 - Milestone order (target date, no date, then "No milestone") stays a fact of the Linear layout.
 - A rule change can give a group a new id. `prune` then drops the saved drag order of that list. This is accepted.
 

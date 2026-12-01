@@ -41,7 +41,7 @@ const thread = (id: string, over: Partial<ThreadNode> = {}, status: Status = "wo
 const branch = (id: string, threads: ThreadNode[] = [], groups: Group[] = [], stack?: string): Group => ({
   id,
   label: id,
-  kind: "key",
+  kind: "project",
   ...(stack && { stack: { id: stack, total: 2, base: null } }),
   groups,
   threads,

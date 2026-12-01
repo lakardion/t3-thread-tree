@@ -22,7 +22,7 @@ import type { Rule } from "./prefs.ts";
 const HINT = "text-xs text-muted-foreground";
 const info = (id: Rule["id"]) => RULES.find((r) => r.id === id)!;
 
-type Props = { rules: Rule[]; setRules: Dispatch<SetStateAction<Rule[]>>; linear: boolean };
+type Props = { rules: Rule[]; setRules: Dispatch<SetStateAction<Rule[]>> };
 
 function RuleRow({
   rule,
@@ -102,9 +102,9 @@ const PLUGINS = (defaults: typeof defaultPreset.plugins) => [
   ANNOUNCEMENTS,
 ];
 
-/** The placement rules: a switch for each, and drag handles to reorder the last three. */
-export function GroupingSection({ rules, setRules, linear }: Props) {
-  const changes = ruleChanges(rules, linear);
+/** The placement rules: a switch for each, and drag handles to reorder the last two. */
+export function GroupingSection({ rules, setRules }: Props) {
+  const changes = ruleChanges(rules);
   const first = rules[0];
   return (
     <section className="grid gap-1.5">
@@ -134,11 +134,6 @@ export function GroupingSection({ rules, setRules, linear }: Props) {
           </ul>
         ) : (
           <p className={cn(HINT, "m-0")}>Default placement.</p>
-        )}
-        {linear && !rules.find((r) => r.id === "key")!.on && (
-          <p className="m-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs">
-            The Linear tree groups by issue key. With Issue key off, most threads show as loose threads.
-          </p>
         )}
       </div>
     </section>

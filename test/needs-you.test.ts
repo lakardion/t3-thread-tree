@@ -50,7 +50,7 @@ const thread = (id: string, status: Status, children: ThreadNode[] = []): Thread
 const branch = (id: string, threads: ThreadNode[], groups: Group[] = []): Group => ({
   id,
   label: id,
-  kind: "key",
+  kind: "project",
   groups,
   threads,
 });

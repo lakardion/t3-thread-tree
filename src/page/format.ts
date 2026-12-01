@@ -43,7 +43,6 @@ export function railRows(run: Group[]): { stops: RailStop[]; rows: RailRow[] } {
   const rows: RailRow[] = [];
   const branches: RailRow[] = [];
   for (const g of run) {
-    const chip = isKeyGroup(g) ? g.label : undefined;
     const byPos = g.threads.filter((t) => t.stack?.pos).toSorted((a, b) => a.stack!.pos! - b.stack!.pos!);
     const own = new Map(byPos.map((t) => [t.id, { id: t.id, label: g.label, p: t.prs[0], n: t.stack!.pos! }]));
     const merged = g.threads[0]?.prs[0]?.state === "merged" ? g.threads[0].prs[0] : undefined;
@@ -51,12 +50,17 @@ export function railRows(run: Group[]): { stops: RailStop[]; rows: RailRow[] } {
     if (!g.threads.every((t) => t.branch)) stops.push(...(own.size ? own.values() : [first]));
     [...byPos, ...g.threads.filter((x) => !own.has(x.id))].forEach((t, j) => {
       if (t.branch) {
-        branches.push({ t, chip, stop: { id: t.id, label: g.label, p: t.prs[0], n: undefined }, n: undefined });
+        branches.push({
+          t,
+          chip: t.key ?? undefined,
+          stop: { id: t.id, label: g.label, p: t.prs[0], n: undefined },
+          n: undefined,
+        });
         return;
       }
       const stop = own.get(t.id);
       const numbered = stop ?? (!own.size && j === 0 ? first : undefined);
-      rows.push({ t, chip, stop: stop ?? first, n: numbered?.n });
+      rows.push({ t, chip: t.key ?? undefined, stop: stop ?? first, n: numbered?.n });
     });
   }
   branches.sort((a, b) => a.t.branch!.at - b.t.branch!.at);
@@ -243,12 +247,9 @@ export function stripKey(title: string, key: string): string {
   return title.slice(key.length).replace(/^[\s·:-]+/, "") || title;
 }
 
-/** True for a group whose top-level threads all carry the group label as their key. "Reviews" is not a key group. */
-export const isKeyGroup = (b: Group): boolean => b.threads.length > 0 && b.threads.every((t) => t.key === b.label);
-
-/** The one thread of a key group or loose group that folds into its row, else null. */
+/** The one thread of a loose group that folds into its row, else null. */
 export const folded = (b: Group): ThreadNode | null =>
-  (b.kind === "loose" || isKeyGroup(b)) && b.threads.length === 1 ? b.threads[0] : null;
+  b.kind === "loose" && b.threads.length === 1 ? b.threads[0] : null;
 
 /** The Linear issue URL, else null. With teams set, only a key of a listed team links. */
 export function linearHref(key: string, linear: Tree["linear"]): string | null {

@@ -112,7 +112,7 @@ export type Topology = { held: Thread[]; stacks: Stack[]; units: Unit[] };
 
 /** `si` is the stack index of a child in a stack rail of a Lineage group. */
 type Node = ThreadNode & { t: Thread; first: string; si?: number; slot?: number };
-type KeyGroup = { key: string; nodes: Node[]; first: string; kind: GroupKind };
+type PlacedGroup = { key: string; nodes: Node[]; first: string; kind: GroupKind };
 
 const stackPrs = (t: Thread) => t.prs.filter((p) => STACK_SOURCES.has(p.source) && p.state === "open").map((p) => p.n);
 /** The open stack PRs of a thread and every PR in the stack slots of its stack PRs, merged ones too. */
@@ -762,10 +762,10 @@ const settle = (n: Node): string => {
   return n.first;
 };
 
-/** Where a rule puts a node. `by`: the node whose key gives the group. `top`: the head of a map group. */
+/** Where a rule puts a node. `by`: the node whose Linear project places the stack. `top`: the head of a map group. */
 type Claim =
   | { into: "review" | "loose" }
-  | { into: "key"; by: Node }
+  | { into: "linear"; by: Node }
   | { into: "stack"; si: number }
   | { under: Node; top?: Node };
 type Ruled = { claims: Map<Node, Claim>; added?: Node[]; marks?: Map<Node, MapInfo>; drop?: Node[] };
@@ -790,11 +790,11 @@ const CHAIN: Record<RuleId, Rule> = {
     if (f.layout === "project")
       return claiming(pool, (n) => {
         const si = siOf(n);
-        return si !== undefined && (!n.key || !f.rules.includes("key")) ? { into: "stack", si } : null;
+        return si !== undefined ? { into: "stack", si } : null;
       });
-    /** A stack stays whole where its lowest member with a key goes. With Issue key off, no group is a key group. */
+    /** A stack stays whole where its lowest member with a key goes. */
     const placer = new Map<number, Node>();
-    for (const n of f.rules.includes("key") ? pool.filter((x) => !x.held).toSorted(byPos) : []) {
+    for (const n of pool.filter((x) => !x.held).toSorted(byPos)) {
       const si = siOf(n);
       if (si !== undefined && n.key && !isReview(n) && !placer.has(si)) placer.set(si, n);
     }
@@ -802,10 +802,9 @@ const CHAIN: Record<RuleId, Rule> = {
       const si = siOf(n);
       if (si === undefined) return null;
       const by = placer.get(si);
-      return by ? { into: "key", by } : { into: "loose" };
+      return by ? { into: "linear", by } : { into: "loose" };
     });
   },
-  key: (pool) => claiming(pool, (n) => (n.key ? { into: "key", by: n } : null)),
 };
 
 /** The default chain. */
@@ -856,12 +855,13 @@ export function place(input: BuildInput, rules: RuleId[], layout: Layout): Group
   for (const n of pool) claims.set(n, { into: "loose" });
 
   /** A held node stays under its Lineage holder, or in the group of a live mate that the stack rule placed; else it goes. */
-  const sameBox = (a: Node, b: Node) => (layout === "project" ? a.t.projectId === b.t.projectId : a.key === b.key);
   for (const n of entered) {
     if (!n.held) continue;
-    const mate = (m: Node) => !m.held && f.stackIdOf.get(m.id) === f.stackIdOf.get(n.id) && sameBox(n, m);
-    const keep =
-      "under" in claims.get(n)! || (byStack.has(n) && (!n.key || !rules.includes("key")) && [...byStack].some(mate));
+    const mate = (m: Node) =>
+      !m.held &&
+      f.stackIdOf.get(m.id) === f.stackIdOf.get(n.id) &&
+      (layout === "linear" || n.t.projectId === m.t.projectId);
+    const keep = "under" in claims.get(n)! || (byStack.has(n) && [...byStack].some(mate));
     if (keep) continue;
     entered.delete(n);
     claims.delete(n);
@@ -905,10 +905,10 @@ function projectLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): 
   const { projects } = f.input;
   const { stacks, stackIdOf } = f;
 
-  const groups = new Map<string, Map<string, KeyGroup>>();
+  const groups = new Map<string, Map<string, PlacedGroup>>();
   const looseOf = new Map<string, Node[]>();
   const addTo = (projectId: string, key: string, kind: GroupKind, n: Node) => {
-    const g = groups.get(projectId) ?? new Map<string, KeyGroup>();
+    const g = groups.get(projectId) ?? new Map<string, PlacedGroup>();
     groups.set(projectId, g);
     const grp = g.get(key) ?? { key, nodes: [], first: "", kind };
     g.set(key, grp);
@@ -919,7 +919,6 @@ function projectLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): 
     if ("under" in c) continue;
     const pid = n.t.projectId;
     if (c.into === "review") addTo(pid, REVIEWS, "review", n);
-    else if (c.into === "key") addTo(pid, c.by.key!, "key", n);
     else if (c.into === "stack") addTo(pid, `PR stack #${bottomPr(stacks[c.si])}`, "stack", n);
     else looseOf.set(pid, [...(looseOf.get(pid) ?? []), n]);
   }
@@ -937,31 +936,11 @@ function projectLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): 
       g.nodes.sort(byPos);
     }
     gs.sort(byFirst);
-    /** Groups that share a stack sit together, in stack order, at the slot of the oldest member. */
-    const stackOf = (g: KeyGroup) =>
+    const stackOf = (g: PlacedGroup) =>
       g.kind === "review" ? undefined : g.nodes.map((n) => stackIdOf.get(n.id)).find((s) => s !== undefined);
-    const minPos = (g: KeyGroup, si: number) =>
-      Math.min(...g.nodes.filter((n) => stackIdOf.get(n.id) === si).map((n) => n.slot ?? Infinity));
-    const placed = new Set<KeyGroup>();
-    const ordered: KeyGroup[] = [];
-    for (const g of gs) {
-      if (placed.has(g)) continue;
-      const si = stackOf(g);
-      const mates =
-        si === undefined
-          ? [g]
-          : gs
-              .filter((h) => h.kind !== "review" && h.nodes.some((n) => stackIdOf.get(n.id) === si))
-              .toSorted((a, b) => minPos(a, si) - minPos(b, si));
-      for (const h of mates)
-        if (!placed.has(h)) {
-          placed.add(h);
-          ordered.push(h);
-        }
-    }
 
     const gid = (key: string) => `g:${projectId}:${key}`;
-    const keyGroups = ordered.map((g): Group => {
+    const branches = gs.map((g): Group => {
       if (g.key !== REVIEWS) {
         const stack = railOf(stacks[stackOf(g) ?? -1]);
         return {
@@ -973,12 +952,7 @@ function projectLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): 
           threads: g.nodes.map(clean),
         };
       }
-      return {
-        id: gid(REVIEWS),
-        label: REVIEWS,
-        kind: "review",
-        ...reviewGroups(g.nodes, gid(REVIEWS)),
-      };
+      return { id: gid(REVIEWS), label: REVIEWS, kind: "review", groups: [], threads: g.nodes.map(clean) };
     });
     const project = projects.get(projectId);
     out.push({
@@ -988,7 +962,7 @@ function projectLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): 
         kind: "project",
         ...(project?.repo && { repo: project.repo }),
         ...(project?.path && { path: project.path }),
-        groups: keyGroups,
+        groups: branches,
         threads: loose.map(clean),
       },
       first: [...gs.map((g) => g.first), ...loose.map((n) => n.first)].toSorted()[0],
@@ -1034,9 +1008,10 @@ function linearLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): G
     n.t3Project = { id: t.projectId, label: projects.get(t.projectId)?.title ?? t.projectId };
     const c = claims.get(n)!;
     if ("under" in c) continue;
-    const linear = c.into === "key" ? c.by.linear : c.into === "loose" && n.map ? sharedOf(n) : undefined;
+    const by = c.into === "linear" ? c.by : c.into === "loose" && n.key && !n.held ? n : undefined;
+    const linear = by ? by.linear : c.into === "loose" && n.map ? sharedOf(n) : undefined;
     if (c.into === "review") reviews.push(n);
-    else if (c.into === "key" || linear) {
+    else if (by || linear) {
       const lp = linear?.project;
       if (!lp) noProject.push(n);
       else {
@@ -1062,31 +1037,30 @@ function linearLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): G
     ns.forEach(settle);
     return stackAdjacent(ns, stackIdOf);
   };
-  /** Splits placed nodes. Stack mates go in one key-group branch each, with the rail; the rest stay threads. */
+  /** Splits placed nodes. The threads of one stack go in one stack branch, with the rail; the rest stay threads. */
   const holder = (ns: Node[], parentId: string): Pick<Group, "groups" | "threads"> => {
-    const keyed = new Map<string, Group>();
+    const stacked = new Map<number, Group>();
     const threads: ThreadNode[] = [];
     for (const n of ns) {
-      const si = stackIdOf.get(n.id);
+      const si = f.rules.includes("stack") ? stackIdOf.get(n.id) : undefined;
       if (si === undefined) {
         threads.push(clean(n));
         continue;
       }
-      const st = stacks[si];
-      const key = n.key ?? `PR stack #${bottomPr(st)}`;
-      const rail = railOf(st)!;
-      const g = keyed.get(`${si}:${key}`) ?? {
-        id: `${parentId}:${rail.id}:${key}`,
-        label: key,
+      const rail = railOf(stacks[si])!;
+      const label = `PR stack #${bottomPr(stacks[si])}`;
+      const g = stacked.get(si) ?? {
+        id: `${parentId}:${rail.id}:${label}`,
+        label,
         kind: "stack" as const,
         stack: rail,
         groups: [],
         threads: [],
       };
-      keyed.set(`${si}:${key}`, g);
+      stacked.set(si, g);
       g.threads.push(clean(n));
     }
-    return { groups: [...keyed.values()], threads };
+    return { groups: [...stacked.values()], threads };
   };
   const oldest = (ns: Node[]) => ns.toSorted(byFirst)[0].first;
   const rank = (m: Milestone) => (m.none ? 2 : m.date ? 0 : 1);
@@ -1132,7 +1106,8 @@ function linearLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): G
             label: REVIEWS,
             kind: "review" as const,
             linear: {},
-            ...reviewGroups(placedReviews, LINEAR_REVIEWS),
+            groups: [],
+            threads: placedReviews.map(clean),
           },
         },
       ]
@@ -1143,22 +1118,6 @@ function linearLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): G
     ...fallback(LINEAR_LOOSE, "", "loose", loose).map((o) => o.branch),
   ];
 }
-
-/** Review threads in one subgroup per issue key, in first-seen order. Keyless reviews sit directly in the group. */
-const reviewGroups = (nodes: Node[], id: string): Pick<Group, "groups" | "threads"> => {
-  const byKey = new Map<string, Node[]>();
-  for (const n of nodes) if (n.key) byKey.set(n.key, [...(byKey.get(n.key) ?? []), n]);
-  return {
-    groups: [...byKey].map(([k, ns]): Group => ({
-      id: `${id}:${k}`,
-      label: k,
-      kind: "key",
-      groups: [],
-      threads: ns.map(clean),
-    })),
-    threads: nodes.filter((x) => !x.key).map(clean),
-  };
-};
 
 /** Strips the build-only fields before the node goes on the wire. Nested subthreads get no Suggested replies. */
 const clean = ({ t: _t, first: _f, si: _si, slot: _sl, children, ...n }: Node): ThreadNode => ({

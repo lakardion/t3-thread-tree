@@ -142,7 +142,7 @@ describe("visibility", () => {
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: "f", sideChat: true },
       }),
     ]);
-    expect(labels(tree[0].groups)).toEqual(["SHOP-1"]);
+    expect(titles(tree[0].threads)).toEqual(["SHOP-1 open"]);
   });
 
   test("settled toggle shows settled threads, never archived ones", () => {
@@ -155,12 +155,12 @@ describe("visibility", () => {
       {},
       { settled: true },
     );
-    expect(labels(tree[0].groups).toSorted()).toEqual(["SHOP-1", "SHOP-2"]);
+    expect(titles(tree[0].threads).toSorted()).toEqual(["SHOP-1 open", "SHOP-2 settled"]);
   });
 
   test("snoozed threads stay visible, with their wake time", () => {
     const until = "2026-11-13T09:00:00.000Z";
-    const [t] = build([shell("a", "SHOP-1", { snoozedUntil: until, status: "completed" })])[0].groups[0].threads;
+    const [t] = build([shell("a", "SHOP-1", { snoozedUntil: until, status: "completed" })])[0].threads;
     expect(t.status).toBe("snoozed");
     expect(t.snoozedUntil).toBe(until);
   });
@@ -207,7 +207,7 @@ describe("project repository", () => {
 });
 
 describe("placement", () => {
-  test("Reviews groups by key at its creation slot; keyless reviews and loose threads sit directly in their parent", () => {
+  test("Reviews holds its threads directly at its creation slot; loose threads sit directly in their parent", () => {
     const tree = build([
       shell("r1", "Review #15708 SHOP-4319"),
       shell("r2", "Review #15709 without key"),
@@ -215,11 +215,13 @@ describe("placement", () => {
       shell("n", "loose thread"),
     ]);
     const p = tree[0];
-    expect(labels(p.groups)).toEqual(["Reviews", "SHOP-4319"]);
-    expect(labels(child(tree, "frontend", "Reviews").groups)).toEqual(["SHOP-4319"]);
-    expect(titles(child(tree, "frontend", "Reviews").threads)).toEqual(["Review #15709 without key"]);
-    expect(titles(p.threads)).toEqual(["loose thread"]);
-    expect(titles(child(tree, "frontend", "Reviews", "SHOP-4319").threads)).toEqual(["Review #15708 SHOP-4319"]);
+    expect(labels(p.groups)).toEqual(["Reviews"]);
+    expect(child(tree, "frontend", "Reviews").groups).toEqual([]);
+    expect(titles(child(tree, "frontend", "Reviews").threads)).toEqual([
+      "Review #15708 SHOP-4319",
+      "Review #15709 without key",
+    ]);
+    expect(titles(p.threads)).toEqual(["SHOP-4319 build the thing", "loose thread"]);
   });
 
   test("a title that starts with Review # sets the review flag", () => {
@@ -228,9 +230,10 @@ describe("placement", () => {
     expect(flags).toEqual({ r: true, n: false });
   });
 
-  test("a review newer than a key group comes after it", () => {
+  test("a review newer than a loose thread comes after it", () => {
     const tree = build([shell("k", "SHOP-1 first"), shell("r", "Review #1 SHOP-2")]);
-    expect(labels(tree[0].groups)).toEqual(["SHOP-1", "Reviews"]);
+    expect(titles(tree[0].threads)).toEqual(["SHOP-1 first"]);
+    expect(labels(tree[0].groups)).toEqual(["Reviews"]);
   });
 
   test("a project with only loose threads shows", () => {
@@ -252,8 +255,8 @@ describe("placement", () => {
 
   test("a keyed thread nests under its visible spawner", () => {
     const tree = build([shell("a", "SHOP-4312 parent"), shell("mcp:b", "SHOP-4313 child")], { "mcp:b": "a" });
-    expect(labels(tree[0].groups)).toEqual(["SHOP-4312"]);
-    expect(titles(child(tree, "frontend", "SHOP-4312").threads[0].children)).toEqual(["SHOP-4313 child"]);
+    expect(titles(tree[0].threads)).toEqual(["SHOP-4312 parent"]);
+    expect(titles(tree[0].threads[0].children)).toEqual(["SHOP-4313 child"]);
   });
 
   test("a spawner cycle does not hang", () => {
@@ -281,8 +284,7 @@ describe("order", () => {
   });
 
   test("lastRun is the latest of activity run start, run start and run end, and null when all are null", () => {
-    const run = (over: Record<string, unknown>) =>
-      build([shell("a", "SHOP-1 a", over)])[0].groups[0].threads[0].lastRun;
+    const run = (over: Record<string, unknown>) => build([shell("a", "SHOP-1 a", over)])[0].threads[0].lastRun;
     const early = "2026-11-12T07:00:00.000Z";
     const late = "2026-11-12T08:00:00.000Z";
     expect(run({ latestRunStartedAt: early, latestRunCompletedAt: late })).toBe(late);
@@ -316,9 +318,9 @@ describe("order", () => {
       pullRequests: [pr(5, "created")],
     };
     const bump = (t: typeof a) => ({ ...t, ...change });
-    expect(labels(build([a, b])[0].groups)).toEqual(["SHOP-1", "SHOP-2"]);
-    expect(labels(build([bump(a), b])[0].groups)).toEqual(["SHOP-1", "SHOP-2"]);
-    expect(labels(build([a, bump(b)])[0].groups)).toEqual(["SHOP-1", "SHOP-2"]);
+    expect(titles(build([a, b])[0].threads)).toEqual(["SHOP-1 a", "SHOP-2 b"]);
+    expect(titles(build([bump(a), b])[0].threads)).toEqual(["SHOP-1 a", "SHOP-2 b"]);
+    expect(titles(build([a, bump(b)])[0].threads)).toEqual(["SHOP-1 a", "SHOP-2 b"]);
   });
 
   test("same createdAt: the thread id breaks the tie", () => {
@@ -339,7 +341,8 @@ describe("order", () => {
       shell("k1", "SHOP-1 first"),
       shell("k2", "SHOP-2 second"),
     ]);
-    expect(labels(tree[0].groups)).toEqual(["Reviews", "SHOP-1", "SHOP-2"]);
+    expect(labels(tree[0].groups)).toEqual(["Reviews"]);
+    expect(titles(tree[0].threads)).toEqual(["loose thread", "SHOP-1 first", "SHOP-2 second"]);
   });
 });
 
@@ -358,15 +361,23 @@ describe("PR stack", () => {
 
   test("badge position and total", () => {
     const tree = build(stacked());
-    const pos = (k: string) => child(tree, "frontend", k).threads[0].stack;
+    const pos = (k: string) =>
+      [...child(tree, "frontend", "PR stack #10").threads, ...tree[0].threads].find((t) => t.key === k)!.stack;
     expect(pos("WEB-1")).toEqual({ pos: 1, total: 3 });
     expect(pos("WEB-2")).toEqual({ pos: 2, total: 3 });
     expect(pos("WEB-3")).toEqual({ pos: 3, total: 3 });
     expect(pos("WEB-9")).toBeNull();
   });
 
-  test("stack-mate groups sit together in stack order, at the oldest member's slot", () => {
-    expect(labels(build(stacked())[0].groups)).toEqual(["WEB-1", "WEB-2", "WEB-3", "WEB-9"]);
+  test("the threads of one stack sit in one group in stack order", () => {
+    const tree = build(stacked());
+    expect(labels(tree[0].groups)).toEqual(["PR stack #10"]);
+    expect(titles(child(tree, "frontend", "PR stack #10").threads)).toEqual([
+      "WEB-1 base",
+      "WEB-2 middle",
+      "WEB-3 top",
+    ]);
+    expect(titles(tree[0].threads)).toEqual(["WEB-9 unrelated"]);
   });
 
   test("the decoder reads the stack base", () => {
@@ -376,11 +387,10 @@ describe("PR stack", () => {
     expect(t.prs.map((p) => p.stackBase)).toEqual(["main", null]);
   });
 
-  test("key groups of one stack carry the rail; others carry none", () => {
+  test("the stack group carries the rail; a thread outside a stack carries none", () => {
     const tree = build(stacked());
-    for (const k of ["WEB-1", "WEB-2", "WEB-3"])
-      expect(child(tree, "frontend", k).stack).toEqual({ id: "s10", total: 3, base: "main" });
-    expect("stack" in child(tree, "frontend", "WEB-9")).toBe(false);
+    expect(child(tree, "frontend", "PR stack #10").stack).toEqual({ id: "s10", total: 3, base: "main" });
+    expect(tree[0].threads[0].rail).toBeUndefined();
   });
 
   test("a stack with no base has a null base", () => {
@@ -388,18 +398,24 @@ describe("PR stack", () => {
       shell("a", "WEB-20 a", { pullRequests: [pr(30, "created"), pr(31, "stack")] }),
       shell("b", "WEB-21 b", { pullRequests: [pr(31, "created"), pr(30, "stack")] }),
     ]);
-    expect(child(tree, "frontend", "WEB-20").stack).toEqual({ id: "s30", total: 2, base: null });
+    expect(child(tree, "frontend", "PR stack #30").stack).toEqual({ id: "s30", total: 2, base: null });
   });
 
-  test("a keyless stack mate joins a stack group with the rail, next to its keyed mates", () => {
+  test("a keyless stack mate joins the stack group with the rail, next to its keyed mates", () => {
     const tree = build([
       ...stacked(),
       shell("loose", "loose thread", { pullRequests: [pr(12, "stack"), pr(10, "stack")] }),
       shell("plain", "plain thread"),
     ]);
-    expect(labels(tree[0].groups)).toEqual(["WEB-1", "WEB-2", "WEB-3", "PR stack #10", "WEB-9"]);
+    expect(labels(tree[0].groups)).toEqual(["PR stack #10"]);
+    expect(titles(child(tree, "frontend", "PR stack #10").threads)).toEqual([
+      "WEB-1 base",
+      "WEB-2 middle",
+      "WEB-3 top",
+      "loose thread",
+    ]);
     expect(child(tree, "frontend", "PR stack #10").stack).toEqual({ id: "s10", total: 3, base: "main" });
-    expect(titles(child(tree, "frontend").threads)).toEqual(["plain thread"]);
+    expect(titles(child(tree, "frontend").threads)).toEqual(["WEB-9 unrelated", "plain thread"]);
     expect("stack" in child(tree, "frontend")).toBe(false);
   });
 
@@ -435,13 +451,13 @@ describe("PR stack", () => {
       shell("a1", "WEB-1 A1", { pullRequests: own(10, "agent"), createdAt: "2026-11-12T07:01:00.000Z" }),
       shell("a2", "WEB-1 A2", { pullRequests: own(11, "agent"), createdAt: "2026-11-12T07:02:00.000Z" }),
     ]);
-    expect(labels(tree[0].groups)).toEqual(["WEB-1", "WEB-2"]);
-    expect(child(tree, "frontend", "WEB-1").threads.map((t) => [t.title, t.stack?.pos])).toEqual([
+    expect(labels(tree[0].groups)).toEqual(["PR stack #10"]);
+    expect(child(tree, "frontend", "PR stack #10").threads.map((t) => [t.title, t.stack?.pos])).toEqual([
       ["WEB-1 A1", 1],
       ["WEB-1 A2", 2],
       ["WEB-1 B", 3],
+      ["WEB-2 top", 4],
     ]);
-    expect(child(tree, "frontend", "WEB-2").threads[0].stack).toEqual({ pos: 4, total: 4 });
   });
 
   test("a merged stack PR keeps its slot with no number, in, out of or with no layers", () => {
@@ -464,10 +480,10 @@ describe("PR stack", () => {
         shell("c", "WEB-3 C", { pullRequests: own(12) }),
         shell("a", "WEB-1 A", { pullRequests: own(10) }),
       ]);
-      expect(tree[0].groups.map((b) => [b.label, b.threads[0].stack?.pos])).toEqual([
-        ["WEB-1", null],
-        ["WEB-2", 1],
-        ["WEB-3", 2],
+      expect(tree[0].groups.flatMap((b) => b.threads.map((t) => [t.title, t.stack?.pos]))).toEqual([
+        ["WEB-1 A", null],
+        ["WEB-2 B", 1],
+        ["WEB-3 C", 2],
       ]);
     }
   });
@@ -488,10 +504,11 @@ describe("PR stack", () => {
       shell("b", "WEB-2 B", { pullRequests: own(11) }),
       shell("a", "WEB-1 A", { pullRequests: own(10) }),
     ]);
-    expect(tree[0].groups.map((b) => [b.label, b.stack?.id, b.stack?.total, b.threads[0].stack?.pos])).toEqual([
-      ["WEB-1", "s12", 1, null],
-      ["WEB-2", "s12", 1, null],
-      ["WEB-3", "s12", 1, 1],
+    expect(tree[0].groups.map((b) => [b.stack?.id, b.stack?.total])).toEqual([["s12", 1]]);
+    expect(tree[0].groups[0].threads.map((t) => [t.title, t.stack?.pos])).toEqual([
+      ["WEB-1 A", null],
+      ["WEB-2 B", null],
+      ["WEB-3 C", 1],
     ]);
   });
 
@@ -501,7 +518,7 @@ describe("PR stack", () => {
       layers: [10, 11].map((number) => ({ number, state: "closed" })),
     };
     const tree = build([shell("a", "WEB-1 A", { pullRequests: [pr(10, "created", "closed", stack)] })]);
-    expect(tree[0].groups.map((b) => b.stack)).toEqual([undefined]);
+    expect(tree[0].groups).toEqual([]);
   });
 
   test("an all-merged stack stays whole in the T3 slot order", () => {
@@ -515,10 +532,11 @@ describe("PR stack", () => {
       shell("b", "WEB-2 B", { pullRequests: own(31) }),
       shell("c", "WEB-3 C", { pullRequests: own(32) }),
     ]);
-    expect(tree[0].groups.map((b) => [b.label, b.stack?.id, b.stack?.total, b.threads[0].stack?.pos])).toEqual([
-      ["WEB-2", "s31", 0, null],
-      ["WEB-1", "s31", 0, null],
-      ["WEB-3", "s31", 0, null],
+    expect(tree[0].groups.map((b) => [b.stack?.id, b.stack?.total])).toEqual([["s31", 0]]);
+    expect(tree[0].groups[0].threads.map((t) => [t.title, t.stack?.pos])).toEqual([
+      ["WEB-2 B", null],
+      ["WEB-1 A", null],
+      ["WEB-3 C", null],
     ]);
   });
 
@@ -534,7 +552,7 @@ describe("PR stack", () => {
     ]) {
       const tree = build(raws);
       const pos = (title: string) =>
-        child(tree, "frontend", "WEB-1").threads.find((t) => t.title === title)?.stack?.pos;
+        child(tree, "frontend", "PR stack #10").threads.find((t) => t.title === title)?.stack?.pos;
       expect([pos("WEB-1 A"), pos("WEB-1 B")]).toEqual([1, 3]);
     }
   });
@@ -552,8 +570,9 @@ describe("PR stack", () => {
       ...stacked(),
       shell("c", "WEB-5 closed", { pullRequests: [pr(20, "created", "merged"), pr(21, "stack", "merged")] }),
     ]);
-    expect(child(tree, "frontend", "WEB-2").threads[0].prs.map((p) => p.n)).toEqual([11, 99]);
-    const closed = child(tree, "frontend", "WEB-5").threads[0];
+    const mid = child(tree, "frontend", "PR stack #10").threads.find((t) => t.key === "WEB-2")!;
+    expect(mid.prs.map((p) => p.n)).toEqual([11, 99]);
+    const closed = tree[0].threads.find((t) => t.key === "WEB-5")!;
     expect(closed.stack).toBeNull();
     expect(closed.prs).toEqual([
       {
@@ -697,7 +716,7 @@ describe("status", () => {
       ],
       {},
       { settled: true },
-    )[0].groups[0].threads;
+    )[0].threads;
     expect(t).toMatchObject({ key: "SHOP-1", settled: true, input: true, updatedAt: expect.any(String) });
     expect(t.prs).toEqual([
       {
@@ -901,7 +920,7 @@ describe("labels", () => {
       [shell("a", "SHOP-1 x", { pullRequests: [linked], ...raw })],
       {},
       { labelsOf: () => all, settled, ...over },
-    )[0].groups[0].threads[0].prs;
+    )[0].threads[0].prs;
 
   test("decode keeps host, repository and the snapshot updatedAt", () => {
     const [p] = decodeThread(shell("a", "x", { pullRequests: [linked] }))!.prs;
@@ -993,14 +1012,14 @@ describe("buildLinearTree", () => {
     expect(titles(tree[0].threads)).toEqual(["SHOP-1 x", "SHOP-2 y"]);
   });
 
-  test("Reviews keeps key subgroups, as the T3 tree does", () => {
+  test("Reviews holds its threads directly, as the T3 tree does", () => {
     const tree = buildL([shell("a", "Review #4 SHOP-1"), shell("b", "Review #5 SHOP-1"), shell("c", "Review #6")], {
       "SHOP-1": issue("x"),
     });
     expect(tree[0].id).toBe("lf:reviews");
     expect(tree[0].label).toBe("Reviews");
-    expect(titles(tree[0].threads)).toEqual(["Review #6"]);
-    expect(tree[0].groups.map((b) => [b.id, b.label, b.threads.length])).toEqual([["lf:reviews:SHOP-1", "SHOP-1", 2]]);
+    expect(titles(tree[0].threads)).toEqual(["Review #4 SHOP-1", "Review #5 SHOP-1", "Review #6"]);
+    expect(tree[0].groups).toEqual([]);
   });
 
   test("a keyless thread is a loose row, with no header label", () => {
@@ -1043,7 +1062,7 @@ describe("buildLinearTree", () => {
     expect(ids(buildL([shell("a", "SHOP-1 alpha")], answers))).toEqual(["lp:alpha"]);
   });
 
-  /** The thread titles of a branch: its key groups first, then its own threads. */
+  /** The thread titles of a branch: its stack groups first, then its own threads. */
   const rows = (b: Group) => [...b.groups.flatMap((g) => titles(g.threads)), ...titles(b.threads)];
 
   const stackRaws = () => [
@@ -1057,21 +1076,19 @@ describe("buildLinearTree", () => {
     const tree = buildL(stackRaws(), { "WEB-1": issue("x", m), "WEB-2": issue("x", m), "WEB-9": issue("x", m) });
     const [lm] = tree[0].groups;
     expect(lm.groups.map((g) => [g.id, g.label, g.stack, titles(g.threads)])).toEqual([
-      ["lm:m:s10:WEB-1", "WEB-1", { id: "s10", total: 2, base: null }, ["WEB-1 one"]],
-      ["lm:m:s10:WEB-2", "WEB-2", { id: "s10", total: 2, base: null }, ["WEB-2 two"]],
+      ["lm:m:s10:PR stack #10", "PR stack #10", { id: "s10", total: 2, base: null }, ["WEB-1 one", "WEB-2 two"]],
     ]);
     expect(titles(lm.threads)).toEqual(["WEB-9 other"]);
   });
 
-  test("a stack mate with no Linear project sits in No project, in a key group with the rail", () => {
+  test("a stack mate with no Linear project sits in No project, in a stack group with the rail", () => {
     const tree = buildL(stackRaws().slice(0, 1).concat(stackRaws().slice(2)), {
       "WEB-1": issue(null),
       "WEB-2": issue(null),
     });
     expect(ids(tree)).toEqual(["lf:none"]);
     expect(tree[0].groups.map((g) => [g.id, g.stack?.id, titles(g.threads)])).toEqual([
-      ["lf:none:s10:WEB-1", "s10", ["WEB-1 one"]],
-      ["lf:none:s10:WEB-2", "s10", ["WEB-2 two"]],
+      ["lf:none:s10:PR stack #10", "s10", ["WEB-1 one", "WEB-2 two"]],
     ]);
     expect(tree[0].threads).toEqual([]);
   });
@@ -1182,7 +1199,7 @@ describe("buildLinearTree", () => {
   test("the T3 tree stays free of Linear fields", () => {
     const tree = build([shell("a", "SHOP-1 x")], {}, { linearOf: () => issue("x") });
     expect(tree[0].linear).toBeUndefined();
-    expect(tree[0].groups[0].threads[0].t3Project).toBeUndefined();
+    expect(tree[0].threads[0].t3Project).toBeUndefined();
   });
 });
 
@@ -1300,14 +1317,14 @@ describe("runs", () => {
         {},
         snap([run("r1")]),
       );
-      const [node] = child(tree, "frontend", "SHOP-1").threads;
+      const [node] = child(tree, "frontend").threads;
       expect(node).toMatchObject({ id: "run:r1", href: "http://t3/workflows?run=r1", key: "SHOP-1" });
       expect(labels(tree)).toEqual(["frontend"]);
     });
 
     test("with no key in the title, the key of the first step thread", () => {
       const tree = build([step("a", "Plan SHOP-7 thing", "r1", "plan")], {}, snap([run("r1", { title: "Nightly" })]));
-      expect(labels(tree[0].groups)).toEqual(["SHOP-7"]);
+      expect(tree[0].threads[0]).toMatchObject({ id: "run:r1", key: "SHOP-7" });
     });
 
     test("a Review run goes to Reviews; a keyless run is loose in its project", () => {
@@ -1316,7 +1333,7 @@ describe("runs", () => {
         {},
         snap([run("r1", { title: "Review #12 SHOP-3 x" }), run("r2", { title: "Nightly" })]),
       );
-      expect(child(tree, "frontend", "Reviews", "SHOP-3").threads[0].id).toBe("run:r1");
+      expect(child(tree, "frontend", "Reviews").threads[0]).toMatchObject({ id: "run:r1", key: "SHOP-3" });
       expect(child(tree, "frontend").threads[0].id).toBe("run:r2");
     });
 
@@ -1410,7 +1427,7 @@ describe("runs", () => {
           run("r2", { parentRunId: "r1", parentStep: "review", startedAt: "2026-11-12T08:00:30.000Z" }),
         ]),
       );
-      const roots = child(tree, "frontend", "SHOP-1").threads;
+      const roots = child(tree, "frontend").threads;
       expect(roots.map((t) => t.id)).toEqual(["run:r1"]);
       expect(roots[0].children.map((c) => c.id)).toEqual(["run:r2", "a", "b"]);
       expect(roots[0].children[0]).toMatchObject({ step: "review", children: [{ id: "c" }] });
@@ -1570,9 +1587,9 @@ describe("Lineage groups", () => {
     ];
     const spawners = { a: "root", b: "root" };
 
-    test("a settled root gives a header with its id at the place of its key group", () => {
+    test("a settled root gives a header with its id at the place of the root", () => {
       const tree = build(raws("a", "b"), spawners);
-      const [header] = child(tree, "frontend", "SHOP-1").threads;
+      const [header] = child(tree, "frontend").threads;
       expect(header).toMatchObject({
         id: "root",
         prs: [],
@@ -1586,7 +1603,7 @@ describe("Lineage groups", () => {
 
     test("it shows also over one member, with the same id", () => {
       const tree = build(raws("a"), spawners);
-      expect(child(tree, "frontend", "SHOP-1").threads.map((t) => t.id)).toEqual(["root"]);
+      expect(child(tree, "frontend").threads.map((t) => t.id)).toEqual(["root"]);
     });
 
     test("an archived root is known by its table row", () => {
@@ -1748,7 +1765,7 @@ describe("Lineage groups", () => {
       expect(railNumbers(null)).toEqual([42, 42]);
     });
 
-    test("a keyless stack mate with no spawner joins the group; a keyed non-member stays", () => {
+    test("a stack mate with no spawner joins the group; a keyed non-member stays in its stack group", () => {
       const tree = build(
         [
           shell("root", "root"),
@@ -1764,7 +1781,8 @@ describe("Lineage groups", () => {
         { id: "s10", total: 3, base: null },
         { id: "s10", total: 3, base: null },
       ]);
-      expect(labels(tree[0].groups)).toEqual(["WEB-9"]);
+      expect(labels(tree[0].groups)).toEqual(["PR stack #10"]);
+      expect(titles(tree[0].groups[0].threads)).toEqual(["WEB-9 other"]);
     });
 
     test("in a stack of two groups, each member stays and mates go to the lowest member", () => {
@@ -2193,16 +2211,17 @@ describe("virtual stacks", () => {
     expect(group.threads[1].branch).toBeUndefined();
   });
 
-  test("a keyed virtual thread gets its own key group with the unit's rail, after the stack group", () => {
+  test("a keyed virtual thread stays in the stack group with the unit's rail", () => {
     const tree = build(virtualRaws("SHOP-1 Virtual"));
-    expect(labels(tree[0].groups)).toEqual(["PR stack #1", "SHOP-1"]);
-    expect(tree[0].groups.map((g) => g.stack?.id)).toEqual(["s1", "s1"]);
+    expect(labels(tree[0].groups)).toEqual(["PR stack #1"]);
+    expect(tree[0].groups.map((g) => g.stack?.id)).toEqual(["s1"]);
+    expect(titles(stackOf(tree).threads)).toEqual(["Stack one", "Stack two", "SHOP-1 Virtual"]);
   });
 
-  test("the PR stack group shows for a keyless virtual thread when the gh threads are keyed", () => {
+  test("keyed gh threads and a virtual thread share the stack group", () => {
     const tree = build([{ ...raws[0], title: "SHOP-1 one" }, { ...raws[1], title: "SHOP-2 two" }, raws[2]]);
-    expect(labels(tree[0].groups)).toEqual(["SHOP-1", "SHOP-2", "PR stack #1"]);
-    expect(titles(stackOf(tree).threads)).toEqual(["Virtual"]);
+    expect(labels(tree[0].groups)).toEqual(["PR stack #1"]);
+    expect(titles(stackOf(tree).threads)).toEqual(["SHOP-1 one", "SHOP-2 two", "Virtual"]);
   });
 
   test("a joined stack shares the rail id; its threads keep the gh stack counts", () => {
@@ -2258,10 +2277,12 @@ describe("virtual stacks", () => {
     });
   });
 
-  test("project key groups put a gh thread with no slot before the virtual thread", () => {
+  test("the project stack group puts a gh thread with no slot before the virtual thread", () => {
     const noSlot = shell("g", "SHOP-1 g", { pullRequests: [pr(1, "stack"), pr(2, "stack")] });
     const tree = build([raws[0], noSlot, { ...raws[2], title: "SHOP-2 virtual" }]);
-    expect(labels(tree[0].groups)).toEqual(["PR stack #1", "SHOP-1", "SHOP-2"]);
+    expect(labels(tree[0].groups)).toEqual(["PR stack #1"]);
+    const ts = stackOf(tree).threads.map((t) => t.title);
+    expect(ts.indexOf("SHOP-1 g")).toBeLessThan(ts.indexOf("SHOP-2 virtual"));
   });
 
   describe("Lineage group", () => {
@@ -2324,29 +2345,28 @@ describe("virtual stacks", () => {
       expect(group.threads.map((t) => t.held)).toEqual([undefined, undefined, true, undefined]);
     });
 
-    test("a settled keyed thread is not held while Issue key is on; with it off it is held on the rail", () => {
+    test("a settled keyed thread with a live mate is held on the rail", () => {
       const keyed = done({ ...a, title: "SHOP-1 one" });
       const tree = build([keyed, b]);
       expect(labels(tree[0].groups)).toEqual(["PR stack #1"]);
-      expect(titles(stackOf(tree).threads)).toEqual(["Stack two"]);
-      const off = buildTree(
-        inputOf([keyed, b]),
-        defaultRules().filter((r) => r !== "key"),
-      );
-      expect(titles(stackOf(off).threads)).toEqual(["SHOP-1 one", "Stack two"]);
-      expect(stackOf(off).threads[0].held).toBe(true);
+      expect(titles(stackOf(tree).threads)).toEqual(["SHOP-1 one", "Stack two"]);
+      expect(stackOf(tree).threads[0].held).toBe(true);
     });
 
-    test("a keyless settled thread whose only live mate is keyed makes no group of held rows", () => {
+    test("a settled thread whose live mate is keyed is held in the stack group", () => {
       const tree = build([done(a), { ...b, title: "SHOP-2 two" }]);
-      expect(labels(tree[0].groups)).toEqual(["SHOP-2"]);
-      expect(allThreads(tree[0]).map((t) => t.held)).toEqual([undefined]);
+      expect(labels(tree[0].groups)).toEqual(["PR stack #1"]);
+      expect(stackOf(tree).threads.map((t) => t.held)).toEqual([true, undefined]);
     });
 
-    test("a held row does not order its group: the group sorts by its live thread", () => {
+    test("a held row does not order its project: the project sorts by its live thread", () => {
       const oldHeld = done({ ...a, createdAt: "2026-11-12T01:00:00.000Z" });
-      const tree = build([oldHeld, b, shell("k", "SHOP-9 key", { createdAt: "2026-11-12T02:00:00.000Z" })]);
-      expect(labels(tree[0].groups)).toEqual(["SHOP-9", "PR stack #1"]);
+      const tree = build([
+        oldHeld,
+        b,
+        shell("k", "SHOP-9 key", { projectId: "p2", createdAt: "2026-11-12T02:00:00.000Z" }),
+      ]);
+      expect(labels(tree)).toEqual(["backend", "frontend"]);
     });
 
     test("the Settled list has no held rows", () => {
