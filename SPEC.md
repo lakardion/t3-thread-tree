@@ -890,6 +890,7 @@ The header shows, from left to right: the title, the view pills, the Filter butt
   - A facet that the view does not hold: `[Facet] [is / is not] [values] [×]`. × removes the condition.
   - A facet that the view holds: a chip in plain words, for example "Status: Snoozed shown". × gives back the saved condition.
   - A click on a chip opens the value list of its facet. The chip row can wrap.
+- **Keys.** `v`, `[`, `]`, `1` to `9`, `f`, `D`, Cmd+S and Cmd+Shift+S (see "UI" › Page keys).
 - **Display button.** A sliders icon, with a dot when a choice is not the default. It opens a popover with Group by, Subgroup by, Ordering (the old sort: "Manual", "Last updated") and Reset. A choice here never makes a view modified. The fold all button sits beside it.
 - **Narrow width.** The header stays one row from 468 px up. Below 560 px, the Display button goes into the Filter menu as "Display…".
 - **Empty state.** With no match, the list shows "No threads match ‹view›" and "Show all threads", which opens "All". A Modified view also gets "Clear filter", which discards the tweaks.
@@ -953,7 +954,7 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 - **Actions group.** The "Actions" group holds the PR graph item (see "PR graph" › Where it opens).
 - **Empty and no match.** An empty input lists the threads with the newest **Last run**, up to 8 ("Recent"). With none, an icon state reads "Find by title, issue key, project, branch or #PR". With no match, an icon state reads "No thread matches", plus the "Search settled threads" row when it applies.
 
-**Page keys.** One `keydown` handler holds all page keys (`pageKey` in `src/page/keys.ts` decides). A plain key does nothing with a modifier (`G` takes Shift and no other modifier), on key repeat (except `j`, `k`, ↑ and ↓), when the event is handled, while focus is in an input, a textarea or a contenteditable element, while the Settings panel is open (except `,`), and while Find, a dialog, an alert dialog, a menu or a listbox is open.
+**Page keys.** One `keydown` handler holds all page keys (`pageKey` in `src/page/keys.ts` decides). A plain key does nothing with a modifier (`G` and `D` take Shift and no other modifier), on key repeat (except `j`, `k`, ↑ and ↓), when the event is handled, while focus is in an input, a textarea or a contenteditable element, while the Settings panel is open (except `,`), and while Find, a dialog, an alert dialog, a menu or a listbox is open.
 
 **Row keys.** A stop is an element with `data-stop`: the title link of each visible thread row, the fold button of each project, group, PR stack, Lineage header, Map header and flat section, the fold chevron of a Lineage root row, a map thread row and a run row (`fold:<id>`), and the header of a stack rail with no fold (`rail:<id>`). Focus is real DOM focus, and the tab order does not change. The stop list is the stops in DOM order inside the list. It skips an inert row, a row in a closed fold and a hidden row. `j` and `k` focus the next or previous stop, and do nothing at the ends. With no stop focused, the first one focuses the first stop that lies inside the list view. ↑ and ↓ do the same only when a stop has focus, and call `preventDefault` only when they move, so the page scrolls otherwise. A move scrolls the stop into view only as needed. On a thread stop, Enter opens the thread (the link), `s` opens the Send dialog for the row when the `t3` CLI is available, and `e` settles the thread (`POST /t3/settle`, with the Undo toast of Looks done › Undo). On a row of the Settled list, `e` unsettles the thread; the page then reveals it where it lands and focuses its title stop, as after Undo. On a header, Enter folds or unfolds, and `s` and `e` do nothing. On the `fold:<id>` stop of a map root row, `p` pins the map root. On a stop whose item can be pinned, `p` pins or unpins it (see "Pins"). On a group head with a graph scope, `g` opens the PR graph of its scope (see "PR graph"). `m` opens the Row menu of the row (see "Row actions" › Keys). `o` toggles the details of a thread (the group fold on a group head row) or the fold of a header, `l` opens them and `h` closes them, as in vim. `l` on an open fold and `h` on a closed fold do nothing. The drag handle is not a stop. While a stop has focus, the page keeps its id and index. When a render moves the row and focus is lost, focus returns to the row. When the row leaves, focus goes to the stop at the old index, or to the page when no stop is left. When a fold closes with focus inside it, focus goes to its header. The focus ring is an inset outline on the row or header, not only on the link or button. With a Catch-up line, the ring covers the whole row, not only the title column.
 
@@ -965,6 +966,14 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 - **`G` (Shift+g).** Opens the PR graph at All (see "PR graph" › Where it opens).
 - **`t`.** Opens Triage mode. While Triage mode is open, the page keys stop, except Cmd+K, Cmd+Z and `?`.
 - **`d`.** Opens the Looks done dialog. It does nothing when no thread looks done.
+- **`v`.** Opens the view list: the picker when it shows, else the same list as a menu under the active pill (see "Views and grouping" › Header).
+- **`[` and `]`.** Make the previous or the next view active, in pill order. They wrap at the ends.
+- **`1` to `9`.** Make the Nth view active: `1` is "All", `2` is "Needs you", then the saved views in pill order. A digit with no view does nothing. While Triage mode is open, the digits pick chips (see **Triage mode**).
+- **`f`.** Opens the Filter menu with focus in "Add filter…".
+- **`D` (Shift+d).** Opens the Display popover. Shift with `d`, so Caps Lock alone does not count. Below 560 px it opens the Filter menu at "Display…".
+- **Cmd+S (Ctrl+S off macOS).** Saves the modified view. On a modified "All" or "Needs you" it opens Save as new. It calls `preventDefault` only when it acts. With no modified view it does nothing and the event keeps its default.
+- **Cmd+Shift+S (Ctrl+Shift+S off macOS).** Opens Save as new for the modified view. It calls `preventDefault` only when it acts.
+- Discard has no key.
 - **`,`.** Opens the Settings panel, and closes it while it is open. It does nothing in a field or with a dialog open.
 - **Cmd+Z (Ctrl+Z off macOS).** Undoes the settles in the "Settled N · Undo" toast while it shows, and calls `preventDefault`. It takes its modifier and no other. With no toast, in a field, with an overlay or the Settings panel open, it does nothing and the event keeps its default (native undo).
 - **Cmd+K (Ctrl+K off macOS).** Opens Find, also from a text field. It calls `preventDefault`. It does nothing while another dialog or a menu is open. In the open Find dialog it closes Find.
@@ -993,6 +1002,7 @@ The hints are:
 - `⌘Z` (`Ctrl+Z` off macOS) on Undo in the "Settled N · Undo" toast.
 - The row hint on the target row (see **Target row**): the hovered row, else the row that has a stop in focus. See "Row actions" › Keys.
 - `G` on the PR graph button in the header.
+- `v` on the active pill or the view picker, `f` on the Filter button, `D` on the Display button, `⌘S` on Save and `⌘⇧S` on Save as new (`Ctrl+S` and `Ctrl+Shift+S` off macOS). The pills have no digit hints; the legend bar shows `1–9 View`.
 - In the PR graph modal: `↵ Thread` (only with a thread) and `p PR` on the focused card, `s` on the scope picker and `r` on Refresh. `a` has no hint.
 - The key of each control in the Triage card and the run card: `j →` on Skip, `esc` on Close, `⌘↵` or `Ctrl+↵` on Send or Answer, and `r` at the Reply field in the Triage card.
 - A legend bar over the bottom of the page with every key of the Page group of the Key list, `? Keys` last. It shows only while Triage, Find and Settings are closed.
