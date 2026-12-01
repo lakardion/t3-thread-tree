@@ -292,7 +292,7 @@ type Section = { key: string; label: string; of: SectionOf; units: FlatUnit[] };
  * The section values of a facet, in order: its fixed values, or for Watched label the Settings names then None. Values
  * that are in `seen` and not listed go last, in first-seen order.
  */
-const facetOrder = (facet: GroupFacet, labels: string[], seen: string[]): { key: string; label: string }[] => {
+export const facetOrder = (facet: GroupFacet, labels: string[], seen: string[]): { key: string; label: string }[] => {
   const listed =
     facet === "label"
       ? [...labels.map((name) => ({ key: name.toLowerCase(), label: name })), { key: "none", label: "None" }]

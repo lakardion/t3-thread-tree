@@ -217,7 +217,8 @@ function resolveSpawners() {
   }, 2000);
 }
 
-type Cfg = { rules: RuleId[]; labels: string[]; wantsLinear: boolean };
+/** `wantsLinear` loads the Linear data. `linearTree` lays the tree out by Linear project. */
+type Cfg = { rules: RuleId[]; labels: string[]; wantsLinear: boolean; linearTree: boolean };
 /** The config of each open `/events` stream. */
 const views = new Set<Cfg>();
 
@@ -235,6 +236,7 @@ const treeFor = (
   rules = defaultRules(),
   labels: string[] = [],
   wantsLinear = false,
+  linearTree = false,
   topology?: Topology,
 ): Tree => ({
   conn: ready ? conn : "connecting",
@@ -248,7 +250,7 @@ const treeFor = (
   workflowsEnabled,
   workflowsInstall,
   t3Origin: runsOrigin ?? null,
-  projects: (wantsLinear ? buildLinearTree : buildTree)(
+  projects: (linearTree ? buildLinearTree : buildTree)(
     {
       threads: threads.values(),
       projects,
@@ -408,7 +410,7 @@ function changed() {
 setInterval(changed, 30_000);
 
 const pub = publisher<Cfg, Topology, Tree>({
-  keyOf: (c) => `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}`,
+  keyOf: (c) => `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}|${c.linearTree}`,
   prepare: () => {
     resolveSpawners();
     store.sync(threads.values(), active());
@@ -416,8 +418,8 @@ const pub = publisher<Cfg, Topology, Tree>({
     if (gotSnapshot) syncLinks();
     return stackTopology(threads.values(), links);
   },
-  build: (c, topology) => treeFor(false, c.rules, c.labels, c.wantsLinear, topology),
-  base: { rules: defaultRules(), labels: [], wantsLinear: false },
+  build: (c, topology) => treeFor(false, c.rules, c.labels, c.wantsLinear, c.linearTree, topology),
+  base: { rules: defaultRules(), labels: [], wantsLinear: false, linearTree: false },
   background: (tree) => {
     catchUp.sync(tree.projects.flatMap(allThreads), lineage.lastEntries, Date.now());
     syncSteps(tree.projects.flatMap(allRuns));
@@ -708,7 +710,8 @@ const server = Bun.serve({
       const labels = parseLabels(params.get("labels") ?? "");
       const wantsLinear = params.get("linear") === "1";
       const enc = new TextEncoder();
-      const cfg: Cfg = { rules, labels, wantsLinear };
+      const linearTree = params.get("tree") === "linear";
+      const cfg: Cfg = { rules, labels, wantsLinear, linearTree };
       let unsubscribe: (() => void) | undefined;
       return new Response(
         new ReadableStream({

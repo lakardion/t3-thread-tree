@@ -26,7 +26,8 @@ export function facetValues(t: ThreadNode, facet: FacetId, project?: Group): str
     case "conflicts":
       return [t.prs.some((p) => p.conflicting) ? "conflicting" : "clean"];
     case "label": {
-      const names = new Set(t.prs.flatMap((p) => p.labels.map((l) => l.name)));
+      /** Lower case, so that a condition value is the key of a Watched label section. */
+      const names = new Set(t.prs.flatMap((p) => p.labels.map((l) => l.name.toLowerCase())));
       return names.size > 0 ? [...names] : ["none"];
     }
     case "t3":
@@ -50,7 +51,7 @@ export const matches = (t: ThreadNode, conditions: Condition[], project: Group):
   !t.settled && !t.held && !t.map?.header && conditions.every((c) => passes(c, facetValues(t, c.facet, project)));
 
 const subtree = (t: ThreadNode): ThreadNode[] => [t, ...t.children.flatMap(subtree)];
-const nodesOf = (b: Group): ThreadNode[] => [...b.groups.flatMap(nodesOf), ...b.threads.flatMap(subtree)];
+export const nodesOf = (b: Group): ThreadNode[] => [...b.groups.flatMap(nodesOf), ...b.threads.flatMap(subtree)];
 
 /**
  * The unit match. `matched` holds the id of every matching node. `projects` keeps each block that holds a matched

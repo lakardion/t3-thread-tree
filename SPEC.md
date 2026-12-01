@@ -828,7 +828,7 @@ A facet is a property of a thread with a fixed, ordered set of values, most urge
 - **Bottom of stack.** Yes for the lowest open layer: position 1 of the gh stack, or position 1 of a virtual or joined branch. A thread with no position is never the bottom.
 - **PR facets.** PR state, Checks, Review, Conflicts and Watched label read the own PRs of the thread, not the PRs of its stack mates. Merged and closed PRs count. A thread can have several values of one PR facet.
 - **Run row.** A run row has the Status of its row data, the T3 project and Issue key of its placement, and no PR. Its other facets take their "none" value.
-- **Shown facets.** Linear project shows only while the Linear key state is `ok`. A condition on it, or the group-by, sends `linear=1`. Watched label shows only while one or more Watched labels are set.
+- **Shown facets.** Linear project shows only while the Linear key state is `ok`. A condition on it, an open of the Filter menu (kept for the page load), or the group-by, sends `linear=1`. Watched label shows only while one or more Watched labels are set. Either shows anyway while the view or a tweak holds a condition on it, so that the user can see and edit it.
 - **Data.** The page computes every facet from the tree data. The server gets no view and no condition.
 
 ### Match
@@ -863,7 +863,7 @@ A facet is a property of a thread with a fixed, ordered set of values, most urge
 - **Group by.** None, T3 project, Linear project, or a facet with "Yes" in the Group by column. None is the default.
   - **None.** The flat list: all threads of all projects in one list, with no sections.
   - **T3 project.** The project tree (project layout, see "Placement rules").
-  - **Linear project.** The Linear tree (Linear layout, see "Linear grouping"). It is disabled unless the Linear key state is `ok`, and it sends `linear=1`.
+  - **Linear project.** The Linear tree (Linear layout, see "Linear grouping"). It is disabled unless the Linear key state is `ok`, and it sends `linear=1` and `tree=linear`.
   - **A facet.** The flat list with one section for each value, in the facet order (Watched label: the Settings order, then None).
 - **Subgroup by.** Off, or a facet with "Yes" in the Group by column, not the Group by facet. It is off and disabled with Group by None. A tree is only a top level, so Subgroup by never offers T3 project or Linear project. When Group by takes the facet of the subgroup, the subgroup goes off.
 - **Storage.** `thread-tree:group-by` and `thread-tree:subgroup-by` in `localStorage`, per browser. Switching the view does not change them.
@@ -914,7 +914,7 @@ The header holds the title, the view pills, the Filter and Display buttons (see 
 
 "Group by Linear project" is disabled unless the key state is `ok`, and the page shows the T3 project tree while the state is `no-key`; the saved choice stays. While the tree groups by Linear project and the key state is `rejected`, a banner reads "Linear rejected the API key." Its "Set the key" link opens the panel with the "Linear links" fold open. The tree keeps the last good data.
 
-With "Group by Linear project", the page sends `linear=1` and shows the Linear tree (see "Linear grouping"). A Linear project header has the project icon, the name, a link to the Linear project and the thread count. A milestone header has the name, the target date in muted text ("Dec 4", read as UTC) and the count. A Reviews or No project header has the name, the count and a neutral left edge. Reviews has its eye icon. A thread row shows its issue key as a chip and its T3 project as a muted chip (an icon only on a phone). The Linear projects, Reviews, No project and the loose threads form one top-level list, and they drag together. A loose thread has no header and no fold. Threads drag inside a milestone, in Reviews and in No project. Milestones do not drag. The order of the Linear tree is saved under `thread-tree:order-linear`, apart from `thread-tree:order`. "Last updated" sorts the top-level list by block time, newest first, keeps the order of the milestones, and sorts the threads inside each group. Find and Up next show the T3 project of a thread.
+With "Group by Linear project", the page sends `linear=1` and `tree=linear`, and shows the Linear tree (see "Linear grouping"). A Linear project header has the project icon, the name, a link to the Linear project and the thread count. A milestone header has the name, the target date in muted text ("Dec 4", read as UTC) and the count. A Reviews or No project header has the name, the count and a neutral left edge. Reviews has its eye icon. A thread row shows its issue key as a chip and its T3 project as a muted chip (an icon only on a phone). The Linear projects, Reviews, No project and the loose threads form one top-level list, and they drag together. A loose thread has no header and no fold. Threads drag inside a milestone, in Reviews and in No project. Milestones do not drag. The order of the Linear tree is saved under `thread-tree:order-linear`, apart from `thread-tree:order`. "Last updated" sorts the top-level list by block time, newest first, keeps the order of the milestones, and sorts the threads inside each group. Find and Up next show the T3 project of a thread.
 
 A pending request wins over snooze. A snoozed thread with a pending request shows as needs input.
 
@@ -1148,7 +1148,7 @@ Pin comes first. Then the thread items, then the group items.
 5. `Bun.serve` closes a connection after 10 s with no bytes. Call `server.timeout(req, 0)` on the SSE request.
 6. Stop the push timer when the client disconnects.
 7. The page also sends `rules=<ids>` (the placement rules, see "Placement rules") and `labels=<names>` (the Watched labels, see "Label pills"). The backend builds one tree for each set of parameters and sends it to all connections with that set.
-8. The page also sends `linear=1` when it needs the Linear project and milestone of each thread (see "Linear grouping"). `linear=1` is part of the set of parameters.
+8. The page also sends `linear=1` when it needs the Linear project and milestone of each thread (see "Linear grouping"). `tree=linear` asks for the Linear layout (see "Tree"). Both are part of the set of parameters.
 
 ## Linear grouping
 
@@ -1167,7 +1167,7 @@ The server knows the Linear project and milestone of each issue key in the tree.
 
 ### Tree
 
-With `linear=1`, the server builds `projects` with `buildLinearTree`, not `buildTree`. The levels are Linear project, then milestone, then thread. There is no T3 project level and no issue-key level. Each thread node carries `t3Project` (`{ id, label }`), the T3 project of the thread, also on nested threads. Other users of the tree (`/find`, `/settled`) never send `linear=1`.
+With `tree=linear`, the server builds `projects` with `buildLinearTree`, not `buildTree`. `tree=linear` always comes with `linear=1`; `linear=1` alone gives the Linear data in the project layout. The levels are Linear project, then milestone, then thread. There is no T3 project level and no issue-key level. Each thread node carries `t3Project` (`{ id, label }`), the T3 project of the thread, also on nested threads. Other users of the tree (`/find`, `/settled`) never send `linear=1`.
 
 - **Stack placement.** With the default rule order, a PR stack stays whole in one milestone (see "PR stack, Linear layout" in "Placement rules").
 - **Placement.** The same chain of placement rules as the T3 tree, with the Linear layout (see "Placement rules"). A member of a **Lineage group** goes into its group, which follows its root (see "Lineage groups"), whatever its own key.
