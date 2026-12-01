@@ -166,6 +166,7 @@ const childEnv = (dir: string, extra: Record<string, string>): Record<string, st
   T3_USERDATA: dir,
   T3_TOKEN_FILE: join(dir, "token"),
   VIRTUAL_LINKS_FILE: join(dir, "virtual-links"),
+  VIEWS_FILE: join(dir, "views"),
   LINEAR_KEY_FILE: join(dir, "linear-key"),
   LOCAL_MODEL_FILE: join(dir, "local-model"),
   MODEL_PICK_FILE: join(dir, "model-pick"),
