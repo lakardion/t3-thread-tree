@@ -2525,80 +2525,85 @@ function StackRail({
           )}
           {pinId && <PinnedMark id={pinId} className={ROW_BUTTON} />}
           {project && <ProjectColumn b={project} />}
-          <span className="group/stops relative z-10 inline-flex flex-wrap items-center gap-y-1">
-            {base && (
-              <code className="rounded-[5px] bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                {base}
-              </code>
-            )}
-            {mergedRows.length > 0 && (
-              <PileButton
-                merged
-                tones={mergedRows.map(() => "var(--pr-merged)")}
-                caption={[counted(mergedRows) || null, "merged"].filter(Boolean).join(" ")}
-                tally={mergedTally.v + mergedTally.g > 0 ? <Tally tally={mergedTally} /> : undefined}
-                label={`${open && mergedOpen ? "Hide" : "Show"} ${counted(mergedRows)} merged PRs`}
-                expanded={open && mergedOpen}
-                onClick={open ? () => toggle(`merged:${id}`) : showAll}
-              />
-            )}
-            {openStops.map(({ id: stopId, label, p, n, tally }, i) => (
-              <span
-                key={stopId}
-                className={cn(
-                  "inline-flex items-center",
-                  short && i > 0 && i < openStops.length - 1 && "max-narrow:hidden",
-                )}
-              >
-                {short && i === openStops.length - 1 && (
-                  <span className="hidden items-center max-narrow:inline-flex">
-                    <span className="h-0.5 w-3 bg-muted-foreground/40" />
-                    <span className="px-1 text-[11px] text-muted-foreground" title={shortTip}>
-                      +{openStops.length - 2}
+          <span className="flex min-w-24 flex-1 overflow-x-clip max-narrow:basis-auto">
+            <span className="group/stops relative z-10 inline-flex min-w-0 items-center">
+              {base && (
+                <code className="flex-none rounded-[5px] bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                  {base}
+                </code>
+              )}
+              {mergedRows.length > 0 && (
+                <span className="flex flex-none">
+                  <PileButton
+                    merged
+                    tones={mergedRows.map(() => "var(--pr-merged)")}
+                    caption={[counted(mergedRows) || null, "merged"].filter(Boolean).join(" ")}
+                    tally={mergedTally.v + mergedTally.g > 0 ? <Tally tally={mergedTally} /> : undefined}
+                    label={`${open && mergedOpen ? "Hide" : "Show"} ${counted(mergedRows)} merged PRs`}
+                    expanded={open && mergedOpen}
+                    onClick={open ? () => toggle(`merged:${id}`) : showAll}
+                  />
+                </span>
+              )}
+              {openStops.map(({ id: stopId, label, p, n, tally }, i) => (
+                <span
+                  key={stopId}
+                  className={cn(
+                    "inline-flex items-center",
+                    i === openStops.length - 1 || tally ? "shrink-0" : "min-w-4 shrink",
+                    short && i > 0 && i < openStops.length - 1 && "max-narrow:hidden",
+                  )}
+                >
+                  {short && i === openStops.length - 1 && (
+                    <span className="hidden items-center max-narrow:inline-flex">
+                      <span className="h-0.5 w-3 bg-muted-foreground/40" />
+                      <span className="px-1 text-[11px] text-muted-foreground" title={shortTip}>
+                        +{openStops.length - 2}
+                      </span>
                     </span>
-                  </span>
-                )}
-                {(i > 0 || base || mergedRows.length > 0) && (
-                  <span
+                  )}
+                  {(i > 0 || base || mergedRows.length > 0) && (
+                    <span
+                      className={cn(
+                        "h-0.5 w-4 transition-[margin,width] motion-reduce:transition-none",
+                        overlap &&
+                          i > 0 &&
+                          !openStops[i - 1].tally &&
+                          "w-0 group-focus-within/stops:w-4 group-hover/stops:w-4",
+                      )}
+                      style={{ background: prTone(p) }}
+                    />
+                  )}
+                  <a
+                    href={p?.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={n ? `${n} of ${total} · ${label}` : label}
                     className={cn(
-                      "h-0.5 w-4 transition-[margin,width] motion-reduce:transition-none",
+                      "relative z-10 inline-flex flex-none items-center gap-1 rounded-full border bg-card px-1.5 py-px font-mono text-[11px] transition-[margin,width] hover:underline motion-reduce:transition-none",
                       overlap &&
                         i > 0 &&
                         !openStops[i - 1].tally &&
-                        "w-0 group-focus-within/stops:w-4 group-hover/stops:w-4",
+                        "-ml-2.5 group-focus-within/stops:ml-0 group-hover/stops:ml-0",
+                      p?.draft && "border-dashed",
                     )}
-                    style={{ background: prTone(p) }}
-                  />
-                )}
-                <a
-                  href={p?.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={n ? `${n} of ${total} · ${label}` : label}
-                  className={cn(
-                    "relative z-10 inline-flex items-center gap-1 rounded-full border bg-card px-1.5 py-px font-mono text-[11px] transition-[margin,width] hover:underline motion-reduce:transition-none",
-                    overlap &&
-                      i > 0 &&
-                      !openStops[i - 1].tally &&
-                      "-ml-2.5 group-focus-within/stops:ml-0 group-hover/stops:ml-0",
-                    p?.draft && "border-dashed",
-                  )}
-                  style={{ borderColor: prTone(p) }}
+                    style={{ borderColor: prTone(p) }}
+                  >
+                    <span className="size-1.5 rounded-full" style={{ background: prTone(p) }} />
+                    {stopLabel(n, p?.n)}
+                    <Tally tally={tally} />
+                  </a>
+                </span>
+              ))}
+              {partial && (
+                <span
+                  className="ml-1.5 flex-none text-[11px] text-muted-foreground"
+                  title={`${total - numbered} PRs of this stack are not shown`}
                 >
-                  <span className="size-1.5 rounded-full" style={{ background: prTone(p) }} />
-                  {stopLabel(n, p?.n)}
-                  <Tally tally={tally} />
-                </a>
-              </span>
-            ))}
-            {partial && (
-              <span
-                className="ml-1.5 text-[11px] text-muted-foreground"
-                title={`${total - numbered} PRs of this stack are not shown`}
-              >
-                +{total - numbered}
-              </span>
-            )}
+                  +{total - numbered}
+                </span>
+              )}
+            </span>
           </span>
           <span className="relative z-10 ml-auto flex items-center gap-2">
             {hiddenCount > 0 && (

@@ -123,6 +123,14 @@ const stacked = (own: number, over: Partial<Pr> = {}) => [
   pr(own, "created", "open", { stackBase: "main", stackNumber: 87, ...over }),
   ...STACK.filter((n) => n !== own).map((n) => pr(n, "stack")),
 ];
+/** A 30-PR stack, number 95: 3 merged, one draft, one with failing checks. Its header stops must stay on one line. */
+const LONG = Array.from({ length: 30 }, (_, i) => i);
+const longPr = (i: number, source: string) =>
+  pr(9501 + i, source, i < 3 ? "merged" : "open", {
+    draft: i === 3 || null,
+    checks: i === 4 ? "failing" : null,
+    ...(source === "created" && { stackBase: "main", stackNumber: 95 }),
+  });
 /** A gh stack of two PRs, number 88, based on the head of PR 2104: a joined stack. */
 const WALLET = [2130, 2131];
 const walletStack = (own: number) => [
@@ -344,6 +352,12 @@ const threads: Thread[] = [
     settledAt: ago(60),
     prs: [pr(2123, "created", "open", { head: "shop-card-icons-spacing", base: "shop-card-icons-dark" })],
   }),
+  ...LONG.map((i) =>
+    t(`LONG-${i + 1} · Long stack part ${i + 1}`, {
+      createdAt: ago(1),
+      prs: LONG.map((j) => longPr(j, j === i ? "created" : "stack")),
+    }),
+  ),
 ];
 /** The thread that the push steps add to API-77 and remove again. */
 const extra = t("API-77 · Add a per-key quota dashboard", { projectId: "api" });
