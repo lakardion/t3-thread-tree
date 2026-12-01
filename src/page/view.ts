@@ -4,18 +4,22 @@ import {
   allThreads,
   bySince,
   flat,
-  isThread,
   runsOf,
   type Group,
   type Status,
   type ThreadNode,
 } from "../shared/tree.ts";
+import { FACETS, type GroupFacet } from "../shared/views.ts";
 import { mapFolds, stackRuns } from "./format.ts";
+import { facetValues } from "./match.ts";
 import { isLinear, pinFirst, pinIdOf, pinnedList, runUnitId, unitPinId } from "./order.ts";
 
 export type SortBy = "manual" | "updated";
 export type Layout = "tree" | "flat";
-export type GroupBy = "none" | "status" | "linear";
+/** The flat Group by choice: no sections, or the sections of one facet. */
+export type GroupBy = "none" | GroupFacet;
+/** The facet value that a section holds. */
+export type SectionOf = { facet: GroupFacet; value: string };
 
 /** The Last run of a node as a time: a thread's `lastRun`, else its creation; a run node's `updatedAt`. `-Infinity` for a Map header or a bad value. */
 export function lastRunOf(t: ThreadNode): number {
@@ -125,12 +129,18 @@ let lifts = 0;
 
 /**
  * Sets the `view-transition-name` of each `[data-vt]` row that is not in `skip` and not inside a leaving (`inert`) row.
- * In the flat layout `stable` also holds section keys; their `t-` names match no row. Also names the list scroller
- * `list` and each lifted surface outside a leaving row, so the surface stays above the rows.
+ * In the flat layout `stable` also holds section keys; their `t-` names match no row. A name that an earlier row took
+ * stays off the later rows: a unit in two sections shows twice, and a repeated name aborts the transition. Also names
+ * the list scroller `list` and each lifted surface outside a leaving row, so the surface stays above the rows.
  */
 export const nameRows = (root: ParentNode, skip: ReadonlySet<string>) => {
-  for (const el of root.querySelectorAll<HTMLElement>("[data-vt]"))
-    if (!skip.has(el.dataset.vt!) && !el.closest("[inert]")) el.style.viewTransitionName = el.dataset.vt!;
+  const taken = new Set<string>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-vt]")) {
+    const name = el.dataset.vt!;
+    if (skip.has(name) || el.closest("[inert]") || taken.has(name)) continue;
+    taken.add(name);
+    el.style.viewTransitionName = name;
+  }
   const scroller = root.querySelector<HTMLElement>(SCROLLER);
   if (scroller) scroller.style.viewTransitionName = "list";
   for (const el of root.querySelectorAll<HTMLElement>(LIFT)) {
@@ -148,8 +158,8 @@ export const clearNames = (root: ParentNode) => {
 
 /** One row of the flat list: a thread, or a PR stack that moves as one block. */
 export type FlatUnit =
-  | { kind: "thread"; id: string; t: ThreadNode; project: Group; review: boolean }
-  | { kind: "stack"; id: string; run: Group[]; project: Group };
+  | { kind: "thread"; id: string; unit: string; t: ThreadNode; project: Group; review: boolean }
+  | { kind: "stack"; id: string; unit: string; run: Group[]; project: Group };
 
 export type FlatItem =
   | FlatUnit
@@ -160,24 +170,21 @@ export type FlatItem =
       label: string;
       count: number;
       open: boolean;
-      statuses: Status[] | null;
-      date?: string | null;
-      loose?: true;
+      of: SectionOf;
     };
 
 /** The pin id of a flat unit: a thread pins as in the tree, a stack by its unit id. */
-export const flatPinId = (u: FlatUnit): string => (u.kind === "thread" ? pinIdOf(u.t) : u.id);
+export const flatPinId = (u: FlatUnit): string => (u.kind === "thread" ? pinIdOf(u.t) : u.unit);
 
-const stackUnit = (run: Group[], project: Group): FlatUnit => ({
-  kind: "stack",
-  id: `stack:${project.id}:${run[0].stack!.id}`,
-  run,
-  project,
-});
+const stackUnit = (run: Group[], project: Group): FlatUnit => {
+  const id = `stack:${project.id}:${run[0].stack!.id}`;
+  return { kind: "stack", id, unit: id, run, project };
+};
 
 const threadUnit = (t: ThreadNode, project: Group, review: boolean): FlatUnit => ({
   kind: "thread",
   id: `t:${t.id}`,
+  unit: `t:${t.id}`,
   t,
   project,
   review,
@@ -248,165 +255,136 @@ export const closedCounts = (ts: ThreadNode[]): { status: Status; label: string;
       })).filter((g) => g.n > 0);
 
 /** The sections that sort by Wait, oldest first, and have no drag. */
-export const WAIT_SECTIONS = new Set<string>(NEEDS_YOU);
+export const WAIT_SECTIONS = new Set<string>(NEEDS_YOU.map((s) => `status:${s}`));
 
-/** The oldest `since` of the unit threads that are in `statuses`. `null` when none has one. */
-const waitOf = (u: FlatUnit, statuses: Status[]): string | null =>
+/** The values of one facet of a node as sections key them: label names fold to lower case. */
+const sectionValues = (t: ThreadNode, facet: GroupFacet): string[] =>
+  facetValues(t, facet).map((v) => (facet === "label" ? v.toLowerCase() : v));
+
+/** The oldest `since` of the unit threads that have status value `value`. `null` when none has one. */
+const waitOf = (u: FlatUnit, value: string): string | null =>
   unitThreads(u)
-    .filter((t) => statuses.includes(t.status))
+    .filter((t) => sectionValues(t, "status").includes(value))
     .map((t) => t.since)
     .toSorted(bySince)[0] ?? null;
 
-type Section = {
-  key: string;
-  label: string;
-  statuses: Status[] | null;
-  date?: string | null;
-  loose?: true;
-  units: FlatUnit[];
+type Section = { key: string; label: string; of: SectionOf; units: FlatUnit[] };
+
+/**
+ * The section values of a facet, in order: its fixed values, or for Watched label the Settings names then None. Values
+ * that are in `seen` and not listed go last, in first-seen order.
+ */
+const facetOrder = (facet: GroupFacet, labels: string[], seen: string[]): { key: string; label: string }[] => {
+  const listed =
+    facet === "label"
+      ? [...labels.map((name) => ({ key: name.toLowerCase(), label: name })), { key: "none", label: "None" }]
+      : [...(FACETS[facet].values ?? [])];
+  const known = new Set(listed.map((v) => v.key));
+  return [...listed, ...seen.filter((v) => !known.has(v)).map((v) => ({ key: v, label: v }))];
 };
 
 /**
- * Groups units by status, in section order, and drops empty sections. A unit goes by its most urgent matched
- * thread, subthreads included; with none matched, by its most urgent unsettled thread. Units keep their input
- * order, except in a waiting section: there the oldest Wait comes first, units with no Wait last, and ties keep the
- * input order. A pinned unit leads a waiting section.
+ * Groups units by the values of `facet`, in the facet order, and drops empty sections. A unit goes in the section of
+ * each value that one of its counted members has: the matched nodes, or without `matched` the unsettled ones. Units
+ * keep their input order, except in a waiting section: there the oldest Wait comes first, units with no Wait last, and
+ * ties keep the input order. A pinned unit leads a waiting section.
  */
-export function sections(units: FlatUnit[], matched?: Matched, pins: ReadonlySet<string> = new Set()): Section[] {
-  const indexOf = (st: Status) => SECTIONS.findIndex(([, , statuses]) => statuses.includes(st));
-  const placed = (ts: ThreadNode[]) => ts.map((t) => indexOf(t.status)).filter((n) => n >= 0);
-  const at = (u: FlatUnit) => {
-    const hit = matched ? placing(u).filter((t) => matched.has(t.id)) : [];
-    const own = placed(hit.length > 0 ? hit : unitThreads(u));
-    return Math.min(...(own.length > 0 ? own : placed(placing(u))));
-  };
-  return SECTIONS.map(([key, label, statuses], i) => {
-    const inSection = units.filter((u) => at(u) === i);
-    return {
-      key,
-      label,
-      statuses,
-      units: WAIT_SECTIONS.has(key)
-        ? pinFirst(
-            inSection.toSorted((a, b) => bySince(waitOf(a, statuses), waitOf(b, statuses))),
-            flatPinId,
-            pins,
-          )
-        : inSection,
-    };
-  }).filter((s) => s.units.length > 0);
-}
-
-/** The top-level nodes of a branch and its subgroups. */
-const tops = (b: Group): ThreadNode[] => [...b.groups.flatMap(tops), ...b.threads];
-
-/**
- * The Linear sections of an arranged Linear tree, in tree order: one per milestone, labelled "Project · Milestone",
- * and one per other top-level item. Adjacent loose items make one section with no label. A section takes the units whose thread sits in it, in unit order. Empty sections drop.
- */
-export function linearSections(projects: Group[], units: FlatUnit[]): Section[] {
-  return projects
-    .flatMap((p): [Group, string, string | null][] =>
-      p.kind === "linear-project"
-        ? p.groups.map((m) => [m, `${p.label} · ${m.label}`, m.linear?.date ?? null])
-        : [[p, p.label, null]],
-    )
-    .map(([b, label, date]): Section => {
-      const held = new Set(tops(b).map((t) => t.id));
+export function sections(
+  units: FlatUnit[],
+  facet: GroupFacet,
+  matched?: Matched,
+  labels: string[] = [],
+  pins: ReadonlySet<string> = new Set(),
+): Section[] {
+  const valuesOf = (u: FlatUnit) =>
+    new Set(
+      (matched ? placing(u).filter((t) => matched.has(t.id)) : unitThreads(u)).flatMap((t) => sectionValues(t, facet)),
+    );
+  const held = units.map((u) => [u, valuesOf(u)] as const);
+  const seen = [...new Set(held.flatMap(([, values]) => [...values]))];
+  return facetOrder(facet, labels, seen)
+    .map(({ key: value, label }): Section => {
+      const key = `${facet}:${value}`;
+      const inSection = held.filter(([, values]) => values.has(value)).map(([u]) => u);
       return {
-        key: b.id,
+        key,
         label,
-        statuses: null,
-        date,
-        ...(b.kind === "loose" && { loose: true as const }),
-        units: units.filter((u) =>
-          [...placing(u), ...(u.kind === "thread" && !isThread(u.t) ? [u.t] : [])].some((t) => held.has(t.id)),
-        ),
+        of: { facet, value },
+        units: WAIT_SECTIONS.has(key)
+          ? pinFirst(
+              inSection.toSorted((a, b) => bySince(waitOf(a, value), waitOf(b, value))),
+              flatPinId,
+              pins,
+            )
+          : inSection,
       };
     })
-    .filter((s) => s.units.length > 0)
-    .reduce<Section[]>((out, s) => {
-      const last = out.at(-1);
-      if (s.loose && last?.loose) last.units.push(...s.units);
-      else out.push(s);
-      return out;
-    }, []);
+    .filter((s) => s.units.length > 0);
 }
 
-const groupSections = (
-  units: FlatUnit[],
-  groupBy: GroupBy,
-  matched: Matched,
-  projects: Group[],
-  pins: ReadonlySet<string>,
-): Section[] => (groupBy === "linear" ? linearSections(projects, units) : sections(units, matched, pins));
+/** True when the thread is a context row in section `s`: it is settled or lacks the value. */
+export const isContext = (t: ThreadNode, s: SectionOf): boolean =>
+  t.settled || !sectionValues(t, s.facet).includes(s.value);
 
-/** True when the thread is a context row in a section of `statuses`: it is settled or has another status. */
-export const isContext = (t: ThreadNode, statuses: Status[]): boolean => t.settled || !statuses.includes(t.status);
-
-/** True when a stack row folds in a section of `statuses`: it and all its subthreads are context rows. */
-export const folds = (t: ThreadNode, statuses: Status[]): boolean => flat(t).every((x) => isContext(x, statuses));
+/** True when a stack row folds in section `s`: it and all its subthreads are context rows. */
+export const folds = (t: ThreadNode, s: SectionOf): boolean => flat(t).every((x) => isContext(x, s));
 
 /**
- * The flat sequence: the units, or section headers each followed by its units. A header counts the threads that
- * match its section and the view, subthreads included. Context rows are not counted. A Linear section has no
- * statuses: it counts the matched threads of its units. A section in `shut` keeps its header and count and gives no units. `shut` does nothing
- * without grouping. A loose section has no label: the page shows no header for it, and it never shuts.
+ * The flat sequence: the units, or section headers each followed by its units. A header counts the nodes that have
+ * its value and match the view, subthreads included and run rows left out. Context rows are not counted. A unit in several
+ * sections shows in each with the id `<unit id>@<section key>`. A section in `shut` keeps its header and count and gives
+ * no units. `shut` does nothing without grouping.
  */
 export const sequence = (
   units: FlatUnit[],
   groupBy: GroupBy,
   shut: ReadonlySet<string> = new Set(),
   matched?: Matched,
-  projects: Group[] = [],
+  labels: string[] = [],
   pins: ReadonlySet<string> = new Set(),
 ): FlatItem[] =>
-  groupBy !== "none"
-    ? groupSections(units, groupBy, matched, projects, pins).flatMap((s): FlatItem[] => {
-        const open = !!s.loose || !shut.has(s.key);
+  groupBy === "none"
+    ? units
+    : sections(units, groupBy, matched, labels, pins).flatMap((s): FlatItem[] => {
+        const open = !shut.has(s.key);
         return [
           {
             kind: "section",
             id: `sec:${s.key}`,
             key: s.key,
             label: s.label,
-            count: s.units
-              .flatMap(everyThread)
-              .filter((t) => (!s.statuses || !isContext(t, s.statuses)) && (!matched || matched.has(t.id))).length,
+            count: s.units.flatMap(everyThread).filter((t) => !isContext(t, s.of) && (!matched || matched.has(t.id)))
+              .length,
             open,
-            statuses: s.statuses,
-            date: s.date,
-            ...(s.loose && { loose: true as const }),
+            of: s.of,
           },
-          ...(open ? s.units : []),
+          ...(open ? s.units.map((u): FlatUnit => ({ ...u, id: `${u.unit}@${s.key}` })) : []),
         ];
-      })
-    : units;
+      });
 
 /** The ids that a flat item puts in the row-order signature. */
 export const itemIds = (i: FlatItem): string[] =>
   i.kind === "stack" ? [i.id, ...i.run.flatMap(allThreads).map((t) => t.id)] : [i.id];
 
-/** The fold-all ids of the flat view: with Linear grouping the `sec:<key>` of each section header, then each Lineage group and Map head. Outer folds come first. */
-export const flatFoldIds = (projects: Group[], items: FlatItem[], linear: boolean): string[] => [
-  ...(linear ? items.flatMap((i) => (i.kind === "section" && !i.loose ? [`sec:${i.key}`] : [])) : []),
-  ...projects.flatMap(function heads(g: Group): string[] {
+/** The fold-all ids of the flat list: each Lineage group and Map head, outer folds first. Sections never fold. */
+export const flatFoldIds = (projects: Group[]): string[] =>
+  projects.flatMap(function heads(g: Group): string[] {
     return [...g.groups.flatMap(heads), ...g.threads.flatMap(mapFolds)];
-  }),
-];
+  });
 
 /** The stored order key of the flat list. It is kept apart from the tree lists. */
 export const FLAT = "flat";
-/** The drag list of one status section. A row drags only inside its section. */
+/** The drag list of one section. A row drags only inside its section. */
 export const sectionList = (key: string) => `${FLAT}:${key}`;
 
 /**
- * The drag lists of a flat sequence: all unit ids under `FLAT`, and the unit ids of each section header. A waiting
- * section has no list, and its units are not under `FLAT`, so its rows have no drag. A pinned unit goes to the
- * pinned part of both lists, which exists only when it holds a unit.
+ * The drag lists of a flat sequence: each unit id once under `FLAT`, and the item ids of each section header. A
+ * waiting section has no list, and its units are not under `FLAT`, so its rows have no drag. A pinned unit goes to
+ * the pinned part of both lists, which exists only when it holds a unit.
  */
 export function flatLists(items: FlatItem[], pins: ReadonlySet<string> = new Set()): Map<string, string[]> {
   const lists = new Map<string, string[]>([[FLAT, []]]);
+  const listed = new Set<string>();
   let section: string | undefined;
   let waiting = false;
   const add = (list: string, id: string) => {
@@ -420,7 +398,10 @@ export function flatLists(items: FlatItem[], pins: ReadonlySet<string> = new Set
       if (section) lists.set(section, []);
     } else if (!waiting) {
       const pinned = pins.has(flatPinId(i));
-      add(pinned ? pinnedList(FLAT) : FLAT, i.id);
+      if (!listed.has(i.unit)) {
+        listed.add(i.unit);
+        add(pinned ? pinnedList(FLAT) : FLAT, i.unit);
+      }
       if (section) add(pinned ? pinnedList(section) : section, i.id);
     }
   }
@@ -472,14 +453,16 @@ export function pathFolds(projects: Group[], id: string): string[] {
   return [];
 }
 
-/** The key of the section whose unit holds thread `id`, subthreads at any depth. Null when no section does. */
+/** The key of the first section whose unit holds thread `id`, subthreads at any depth. Null when no section does. */
 export const sectionHolding = (
   units: FlatUnit[],
+  groupBy: GroupBy,
   matched: Matched,
+  labels: string[],
   id: string,
-  groupBy: GroupBy = "status",
-  projects: Group[] = [],
 ): string | null =>
-  groupSections(units, groupBy, matched, projects, new Set()).find((s) =>
-    s.units.some((u) => everyThread(u).some((t) => t.id === id)),
-  )?.key ?? null;
+  groupBy === "none"
+    ? null
+    : (sections(units, groupBy, matched, labels).find((s) =>
+        s.units.some((u) => everyThread(u).some((t) => t.id === id)),
+      )?.key ?? null);

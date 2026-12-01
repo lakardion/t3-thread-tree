@@ -210,6 +210,7 @@ describe("treeStore", () => {
     sortBy: "manual",
     layout: "tree",
     groupBy: "none",
+    labels: [],
     pins: new Set(),
   };
   const setup = () => {
@@ -391,11 +392,11 @@ describe("flatFacts", () => {
     const at = items.findIndex((x) => x.id === i.id);
     if (i.kind === "section" || at < 0) return null;
     const head = items.slice(0, at).findLast((x) => x.kind === "section");
-    return head?.kind === "section" ? head.statuses : null;
+    return head?.kind === "section" ? head.of : null;
   };
 
   test("matches the old corner and section scans on a mixed list", () => {
-    for (const items of [units, sequence(units, "status"), sequence(units, "status", new Set(["idle"]))]) {
+    for (const items of [units, sequence(units, "status"), sequence(units, "status", new Set(["status:idle"]))]) {
       const facts = flatFacts(items);
       expect(facts.size).toBe(items.length);
       for (const i of items)
@@ -405,34 +406,20 @@ describe("flatFacts", () => {
 
   const one = (id: string, status: Status) => flatten([project("p", [branch(`g${id}`, [thread(id, {}, status)])])])[0];
 
-  test("gives the statuses of the header above a unit", () => {
+  test("gives the section of the header above a unit", () => {
     const list = [one("a", "done"), one("b", "idle")];
     const items = sequence(list, "status");
-    expect(flatFacts(items).get(items[1].id)?.section).toEqual(["idle", "snoozed"]);
+    expect(flatFacts(items).get(items[1].id)?.section).toEqual({ facet: "status", value: "idle" });
     expect(flatFacts(items).get(items[0].id)?.section).toBeNull();
     expect(flatFacts(list).get(list[0].id)?.section).toBeNull();
   });
 
-  test("gives a snoozed parent with a matched done child the Done statuses", () => {
+  test("gives a snoozed parent with a matched done child the Done section", () => {
     const hidden = flatten([
       project("p", [branch("g", [thread("s", { children: [thread("d", {}, "done")] }, "snoozed")])]),
     ]);
     const items = sequence(hidden, "status", new Set(), new Set(["d"]));
-    expect(flatFacts(items).get(items[1].id)?.section).toEqual(["done"]);
-  });
-
-  test("gives no statuses under a section header that has none", () => {
-    const [unit] = [one("a", "done")];
-    const header: FlatItem = {
-      kind: "section",
-      id: "sec:x",
-      key: "x",
-      label: "X",
-      count: 1,
-      open: true,
-      statuses: null,
-    };
-    expect(flatFacts([header, unit]).get(unit.id)?.section).toBeNull();
+    expect(flatFacts(items).get(items[1].id)?.section).toEqual({ facet: "status", value: "done" });
   });
 });
 

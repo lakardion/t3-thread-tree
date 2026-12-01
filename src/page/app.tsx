@@ -13,22 +13,19 @@ import { DragDropProvider } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide";
 import {
-  ArrowDownUp,
   Check,
   CircleArrowUp,
   Contrast,
   ExternalLink,
   Eye,
   GitBranch,
-  Rows3,
   GripVertical,
   Inbox,
   Layers,
-  List,
-  ListTree,
   LoaderCircle,
   Moon,
   Settings,
+  SlidersHorizontal,
   Sun,
   Tag,
   TriangleAlert,
@@ -64,21 +61,13 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -99,12 +88,11 @@ import {
   type Group,
   type LinearKeyState,
   type PrNode,
-  type Status,
   type ThreadNode,
   type Tree,
 } from "../shared/tree.ts";
-import { BUILT_IN_VIEWS } from "../shared/views.ts";
-import { ALL, activeView, migrateView, resolveView, VIEW_KEY } from "./active-view.ts";
+import { BUILT_IN_VIEWS, FACETS, GROUP_FACETS, type GroupFacet } from "../shared/views.ts";
+import { ALL, activeView, migrateDisplay, migrateView, resolveView, SECTIONS_KEY, VIEW_KEY } from "./active-view.ts";
 import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
 import { useNow } from "./clock.ts";
@@ -240,6 +228,7 @@ import {
   type FlatItem,
   type GroupBy,
   type Layout,
+  type SectionOf,
   type SortBy,
 } from "./view.ts";
 import { useWindow } from "./window-list.ts";
@@ -257,7 +246,6 @@ const TOKEN_CMD =
 const CLOSED_KEY = "thread-tree:closed";
 const PINS_KEY = "thread-tree:pins";
 const SETTLED_KEY = "thread-tree:settled";
-const SECTIONS_KEY = "thread-tree:sections";
 const RULES_KEY = "thread-tree:rules";
 const PROJECT_NAMES_KEY = "thread-tree:project-names";
 const STATUS_TEXT_KEY = "thread-tree:status-text";
@@ -267,9 +255,7 @@ const ORDER_KEY = "thread-tree:order";
 const LINEAR_KEY = "thread-tree:linear";
 const LABELS_KEY = "thread-tree:labels";
 const SORT_KEY = "thread-tree:sort";
-const LAYOUT_KEY = "thread-tree:layout";
-const GROUP_KEY = "thread-tree:group";
-const TREE_GROUP_KEY = "thread-tree:tree-group";
+const GROUP_BY_KEY = "thread-tree:group-by";
 const ORDER_LINEAR_KEY = "thread-tree:order-linear";
 const THEMES = ["system", "light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
@@ -600,9 +586,9 @@ const ThemeToggle = ({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) =
 );
 
 /**
- * Controlled props for a tooltip around a menu trigger, and the menu's `onCloseAutoFocus`. The focus that returns to
- * the trigger when the menu closes does not open the tooltip. It relies on Radix focusing the trigger synchronously
- * after `onCloseAutoFocus`.
+ * Controlled props for a tooltip around a popover trigger, and the popover's `onCloseAutoFocus`. The focus that returns
+ * to the trigger when the popover closes does not open the tooltip. It relies on Radix focusing the trigger
+ * synchronously after `onCloseAutoFocus`.
  */
 function useQuietTip() {
   const [open, setOpen] = useState(false);
@@ -620,192 +606,106 @@ const SORTS: [SortBy, string][] = [
   ["manual", "Manual"],
   ["updated", "Last updated"],
 ];
-const SortMenu = ({ sortBy, setSortBy }: { sortBy: SortBy; setSortBy: (s: SortBy) => void }) => {
-  const { tip, onCloseAutoFocus } = useQuietTip();
-  return (
-    <DropdownMenu modal={false}>
-      <Tooltip {...tip}>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Sort">
-              <ArrowDownUp />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Sort: {SORTS.find(([s]) => s === sortBy)?.[1]}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-40" onCloseAutoFocus={onCloseAutoFocus}>
-        <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
-          {SORTS.map(([s, name]) => (
-            <DropdownMenuRadioItem key={s} value={s}>
-              {name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-};
 
-const LAYOUTS: [Layout, string, typeof List][] = [
-  ["tree", "Tree", ListTree],
-  ["flat", "Flat", List],
-];
-const LayoutToggle = ({ layout, setLayout }: { layout: Layout; setLayout: (l: Layout) => void }) => (
-  <ToggleGroup
-    type="single"
-    size="sm"
-    variant="outline"
-    aria-label="Layout"
-    value={layout}
-    onValueChange={(v) => v && setLayout(v as Layout)}
-  >
-    {LAYOUTS.map(([l, name, Icon]) => (
-      <ToggleGroupItem key={l} value={l} aria-label={name} className={cn(FILTER_ITEM, "w-9 px-0")}>
-        {/** The tooltip sits inside: as the trigger it would replace the item's `data-state="on"`. */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="flex size-full items-center justify-center">
-              <Icon />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{name}</TooltipContent>
-        </Tooltip>
-      </ToggleGroupItem>
-    ))}
-  </ToggleGroup>
-);
+/** The saved Group by choice: None, a tree (T3 project, Linear project) or the flat sections of a facet. */
+type GroupChoice = "none" | "t3" | "linear" | GroupFacet;
 
-const GROUPS: [GroupBy, string][] = [
-  ["none", "None"],
-  ["status", "Status"],
-  ["linear", "Linear project"],
-];
-type TreeGroup = "t3" | "linear";
-const TREE_GROUPS: [TreeGroup, string][] = [
-  ["t3", "T3 project"],
-  ["linear", "Linear project"],
-];
-
-/** The Group by choices of the layout. "Linear project" stays disabled until the server holds a working Linear key. */
-function GroupItems({
-  flat,
+/** One label and one small select of the Display popover. */
+function DisplayRow({
+  label,
   value,
   set,
-  linearKey,
+  items,
 }: {
-  flat: boolean;
+  label: string;
   value: string;
   set: (v: string) => void;
-  linearKey: LinearKeyState | undefined;
+  items: [id: string, name: string, disabled?: boolean][];
 }) {
-  const options: [string, string][] = flat ? GROUPS : TREE_GROUPS;
   return (
-    <DropdownMenuRadioGroup value={value} onValueChange={set}>
-      {options.map(([g, name]) => (
-        <DropdownMenuRadioItem key={g} value={g} disabled={g === "linear" && linearKey !== "ok"}>
-          {name}
-        </DropdownMenuRadioItem>
-      ))}
-    </DropdownMenuRadioGroup>
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <Select value={value} onValueChange={set}>
+        <SelectTrigger size="sm" className="w-40" aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" align="end">
+          {items.map(([id, name, disabled]) => (
+            <SelectItem key={id} value={id} disabled={disabled}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
-/** The Group by menu: None, Status or Linear project in the flat view, T3 project or Linear project in the tree. */
-function GroupMenu(p: {
-  flat: boolean;
-  value: string;
-  set: (v: string) => void;
-  linearKey: LinearKeyState | undefined;
-}) {
-  const { tip, onCloseAutoFocus } = useQuietTip();
-  const name = (p.flat ? GROUPS : TREE_GROUPS).find(([g]) => g === p.value)?.[1];
-  return (
-    <DropdownMenu modal={false}>
-      <Tooltip {...tip}>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Group by">
-              <Rows3 />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Group by: {name}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-40" onCloseAutoFocus={onCloseAutoFocus}>
-        <GroupItems {...p} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** Phone-width header menu: Sort, Layout, Group by, then fold all. */
-function ViewMenu({
-  sortBy,
-  setSortBy,
-  layout,
-  setLayout,
+/**
+ * The Display popover: Group by and Ordering. A dot shows when a choice is not the default. "Linear project" stays
+ * disabled until the server holds a working Linear key. "Watched label" shows only while Watched labels are set.
+ */
+function DisplayPopover({
   group,
   setGroup,
+  sortBy,
+  setSortBy,
+  reset,
   linearKey,
-  inner,
-  closed,
-  fold,
+  hasLabels,
 }: {
+  group: GroupChoice;
+  setGroup: (g: GroupChoice) => void;
   sortBy: SortBy;
   setSortBy: (s: SortBy) => void;
-  layout: Layout;
-  setLayout: (l: Layout) => void;
-  group: string;
-  setGroup: (g: string) => void;
+  reset: () => void;
   linearKey: LinearKeyState | undefined;
-  inner: string[];
-} & Omit<Fold, "toggle">) {
+  hasLabels: boolean;
+}) {
+  const changed = group !== "none" || sortBy !== "manual";
   const { tip, onCloseAutoFocus } = useQuietTip();
-  const flat = layout === "flat";
-  const shut = inner.every((id) => !closed.has(id));
   return (
-    <DropdownMenu modal={false}>
+    <Popover>
       <Tooltip {...tip}>
         <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Sort and layout">
-              <ArrowDownUp />
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Display" className="relative pointer-coarse:min-h-11">
+              <SlidersHorizontal />
+              {changed && (
+                <>
+                  <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
+                  <span className="sr-only">Changed</span>
+                </>
+              )}
             </Button>
-          </DropdownMenuTrigger>
+          </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>Sort and layout</TooltipContent>
+        <TooltipContent>Display</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-40" onCloseAutoFocus={onCloseAutoFocus}>
-        <DropdownMenuLabel>Sort</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
-          {SORTS.map(([s, name]) => (
-            <DropdownMenuRadioItem key={s} value={s}>
-              {name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Layout</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={layout} onValueChange={(v) => setLayout(v as Layout)}>
-          {LAYOUTS.map(([l, name, Icon]) => (
-            <DropdownMenuRadioItem key={l} value={l}>
-              <Icon />
-              {name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Group by</DropdownMenuLabel>
-        <GroupItems flat={flat} value={group} set={setGroup} linearKey={linearKey} />
-        {inner.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => fold(inner, shut)}>{shut ? "Collapse" : "Expand"} all</DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <PopoverContent align="end" className="grid w-80 gap-2.5 p-0 pt-3" onCloseAutoFocus={onCloseAutoFocus}>
+        <div className="grid gap-2.5 px-3">
+          <DisplayRow
+            label="Group by"
+            value={group}
+            set={(v) => setGroup(v as GroupChoice)}
+            items={[
+              ["none", "None"],
+              ["t3", "T3 project"],
+              ["linear", "Linear project", linearKey !== "ok"],
+              ...GROUP_FACETS.filter((f) => f !== "label" || hasLabels || group === "label").map(
+                (f): [string, string] => [f, FACETS[f].label],
+              ),
+            ]}
+          />
+          <DisplayRow label="Ordering" value={sortBy} set={(v) => setSortBy(v as SortBy)} items={SORTS} />
+        </div>
+        <div className="flex justify-end border-t px-3 py-2">
+          <Button size="xs" variant="ghost" disabled={!changed} onClick={reset}>
+            Reset
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -1325,8 +1225,8 @@ const Matched = createContext<ReadonlySet<string> | undefined>(undefined);
 const matchedThreads = (b: Group, m: ReadonlySet<string> | undefined) => allThreads(b).filter((t) => !m || m.has(t.id));
 /** Whether rows show the project name next to its icon. */
 const ProjectNames = createContext(true);
-/** The statuses of the status section that holds the row. Null outside one. */
-const Section = createContext<Status[] | null>(null);
+/** The section that holds the row. Null outside one. */
+const Section = createContext<SectionOf | null>(null);
 const Linear = createContext<Tree["linear"]>(null);
 /** The fold state of the tree, for a Map group deep in a row. */
 const Folds = createContext<Fold>({ closed: new Set(), toggle: () => {}, fold: () => {} });
@@ -2708,32 +2608,25 @@ const StackRail = memo(function StackRail({
   return <Sortable sort={sort}>{render}</Sortable>;
 }, sameProps);
 
-/** A flat-list item: a status section header, a thread row or a PR stack. */
+/** A flat-list item: a section header, a thread row or a PR stack. */
 const FlatRow = memo(function FlatRow({
   i,
   corners,
-  linear,
   section,
   closed,
   toggle,
   fold,
   toggleSection,
-  first,
 }: {
   i: FlatItem;
   /** The classes of the row edge: rounded where the project edge ends. */
   corners: string;
-  linear: boolean;
-  section: Status[] | null;
+  section: SectionOf | null;
   toggleSection: (key: string) => void;
-  /** True for the first item of the whole flat list: a loose separator there has nothing above it. */
-  first: boolean;
 } & Fold) {
   const lists = useContext(Lists);
   /** The section list that holds the unit, or the whole flat list when ungrouped. */
   const list = listOf(lists, i.id);
-  /** Rows under a Linear section header sit one chevron to the right of it. */
-  const indent = linear && i.kind !== "section" && i.project.kind !== "loose" ? "ml-6" : undefined;
   if (i.kind === "thread")
     return (
       <Section value={section}>
@@ -2741,7 +2634,7 @@ const FlatRow = memo(function FlatRow({
           t={i.t}
           chip={i.t.key ?? undefined}
           project={i.project.kind === "project" ? i.project : undefined}
-          corners={indent ?? corners}
+          corners={corners}
           review={i.review}
           sort={sortOf(lists, list, i.id, i.t.title || i.t.id)}
         />
@@ -2754,16 +2647,14 @@ const FlatRow = memo(function FlatRow({
           run={i.run}
           project={i.project.kind === "project" ? i.project : undefined}
           flat
-          className={indent}
           closed={closed}
           toggle={toggle}
           fold={fold}
           sort={sortOf(lists, list, i.id, `PR stack of ${i.run[0].label}`)}
-          pinId={i.id}
+          pinId={i.unit}
         />
       </Section>
     );
-  if (i.loose) return <li aria-hidden className={cn("mx-2 my-1 border-t", first && "hidden")} />;
   return (
     <MotionHook>
       {(ref) => (
@@ -2777,7 +2668,6 @@ const FlatRow = memo(function FlatRow({
           >
             <Chevron open={i.open} />
             {i.label}
-            {i.date && <span className="font-normal">· {shortDate(i.date)}</span>}
             <span className="font-normal tabular-nums">{i.count}</span>
           </button>
         </li>
@@ -3091,6 +2981,7 @@ function SettledList({ signature, scrollRoot }: { signature: string; scrollRoot:
 }
 
 migrateView({ load, save, forget });
+migrateDisplay({ load, save, forget });
 
 const liveTree = treeStore();
 
@@ -3110,14 +3001,18 @@ function App() {
   const { view: currentView, conditions } = useMemo(() => resolveView(viewPref, BUILT_IN_VIEWS), [viewPref]);
   const [theme, setTheme] = usePref(THEME_KEY, oneOf(THEMES, "system"));
   const [sortBy, setSortBy] = usePref(SORT_KEY, oneOf<SortBy>(["manual", "updated"], "manual"));
-  const [layout, setLayout] = usePref(LAYOUT_KEY, oneOf<Layout>(["tree", "flat"], "tree"));
-  const [groupBy, setGroupBy] = usePref(GROUP_KEY, oneOf<GroupBy>(["none", "status", "linear"], "none"));
-  const [treeGroup, setTreeGroup] = usePref(TREE_GROUP_KEY, oneOf<TreeGroup>(["t3", "linear"], "t3"));
+  const [groupChoice, setGroupChoice] = usePref(
+    GROUP_BY_KEY,
+    oneOf<GroupChoice>(["none", "t3", "linear", ...GROUP_FACETS], "none"),
+  );
   const now = useNow();
   const [shown, setShown] = useState(() => new Set<string>());
   const [closed, setClosed] = usePref(CLOSED_KEY, idSet());
   const [pins, setPins] = usePref(PINS_KEY, idSet());
-  const [shutSections, setShutSections] = usePref(SECTIONS_KEY, idSet(["idle", "done"]));
+  const [shutSections, setShutSections] = usePref(
+    SECTIONS_KEY,
+    idSet(["status:idle", "status:snoozed", "status:done"]),
+  );
   const [clis, setClis] = useState<Offered | null>(null);
   const [cli, setCli] = useState<ModelPick | null | undefined>(undefined);
   const [catchUpOn, setCatchUpOn] = useState<boolean>();
@@ -3160,11 +3055,12 @@ function App() {
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const [tokenOpen, setTokenOpen] = useState(false);
   const [linearOpen, setLinearOpen] = useState(false);
-  /** Linear grouping is on in the tree, unless the server holds no key. */
-  const treeMode: TreeGroup = treeGroup === "linear" && tree?.linearKey !== "no-key" ? "linear" : "t3";
-  /** Linear grouping is on in the flat view, unless the server holds no key. */
-  const flatMode: GroupBy = groupBy === "linear" && tree?.linearKey === "no-key" ? "none" : groupBy;
-  const linearOn = layout === "tree" ? treeMode === "linear" : flatMode === "linear";
+  /** A tree for T3 project and Linear project, the flat list for None and the facets. */
+  const isTree = groupChoice === "t3" || groupChoice === "linear";
+  const layout: Layout = isTree ? "tree" : "flat";
+  const groupBy: GroupBy = isTree ? "none" : groupChoice;
+  /** Linear grouping is on unless the server holds no key; the T3 tree shows then, and the saved choice stays. */
+  const linearOn = groupChoice === "linear" && tree?.linearKey !== "no-key";
   const update = useUpdate();
   const openSettings = useCallback(() => {
     setTokenOpen(false);
@@ -3327,20 +3223,9 @@ function App() {
         }
         return n;
       };
-      setClosed((prev) =>
-        change(
-          prev,
-          ids.filter((id) => !id.startsWith("sec:")),
-        ),
-      );
-      setShutSections((prev) =>
-        change(
-          prev,
-          ids.filter((id) => id.startsWith("sec:")).map((id) => id.slice(4)),
-        ),
-      );
+      setClosed((prev) => change(prev, ids));
     },
-    [holdFocus, setClosed, setShutSections],
+    [holdFocus, setClosed],
   );
   const foldApi = useMemo(() => ({ closed, toggle, fold }), [closed, toggle, fold]);
 
@@ -3397,10 +3282,7 @@ function App() {
     flushSync(() => {
       if (layout === "tree") fold(pathFolds(full.projects, id), false);
       else {
-        const key =
-          flatMode === "none"
-            ? null
-            : sectionHolding(flatten(view.projects), view.matched, id, flatMode, view.projects);
+        const key = sectionHolding(flatten(view.projects), groupBy, view.matched, labels, id);
         if (key && shutSections.has(key)) toggleSection(key);
       }
     });
@@ -3423,7 +3305,8 @@ function App() {
     shutSections,
     sortBy,
     layout,
-    groupBy: flatMode,
+    groupBy,
+    labels,
     pins,
     freeze,
   };
@@ -3739,9 +3622,13 @@ function App() {
     const all = latest.current.full.lists.get(store);
     const visible = latest.current.view.lists.get(list);
     if (!all || !visible) return;
+    /** A section list holds item ids; the stored order holds unit ids. */
+    const unitOf = new Map(
+      (latest.current.view.flat ?? []).flatMap((i) => (i.kind === "section" ? [] : [[i.id, i.unit] as const])),
+    );
     const moved = reorder(
       all,
-      visible,
+      visible.map((id) => unitOf.get(id) ?? id),
       source.sortable.initialIndex,
       dropAt(String(source.id), String(source.sortable.group), manager, latest.current.view.lists),
     );
@@ -3765,22 +3652,17 @@ function App() {
   const pickSort = (s: SortBy) => {
     transition(() => setSortBy(s));
   };
-  const pickLayout = (l: Layout) => {
-    transition(() => setLayout(l));
+  const resetDisplay = () => {
+    transition(() => {
+      setGroupChoice("none");
+      setSortBy("manual");
+    });
   };
-  const pickGroup = (g: GroupBy) => {
-    transition(() => setGroupBy(g));
+  const pickGroupBy = (g: GroupChoice) => {
+    transition(() => setGroupChoice(g));
   };
-  const pickTreeGroup = (g: TreeGroup) => {
-    transition(() => setTreeGroup(g));
-  };
-  const groupValue = layout === "flat" ? flatMode : treeMode;
-  const pickGroupBy = (v: string) => (layout === "flat" ? pickGroup(v as GroupBy) : pickTreeGroup(v as TreeGroup));
   const inner =
-    layout === "flat"
-      ? flatFoldIds(projects ?? [], view.flat ?? [], flatMode === "linear")
-      : (projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? []);
-  const foldClosed = layout === "flat" ? new Set([...closed, ...[...shutSections].map((k) => `sec:${k}`)]) : closed;
+    layout === "flat" ? flatFoldIds(projects ?? []) : (projects?.flatMap((p) => [p.id, ...foldIds(p)]) ?? []);
   const tabCount = tree ? needsYouThreads(tree.projects, runs).length : 0;
 
   return (
@@ -3838,28 +3720,16 @@ function App() {
         <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
         {lookDoneButton}
         <div className="ml-auto flex items-center gap-1">
-          <div className="min-compact:hidden">
-            <ViewMenu
-              sortBy={sortBy}
-              setSortBy={pickSort}
-              layout={layout}
-              setLayout={pickLayout}
-              group={groupValue}
-              setGroup={pickGroupBy}
-              linearKey={tree?.linearKey}
-              inner={inner}
-              closed={foldClosed}
-              fold={fold}
-            />
-          </div>
-          <div className="flex items-center gap-1 max-compact:hidden">
-            {projects && <FoldAll inner={inner} closed={foldClosed} fold={fold} />}
-            <SortMenu sortBy={sortBy} setSortBy={pickSort} />
-            <LayoutToggle layout={layout} setLayout={pickLayout} />
-            {projects && (
-              <GroupMenu flat={layout === "flat"} value={groupValue} set={pickGroupBy} linearKey={tree?.linearKey} />
-            )}
-          </div>
+          {projects && <FoldAll inner={inner} closed={closed} fold={fold} />}
+          <DisplayPopover
+            group={groupChoice}
+            setGroup={pickGroupBy}
+            sortBy={sortBy}
+            setSortBy={pickSort}
+            reset={resetDisplay}
+            linearKey={tree?.linearKey}
+            hasLabels={labels.length > 0}
+          />
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -4002,13 +3872,11 @@ function App() {
                                                   <FlatRow
                                                     i={i}
                                                     corners={facts.get(i.id)?.corners ?? ""}
-                                                    linear={flatMode === "linear"}
                                                     section={facts.get(i.id)?.section ?? null}
                                                     closed={closed}
                                                     toggle={toggle}
                                                     fold={fold}
                                                     toggleSection={toggleSection}
-                                                    first={i.id === view.flat?.[0]?.id}
                                                   />
                                                 )}
                                               </WindowedFlat>

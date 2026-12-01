@@ -72,6 +72,9 @@ const [ALL, NEEDS] = BUILT_IN_VIEWS.map((v) => v.conditions);
 const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
 
 describe("facetValues", () => {
+  test("reads a group facet with no project", () => {
+    expect(facetValues(thread("a", "idle"), "status")).toEqual(["idle"]);
+  });
   test("status merges failed with interrupted and working with starting and blocked", () => {
     const v = (s: Status) => facetValues(thread("a", s), "status", p);
     expect([v("interrupted"), v("failed")]).toEqual([["failed"], ["failed"]]);

@@ -1910,12 +1910,12 @@ describe("Lineage groups", () => {
         { a: "root", b: "root" },
       );
       expect(units.map((u) => u.id)).toEqual(["t:root"]);
-      const [sec] = sections(units);
+      const [sec] = sections(units, "status");
       expect(sec.label).toBe("Needs input");
       expect(sec.units.map((u) => u.id)).toEqual(["t:root"]);
       const [u] = units;
       if (u.kind !== "thread") throw new Error("expected a thread unit");
-      expect(u.t.children.map((c) => [c.title, folds(c, sec.statuses!)])).toEqual([
+      expect(u.t.children.map((c) => [c.title, folds(c, sec.of)])).toEqual([
         ["a", false],
         ["b", true],
       ]);
@@ -1931,26 +1931,8 @@ describe("Lineage groups", () => {
       const [u] = units;
       if (u.kind !== "thread") throw new Error("expected a thread unit");
       expect(u.t.map?.header).toBe(true);
-      expect(sections(units).map((s) => s.label)).toEqual(["Needs input"]);
+      expect(sections(units, "status").map((s) => s.label)).toEqual(["Needs input"]);
       expect(sequence(units, "status")[0]).toMatchObject({ kind: "section", count: 1 });
-    });
-
-    test("Group by Linear project puts the unit in the section of its head", () => {
-      const answers: Record<string, LinearIssue> = {
-        "SHOP-1": { project: { id: "x", name: "Proj x", url: "u" }, milestone: null },
-        "SHOP-2": { project: { id: "y", name: "Proj y", url: "u" }, milestone: null },
-      };
-      const projects = buildLinearTree(
-        inputOf(
-          [shell("root", "SHOP-1 root"), shell("t2", "SHOP-2 b")],
-          { t2: "root" },
-          { linearOf: (k) => answers[k] },
-        ),
-        defaultRules(),
-      );
-      const items = sequence(flatten(projects), "linear", new Set(), undefined, projects);
-      expect(items.filter((i) => i.kind === "section").map((i) => i.key)).toEqual(["lm:x:none"]);
-      expect(items.filter((i) => i.kind === "thread").map((i) => i.id)).toEqual(["t:root"]);
     });
 
     test("groups in Needs input go by the oldest Wait of their members", () => {
@@ -1964,7 +1946,7 @@ describe("Lineage groups", () => {
         { a1: "r1", a2: "r2" },
       );
       expect(units.map((u) => u.id)).toEqual(["t:r1", "t:r2"]);
-      expect(sections(units)[0].units.map((u) => u.id)).toEqual(["t:r2", "t:r1"]);
+      expect(sections(units, "status")[0].units.map((u) => u.id)).toEqual(["t:r2", "t:r1"]);
     });
 
     test("with no grouping, each group is one unit", () => {

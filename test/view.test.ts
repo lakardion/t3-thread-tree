@@ -17,6 +17,7 @@ import {
   folds,
   groupTime,
   headerTip,
+  isContext,
   itemIds,
   lastRunOf,
   MAX_MOVED,
@@ -30,9 +31,10 @@ import {
   sortTree,
   vtName,
   vtSkip,
-  type FlatItem,
+  type FlatUnit,
 } from "../src/page/view.ts";
 import { allThreads, REVIEWS, type Group, type GroupKind, type Status, type ThreadNode } from "../src/shared/tree.ts";
+import type { GroupFacet } from "../src/shared/views.ts";
 
 const T = (n: number) => `2026-11-12T12:00:${String(n).padStart(2, "0")}.000Z`;
 const thread = (
@@ -372,6 +374,11 @@ describe("nameRows and clearNames", () => {
     expect(rail.style.viewTransitionName).toBe("s-x");
     expect(section.style.viewTransitionName).toBe("sec-y");
   });
+  test("names a repeated data-vt once, on its first row", () => {
+    const els = [el("t-a"), el("t-b"), el("t-a")];
+    nameRows(root(els), new Set());
+    expect(els.map((e) => e.style.viewTransitionName)).toEqual(["t-a", "t-b", ""]);
+  });
   test("names the list scroller and keeps a stable name per lifted surface, skipping one in an inert row", () => {
     const [scroller, bar, hidden] = [el(), el(), el(undefined, true)];
     nameRows(root([], scroller, [bar, hidden]), new Set());
@@ -443,6 +450,10 @@ describe("sortFlat", () => {
 describe("sections", () => {
   const unit = (id: string, status: Status) =>
     flatten([project("p", [branch(`g${id}`, [thread(id, 1, [], status)])])])[0];
+  const withPrs = (id: string, prs: Partial<ThreadNode["prs"][number]>[]): ThreadNode =>
+    ({ ...thread(id, 1), prs: prs.map((p) => ({ state: "open", labels: [], ...p })) }) as ThreadNode;
+  const keys = (units: ReturnType<typeof flatten>, facet: GroupFacet, matched?: Set<string>, labels: string[] = []) =>
+    sections(units, facet, matched, labels).map((s) => [s.key, ids(s.units)]);
   test("orders sections, hides empty ones, and maps statuses", () => {
     const units = [
       unit("a", "done"),
@@ -453,63 +464,111 @@ describe("sections", () => {
       unit("f", "blocked"),
       unit("g", "needs-input"),
     ];
-    expect(sections(units).map((s) => [s.key, ids(s.units)])).toEqual([
-      ["needs-input", ["t:g"]],
-      ["failed", ["t:b"]],
-      ["working", ["t:c", "t:f"]],
-      ["idle", ["t:d", "t:e"]],
-      ["done", ["t:a"]],
+    expect(keys(units, "status")).toEqual([
+      ["status:needs-input", ["t:g"]],
+      ["status:failed", ["t:b"]],
+      ["status:working", ["t:c", "t:f"]],
+      ["status:idle", ["t:e"]],
+      ["status:snoozed", ["t:d"]],
+      ["status:done", ["t:a"]],
     ]);
   });
-  test("puts a stack in the section of its most urgent thread", () => {
-    const [stack] = flatten([
-      project("p", [
-        branch("s1", [thread("a", 1, [], "done")], [], "st"),
-        branch("s2", [thread("b", 1, [], "your-turn")], [], "st"),
-      ]),
+  test("shows a unit under the status of each member, and the other members are context rows", () => {
+    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
+    expect(keys([u], "status")).toEqual([
+      ["status:working", ["t:a"]],
+      ["status:idle", ["t:a"]],
     ]);
-    expect(sections([stack]).map((s) => s.key)).toEqual(["your-turn"]);
-  });
-  test("puts a unit in the section of its subthread when that is more urgent", () => {
-    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "your-turn")], "idle")])])]);
-    expect(sections([u]).map((s) => s.key)).toEqual(["your-turn"]);
+    expect(isContext(thread("c", 1, [], "idle"), { facet: "status", value: "working" })).toBe(true);
+    expect(isContext(thread("a", 1, [], "working"), { facet: "status", value: "working" })).toBe(false);
   });
   test("places a unit by a subthread at any depth", () => {
     const deep = flatten([
       project("p", [branch("g", [thread("a", 1, [thread("b", 1, [thread("c", 1, [], "working")], "idle")], "idle")])]),
     ])[0];
-    expect(sections([deep]).map((s) => s.key)).toEqual(["working"]);
-    expect(sections([unit("x", "idle"), deep]).map((s) => [s.key, ids(s.units)])).toEqual([
-      ["working", ["t:a"]],
-      ["idle", ["t:x"]],
+    expect(keys([unit("x", "idle"), deep], "status")).toEqual([
+      ["status:working", ["t:a"]],
+      ["status:idle", ["t:x", "t:a"]],
     ]);
   });
   test("does not place a unit by a settled subthread", () => {
     const settled = { ...thread("c", 1, [], "needs-input"), settled: true };
     const [u] = flatten([project("p", [branch("g", [thread("a", 1, [settled], "done")])])]);
-    expect(sections([u]).map((s) => s.key)).toEqual(["done"]);
+    expect(keys([u], "status")).toEqual([["status:done", ["t:a"]]]);
   });
   test("places a unit with only settled threads by all of them", () => {
     const child = { ...thread("c", 1, [], "needs-input"), settled: true };
     const [u] = flatten([project("p", [branch("g", [{ ...thread("a", 1, [child], "done"), settled: true }])])]);
-    expect(sections([u]).map((s) => s.key)).toEqual(["needs-input"]);
+    expect(keys([u], "status")).toEqual([
+      ["status:needs-input", ["t:a"]],
+      ["status:done", ["t:a"]],
+    ]);
+  });
+  test("does not place a unit by an unmatched thread", () => {
+    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
+    expect(keys([u], "status", new Set(["c"]))).toEqual([["status:idle", ["t:a"]]]);
   });
   test("places a stack by a subthread of its thread", () => {
     const [stack] = flatten([
       project("p", [branch("s1", [thread("a", 1, [thread("c", 1, [], "needs-input")], "done")], [], "st")]),
     ]);
-    expect(sections([stack]).map((s) => s.key)).toEqual(["needs-input"]);
+    expect(keys([stack], "status")).toEqual([
+      ["status:needs-input", ["stack:p:st"]],
+      ["status:done", ["stack:p:st"]],
+    ]);
+  });
+  test("shows a stack with Passing and Failing members under Failing, then Passing", () => {
+    const [stack] = flatten([
+      project("p", [
+        branch("s1", [withPrs("a", [{ checks: "passing" }])], [], "st"),
+        branch("s2", [withPrs("b", [{ checks: "failing" }])], [], "st"),
+      ]),
+    ]);
+    expect(keys([stack], "checks")).toEqual([
+      ["checks:failing", ["stack:p:st"]],
+      ["checks:passing", ["stack:p:st"]],
+    ]);
+  });
+  test("orders the Watched label sections as in Settings, then None, folding case", () => {
+    const labelled = (id: string, ...names: string[]) =>
+      flatten([
+        project("p", [branch(`g${id}`, [withPrs(id, [{ labels: names.map((name) => ({ name })) as never }])])]),
+      ])[0];
+    const units = [labelled("a", "bug"), labelled("b", "Ship"), labelled("c"), labelled("d", "Bug")];
+    const out = sections(units, "label", undefined, ["Ship", "Bug"]);
+    expect(out.map((s) => [s.key, s.label, ids(s.units)])).toEqual([
+      ["label:ship", "Ship", ["t:b"]],
+      ["label:bug", "Bug", ["t:a", "t:d"]],
+      ["label:none", "None", ["t:c"]],
+    ]);
+  });
+  test("puts a value that is not listed last", () => {
+    const labelled = flatten([project("p", [branch("g", [withPrs("a", [{ labels: [{ name: "x" }] as never }])])])]);
+    expect(sections(labelled, "label", undefined, ["Bug"]).map((s) => s.key)).toEqual(["label:x"]);
   });
   test("sequence adds a header with a count before each section, or none without grouping", () => {
     const units = [unit("a", "done"), unit("b", "done")];
     expect(sequence(units, "none")).toEqual(units);
     expect(sequence(units, "status").map((i) => [i.kind, i.id])).toEqual([
-      ["section", "sec:done"],
-      ["thread", "t:a"],
-      ["thread", "t:b"],
+      ["section", "sec:status:done"],
+      ["thread", "t:a@status:done"],
+      ["thread", "t:b@status:done"],
     ]);
     const header = sequence(units, "status")[0];
     expect(header.kind === "section" && header.count).toBe(2);
+    expect(header).toMatchObject({ label: "Done", of: { facet: "status", value: "done" } });
+  });
+  test("sequence gives a unit in two sections a unique id and counts it in each", () => {
+    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
+    const items = sequence([u], "status");
+    expect(items.map((i) => i.id)).toEqual([
+      "sec:status:working",
+      "t:a@status:working",
+      "sec:status:idle",
+      "t:a@status:idle",
+    ]);
+    expect(items.flatMap((i) => (i.kind === "section" ? [i.count] : []))).toEqual([1, 1]);
+    expect(items.flatMap((i) => (i.kind === "section" ? [] : [i.unit]))).toEqual(["t:a", "t:a"]);
   });
   test("sequence counts the matching threads, subthreads included, without settled and context rows", () => {
     const needs = (id: string, kids: ThreadNode[] = []) => thread(id, 1, kids, "needs-input");
@@ -526,10 +585,11 @@ describe("sections", () => {
   });
   test("folds a stack row only when it and its subthreads are context rows", () => {
     const needs = (kids: ThreadNode[] = []) => thread("n", 1, kids, "needs-input");
-    expect(folds(thread("a", 1, [], "done"), ["needs-input"])).toBe(true);
-    expect(folds(thread("a", 1, [needs()], "done"), ["needs-input"])).toBe(false);
-    expect(folds({ ...needs(), settled: true }, ["needs-input"])).toBe(true);
-    expect(folds(needs(), ["needs-input"])).toBe(false);
+    const of = { facet: "status", value: "needs-input" } as const;
+    expect(folds(thread("a", 1, [], "done"), of)).toBe(true);
+    expect(folds(thread("a", 1, [needs()], "done"), of)).toBe(false);
+    expect(folds({ ...needs(), settled: true }, of)).toBe(true);
+    expect(folds(needs(), of)).toBe(false);
   });
   describe("waiting sections", () => {
     const waiting = (
@@ -544,7 +604,7 @@ describe("sections", () => {
           branch(`g${id}`, [{ ...thread(id, run, children, status), since: since === null ? null : T(since) }]),
         ]),
       ])[0];
-    const first = (units: ReturnType<typeof flatten>) => ids(sections(units)[0].units);
+    const first = (units: ReturnType<typeof flatten>) => ids(sections(units, "status")[0].units);
     test("sorts Needs input, Plan ready and Your turn by the oldest since first", () => {
       for (const status of ["needs-input", "plan-ready", "your-turn"] as const)
         expect(first([waiting("a", 5, status), waiting("b", 2, status), waiting("c", 9, status)])).toEqual([
@@ -595,6 +655,15 @@ describe("sections", () => {
       expect(first(tied)).toEqual(["t:d", "t:e"]);
       expect(first(sortFlat(tied))).toEqual(["t:e", "t:d"]);
     });
+    test("a run row with a matched status places its unit but adds no count", () => {
+      const run = {
+        ...thread("r", null, [], "needs-input"),
+        run: { runId: "r", workflow: "w", state: "running", steps: [], detail: null },
+      } as ThreadNode;
+      const [u] = flatten([project("p", [branch("g", [run])])]);
+      const header = sequence([u], "status", new Set(), new Set(["r"]))[0];
+      expect(header).toMatchObject({ key: "status:needs-input", count: 0 });
+    });
     test("keeps the input order without grouping", () => {
       const units = [waiting("a", 5), waiting("b", 2)];
       expect(sequence(units, "none")).toEqual(units);
@@ -602,12 +671,20 @@ describe("sections", () => {
     test("puts a row that stops waiting back at its stored place", () => {
       const units = [waiting("a", 5), waiting("b", 2), waiting("c", 9, "working")];
       const stored = ["t:c", "t:a", "t:b"];
-      const [, working] = sections(applyOrder(units, (u) => u.id, stored));
+      const [, working] = sections(
+        applyOrder(units, (u) => u.id, stored),
+        "status",
+      );
       expect(ids(working.units)).toEqual(["t:c"]);
       const stopped = [waiting("a", 5, "working"), units[1], units[2]];
-      expect(sections(applyOrder(stopped, (u) => u.id, stored)).map((s) => [s.key, ids(s.units)])).toEqual([
-        ["your-turn", ["t:b"]],
-        ["working", ["t:c", "t:a"]],
+      expect(
+        sections(
+          applyOrder(stopped, (u) => u.id, stored),
+          "status",
+        ).map((s) => [s.key, ids(s.units)]),
+      ).toEqual([
+        ["status:your-turn", ["t:b"]],
+        ["status:working", ["t:c", "t:a"]],
       ]);
     });
   });
@@ -628,14 +705,22 @@ describe("flatLists", () => {
     ]);
     expect([...flatLists(sequence(mixed, "status"))]).toEqual([
       ["flat", ["t:b"]],
-      ["flat:working", ["t:b"]],
+      ["flat:status:working", ["t:b@status:working"]],
     ]);
   });
-  test("adds the unit ids of each section when grouped", () => {
+  test("adds the item ids of each section when grouped", () => {
     expect([...flatLists(sequence(units, "status"))]).toEqual([
       ["flat", ["t:b", "t:a"]],
-      ["flat:working", ["t:b"]],
-      ["flat:done", ["t:a"]],
+      ["flat:status:working", ["t:b@status:working"]],
+      ["flat:status:done", ["t:a@status:done"]],
+    ]);
+  });
+  test("holds a unit that shows in two sections once under the flat key", () => {
+    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
+    expect([...flatLists(sequence([u], "status"))]).toEqual([
+      ["flat", ["t:a"]],
+      ["flat:status:working", ["t:a@status:working"]],
+      ["flat:status:idle", ["t:a@status:idle"]],
     ]);
   });
 });
@@ -646,17 +731,23 @@ describe("closed sections", () => {
       branch("g", [thread("a", 1, [], "working"), thread("b", 1, [], "idle"), thread("c", 1, [], "done")]),
     ]),
   ]);
-  const shut = new Set(["idle"]);
+  const shut = new Set(["status:idle"]);
   test("keeps the header with the open count and drops the units", () => {
     const items = sequence(units, "status", shut);
-    expect(items.map((i) => i.id)).toEqual(["sec:working", "t:a", "sec:idle", "sec:done", "t:c"]);
-    expect(items.find((i) => i.id === "sec:idle")).toMatchObject({ open: false, count: 1 });
-    expect(items.find((i) => i.id === "sec:done")).toMatchObject({ open: true, count: 1 });
+    expect(items.map((i) => i.id)).toEqual([
+      "sec:status:working",
+      "t:a@status:working",
+      "sec:status:idle",
+      "sec:status:done",
+      "t:c@status:done",
+    ]);
+    expect(items.find((i) => i.id === "sec:status:idle")).toMatchObject({ open: false, count: 1 });
+    expect(items.find((i) => i.id === "sec:status:done")).toMatchObject({ open: true, count: 1 });
   });
   test("gives its units no drag", () => {
     const lists = flatLists(sequence(units, "status", shut));
     expect([...lists.values()].flat()).not.toContain("t:b");
-    expect(lists.get("flat:idle")).toEqual([]);
+    expect(lists.get("flat:status:idle")).toEqual([]);
   });
   test("does nothing with Group by None", () => {
     expect(sequence(units, "none", shut)).toEqual(units);
@@ -667,15 +758,20 @@ describe("matched threads in sections", () => {
   const units = flatten([project("p", [branch("g", [thread("s", 1, [thread("d", 1, [], "done")], "snoozed")])])]);
   test("a unit places by its matched thread, and the section counts matched threads only", () => {
     const items = sequence(units, "status", new Set(), new Set(["d"]));
-    expect(items.map((i) => i.id)).toEqual(["sec:done", "t:s"]);
+    expect(items.map((i) => i.id)).toEqual(["sec:status:done", "t:s@status:done"]);
     expect(items[0]).toMatchObject({ count: 1 });
   });
-  test("with every thread matched, a snoozed parent places in Idle and snoozed", () => {
-    expect(sequence(units, "status").map((i) => i.id)).toEqual(["sec:idle", "t:s"]);
+  test("with every thread matched, a snoozed parent and its done subthread show in two sections", () => {
+    expect(sequence(units, "status").map((i) => i.id)).toEqual([
+      "sec:status:snoozed",
+      "t:s@status:snoozed",
+      "sec:status:done",
+      "t:s@status:done",
+    ]);
   });
   test("a thread that is not matched is not counted", () => {
     const items = sequence(units, "status", new Set(), new Set(["s"]));
-    expect(items[0]).toMatchObject({ id: "sec:idle", count: 1 });
+    expect(items[0]).toMatchObject({ id: "sec:status:snoozed", count: 1 });
   });
 });
 
@@ -731,10 +827,17 @@ describe("sectionHolding", () => {
     project("p", [branch("g", [thread("a", null, [], "done")]), branch("h", [thread("b", null, [thread("c")])])]),
   ]);
   test("is the section of the unit that holds the thread", () => {
-    expect(sectionHolding(units, undefined, "a")).toBe("done");
-    expect(sectionHolding(units, undefined, "c")).toBe("working");
+    expect(sectionHolding(units, "status", undefined, [], "a")).toBe("status:done");
+    expect(sectionHolding(units, "status", undefined, [], "c")).toBe("status:working");
   });
-  test("is null for an unknown thread", () => expect(sectionHolding(units, undefined, "zz")).toBeNull());
+  test("is the first section when the unit shows in several", () => {
+    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
+    expect(sectionHolding([u], "status", undefined, [], "c")).toBe("status:working");
+  });
+  test("is null for an unknown thread and with Group by None", () => {
+    expect(sectionHolding(units, "status", undefined, [], "zz")).toBeNull();
+    expect(sectionHolding(units, "none", undefined, [], "a")).toBeNull();
+  });
 });
 
 describe("Linear tree", () => {
@@ -829,251 +932,41 @@ describe("Linear tree", () => {
   });
 });
 
-describe("Linear flat", () => {
-  const lin = (b: Group, date?: string): Group => ({ ...b, label: b.id, linear: date ? { date } : {} });
-  const named = (b: Group, label: string): Group => ({ ...b, label });
-  const kindOf = (b: Group, kind: GroupKind): Group => ({ ...b, kind });
-  /** A loose item of the top level: a headerless group with no label. */
-  const looseTop = (...ts: ThreadNode[]): Group[] => ts.map((t) => named(lin(loose(t)), ""));
-  const tree = (): Group[] => [
-    named(
-      kindOf(
-        lin(
-          branch(
-            "lp:a",
-            [],
-            [
-              named(
-                kindOf(
-                  lin(branch("lm:m1", [thread("old", 1), thread("new", 5, [thread("kid")])]), "2026-12-04"),
-                  "milestone",
-                ),
-                "M1",
-              ),
-              named(kindOf(lin(branch("lm:a:none", [thread("x", 9)])), "milestone"), "No milestone"),
-              named(kindOf(lin(branch("lm:m9", [])), "milestone"), "Empty"),
-            ],
-          ),
-        ),
-        "linear-project",
-      ),
-      "P",
-    ),
-    named(
-      kindOf(
-        lin(
-          branch(
-            "lf:reviews",
-            [],
-            [branch("lf:reviews:K", [thread("r1", 2)]), branch("lf:reviews:L", [thread("r2", 8)])],
-          ),
-        ),
-        "review",
-      ),
-      "Reviews",
-    ),
-    named(kindOf(lin(branch("lf:none", [thread("n1", 3), thread("n2", 7)])), "no-project"), "No project"),
-    ...looseTop(thread("k1", 4)),
-  ];
-  const seq = (shut: string[] = [], units = flatten(tree())) =>
-    sequence(units, "linear", new Set(shut), undefined, tree());
-  const heads = (items: ReturnType<typeof seq>) =>
-    items.flatMap((i) => (i.kind === "section" && i.label ? [`${i.label}|${i.count}|${i.date ?? ""}`] : []));
-
-  test("flatten keeps the No project and keyless threads", () => {
-    expect(ids(flatten(tree()))).toEqual(["t:old", "t:new", "t:x", "t:r1", "t:r2", "t:n1", "t:n2", "t:k1"]);
-  });
-
-  test("a stack in a milestone or in No project is one stack unit under its section", () => {
-    const rail = (id: string, t: string) => branch(id, [thread(t, 4)], [], "st");
-    const projects = [
-      named(
-        kindOf(
-          lin(
-            branch(
-              "lp:s",
-              [],
-              [named(kindOf(lin(branch("lm:m", [thread("p", 1)], [rail("lm:m:K", "a")])), "milestone"), "M")],
-            ),
-          ),
-          "linear-project",
-        ),
-        "P",
-      ),
-      named(kindOf(lin(branch("lf:none", [], [rail("lf:none:K", "n")])), "no-project"), "No project"),
-    ];
-    const units = flatten(projects);
-    expect(units.map((u) => [u.kind, u.id])).toEqual([
-      ["stack", "stack:lp:s:st"],
-      ["thread", "t:p"],
-      ["stack", "stack:lf:none:st"],
-    ]);
-    const items = sequence(units, "linear", new Set(), undefined, projects);
-    expect(items.map((i) => (i.kind === "section" ? i.label : i.id))).toEqual([
-      "P · M",
-      "stack:lp:s:st",
-      "t:p",
-      "No project",
-      "stack:lf:none:st",
-    ]);
-  });
-
-  test("flatten marks every Reviews unit as review", () => {
-    const review = flatten(tree()).flatMap((u) => (u.kind === "thread" ? [[u.t.id, u.review]] : []));
-    expect(review.filter(([, r]) => r).map(([id]) => id)).toEqual(["r1", "r2"]);
-  });
-
-  test("flatten ignores a milestone named like a fallback", () => {
-    const p = kindOf(
-      lin(branch("lp:z", [], [named(kindOf(lin(branch("lm:z", [thread("w")])), "milestone"), REVIEWS)])),
-      "linear-project",
-    );
-    expect(flatten([p]).map((u) => u.kind === "thread" && u.review)).toEqual([false]);
-  });
-
-  test("sequence makes one section per milestone and fallback, in tree order, with counts and date", () => {
-    expect(heads(seq())).toEqual(["P · M1|3|2026-12-04", "P · No milestone|1|", "Reviews|2|", "No project|2|"]);
-  });
-
-  test("a loose thread is a section with no label that a fold never shuts", () => {
-    const items = seq(["t:k1"]);
-    expect(items.at(-2)).toMatchObject({ kind: "section", key: "t:k1", label: "", open: true, loose: true });
-    expect(ids(items).at(-1)).toBe("t:k1");
-    expect(flatLists(items).get(sectionList("t:k1"))).toEqual(["t:k1"]);
-  });
-
-  test("adjacent loose items share one section; a loose item between projects keeps its place", () => {
-    const [p, reviews, none] = tree();
-    const top = [p, ...looseTop(thread("k2", 1)), reviews, ...looseTop(thread("k3", 2), thread("k4", 3)), none];
-    const items = sequence(flatten(top), "linear", new Set(), undefined, top);
-    expect(items.map((i) => (i.kind === "section" ? `sec:${i.loose ? "loose" : i.label}` : i.id))).toEqual([
-      "sec:P · M1",
-      "t:old",
-      "t:new",
-      "sec:P · No milestone",
-      "t:x",
-      "sec:loose",
-      "t:k2",
-      "sec:Reviews",
-      "t:r1",
-      "t:r2",
-      "sec:loose",
-      "t:k3",
-      "t:k4",
-      "sec:No project",
-      "t:n1",
-      "t:n2",
-    ]);
-  });
-
-  test("a keyless PR stack of the loose branch is one stack unit in the loose section", () => {
-    const stack = named(
-      lin(
-        branch(
-          "stack:lf:loose:st",
-          [],
-          [branch("a", [thread("sa", 5)], [], "st", "stack"), branch("b", [thread("sb", 6)], [], "st", "stack")],
-          undefined,
-          "loose",
-        ),
-      ),
-      "",
-    );
-    const top = [...looseTop(thread("k1", 4)), stack];
-    const units = flatten(top);
-    expect(units.map((u) => u.kind)).toEqual(["thread", "stack"]);
-    const items = sequence(units, "linear", new Set(), undefined, top);
-    expect(items.map((i) => i.kind)).toEqual(["section", "thread", "stack"]);
-    expect(items[0]).toMatchObject({ loose: true, key: "t:k1" });
-  });
-
-  test("sequence keeps the unit order inside a section, for manual and updated sort", () => {
-    const m1 = (units: ReturnType<typeof flatten>) => ids(seq([], units).slice(1, 3));
-    expect(m1(flatten(tree()))).toEqual(["t:old", "t:new"]);
-    expect(m1(sortFlat(flatten(tree())))).toEqual(["t:new", "t:old"]);
-  });
-
-  test("sequence follows a sorted top level: a newer loose thread above a project, a pinned old one first", () => {
-    const top = [...tree(), ...looseTop(thread("l9", 30))];
-    const threads = (pins: ReadonlySet<string>) => {
-      const sorted = sortTree(top, undefined, pins);
-      const units = pinFirst(sortFlat(flatten(top)), flatPinId, pins);
-      return sequence(units, "linear", new Set(), undefined, sorted, pins)
-        .filter((i) => i.kind === "thread")
-        .map((i) => i.id);
-    };
-    expect(threads(new Set())).toEqual(["t:l9", "t:new", "t:old", "t:x", "t:r2", "t:r1", "t:n2", "t:n1", "t:k1"]);
-    expect(threads(new Set(["t:k1"]))[0]).toBe("t:k1");
-  });
-
-  test("a shut section keeps its header and count, and no units", () => {
-    const items = seq(["lm:m1"]);
-    expect(heads(items)[0]).toBe("P · M1|3|2026-12-04");
-    expect(ids(items)).not.toContain("t:old");
-    expect(items[0]).toMatchObject({ kind: "section", open: false });
-  });
-
-  test("a Linear section has no statuses, so no context rows", () => {
-    const items = seq();
-    expect(items[0]).toMatchObject({ kind: "section", statuses: null });
-  });
-
-  test("flatLists has one list per section, all units under FLAT", () => {
-    const lists = flatLists(seq());
-    expect(lists.get(FLAT)).toHaveLength(8);
-    expect(lists.get(sectionList("lm:m1"))).toEqual(["t:old", "t:new"]);
-    expect(lists.get(sectionList("lf:reviews"))).toEqual(["t:r1", "t:r2"]);
-  });
-
-  test("a section with no loose item is not loose", () => {
-    expect(seq()[0]).not.toHaveProperty("loose");
-  });
-
-  test("sectionHolding finds the milestone of a subthread", () => {
-    expect(sectionHolding(flatten(tree()), undefined, "kid", "linear", tree())).toBe("lm:m1");
-    expect(sectionHolding(flatten(tree()), undefined, "zz", "linear", tree())).toBeNull();
-  });
-});
-
 describe("runs in the flat view", () => {
   const runNode = (id: string, status: Status, children: ThreadNode[] = []): ThreadNode => ({
     ...thread(id, null, children, status),
     run: { runId: id, workflow: "w", state: "running", steps: [], detail: null },
   });
   const secOf = (units: ReturnType<typeof flatten>, id: string) =>
-    sections(units).find((s) => s.units.some((u) => u.id === `t:${id}`))?.key;
+    sections(units, "status").find((s) => s.units.some((u) => u.id === `t:${id}`))?.key;
   const units = (...threads: ThreadNode[]) => flatten([project("p", [branch("g", threads)])]);
 
   test("a run with an open question goes to Needs input, even with a working step thread", () => {
-    expect(secOf(units(runNode("r", "needs-input", [thread("s", null, [], "working")])), "r")).toBe("needs-input");
+    expect(secOf(units(runNode("r", "needs-input", [thread("s", null, [], "working")])), "r")).toBe(
+      "status:needs-input",
+    );
   });
 
   test("a child run with an open question places the unit", () => {
     const child = runNode("c", "needs-input");
-    expect(secOf(units(runNode("r", "working", [child, thread("s", null, [], "working")])), "r")).toBe("needs-input");
+    expect(secOf(units(runNode("r", "working", [child, thread("s", null, [], "working")])), "r")).toBe(
+      "status:needs-input",
+    );
   });
 
   test("a running run alone goes to Working", () => {
-    expect(secOf(units(runNode("r", "working")), "r")).toBe("working");
+    expect(secOf(units(runNode("r", "working")), "r")).toBe("status:working");
   });
 
   test("a running run with a needs-input step thread goes to Needs input", () => {
-    expect(secOf(units(runNode("r", "working", [thread("s", null, [], "needs-input")])), "r")).toBe("needs-input");
+    expect(secOf(units(runNode("r", "working", [thread("s", null, [], "needs-input")])), "r")).toBe(
+      "status:needs-input",
+    );
   });
 
   test("the header count leaves the run node out", () => {
     const [head] = sequence(units(runNode("r", "working", [thread("s", null, [], "working")])), "status");
-    expect(head).toMatchObject({ kind: "section", key: "working", count: 1 });
-  });
-
-  test("linearSections keeps a run unit, also in a Reviews subgroup", () => {
-    const lin = (b: Group, kind: GroupKind): Group => ({ ...b, kind, linear: {} });
-    const projects = [
-      lin(branch("lp:a", [], [lin(branch("lm:m1", [runNode("r", "working")]), "milestone")]), "linear-project"),
-      lin(branch("lf:reviews", [], [branch("lf:reviews:K", [runNode("v", "working")])]), "review"),
-    ];
-    const items = sequence(flatten(projects), "linear", new Set(), undefined, projects);
-    expect(items.filter((i) => i.kind === "thread").map((i) => i.id)).toEqual(["t:r", "t:v"]);
+    expect(head).toMatchObject({ kind: "section", key: "status:working", count: 1 });
   });
 });
 
@@ -1087,30 +980,23 @@ describe("Map groups in the views", () => {
     ...thread(id, null, children, status),
     map,
   });
-  const lin = (b: Group, kind: GroupKind): Group => ({ ...b, kind, linear: {} });
-
   test("a header is no thread: not in allThreads, not in a section count or placement", () => {
     const projects = [project("p", [loose(header("h", [thread("a"), thread("b", null, [], "done")]))])];
     expect(allThreads(projects[0]).map((t) => t.id)).toEqual(["a", "b"]);
     const items = sequence(flatten(projects), "status");
-    expect(items.filter((i) => i.kind === "section").map((i) => [i.key, i.count])).toEqual([["working", 1]]);
+    expect(items.filter((i) => i.kind === "section").map((i) => [i.key, i.count])).toEqual([
+      ["status:working", 1],
+      ["status:done", 1],
+    ]);
   });
 
-  test("a status unit goes to its most urgent member and folds context rows by thread", () => {
+  test("a status unit shows under each member status and folds context rows by thread", () => {
     const h = head("m", [thread("a", null, [], "done"), thread("b", null, [], "working")]);
-    const [first] = sections(flatten([project("p", [loose(h)])]));
-    expect(first.key).toBe("working");
-    expect(folds(h.children[0], ["working"])).toBe(true);
-    expect(folds(h.children[1], ["working"])).toBe(false);
-  });
-
-  test("Group by Linear project keeps a unit that a header heads", () => {
-    const projects = [
-      lin(branch("lp:a", [], [lin(branch("lm:m1", [header("h", [thread("a")])]), "milestone")]), "linear-project"),
-      lin(branch("lf:loose", [header("g", [thread("b")])]), "loose"),
-    ];
-    const items = sequence(flatten(projects), "linear", new Set(), undefined, projects);
-    expect(items.filter((i) => i.kind === "thread").map((i) => i.id)).toEqual(["t:h", "t:g"]);
+    const [first] = sections(flatten([project("p", [loose(h)])]), "status");
+    expect(first.key).toBe("status:working");
+    const of = { facet: "status", value: "working" } as const;
+    expect(folds(h.children[0], of)).toBe(true);
+    expect(folds(h.children[1], of)).toBe(false);
   });
 
   test("pathFolds adds each Map head above the thread, not the thread itself", () => {
@@ -1152,8 +1038,8 @@ describe("pins in the view", () => {
   test("sections puts a pinned unit before the Wait order in a waiting section", () => {
     const waiting = (id: string, since: string) => ({ ...thread(id, 1, [], "your-turn"), since });
     const units = flatten([project("p", [branch("g", [waiting("a", T(1)), waiting("b", T(5))])])]);
-    expect(sections(units).map((s) => ids(s.units))).toEqual([["t:a", "t:b"]]);
-    expect(sections(units, undefined, pin("t:b")).map((s) => ids(s.units))).toEqual([["t:b", "t:a"]]);
+    expect(sections(units, "status").map((s) => ids(s.units))).toEqual([["t:a", "t:b"]]);
+    expect(sections(units, "status", undefined, [], pin("t:b")).map((s) => ids(s.units))).toEqual([["t:b", "t:a"]]);
   });
 
   describe("flatLists", () => {
@@ -1166,12 +1052,29 @@ describe("pins in the view", () => {
       const lists = flatLists(sequence(units, "status", new Set(), undefined, [], pin("t:b")), pin("t:b"));
       expect(lists.get(pinnedList(FLAT))).toEqual(["t:b"]);
       expect(lists.get(FLAT)).toEqual(["t:a", "t:c"]);
-      expect(lists.get(pinnedList(sectionList("working")))).toEqual(["t:b"]);
-      expect(lists.get(sectionList("working"))).toEqual(["t:a"]);
-      expect([...lists.keys()].filter((k) => lists.get(k)!.includes("t:b"))).toEqual([
-        pinnedList(FLAT),
-        pinnedList(sectionList("working")),
+      expect(lists.get(pinnedList(sectionList("status:working")))).toEqual(["t:b@status:working"]);
+      expect(lists.get(sectionList("status:working"))).toEqual(["t:a@status:working"]);
+    });
+    test("a stack pinned by its unit id leads the list of each section that shows it", () => {
+      const [stack, ...rest] = flatten([
+        project("p", [
+          branch("s1", [thread("a", 1, [], "working")], [], "st"),
+          branch("s2", [thread("b", 1, [], "idle")], [], "st"),
+          branch("g", [thread("c", 1, [], "working"), thread("d", 1, [], "idle")]),
+        ]),
       ]);
+      const pins = pin("stack:p:st");
+      const items = sequence(pinFirst([...rest, stack], flatPinId, pins), "status", new Set(), undefined, [], pins);
+      expect(items.filter((i) => i.kind !== "section").map((i) => i.id)).toEqual([
+        "stack:p:st@status:working",
+        "t:c@status:working",
+        "stack:p:st@status:idle",
+        "t:d@status:idle",
+      ]);
+      const lists = flatLists(items, pins);
+      expect(lists.get(pinnedList(FLAT))).toEqual(["stack:p:st"]);
+      expect(lists.get(pinnedList(sectionList("status:idle")))).toEqual(["stack:p:st@status:idle"]);
+      expect(flatPinId(items.find((i) => i.id === "stack:p:st@status:idle") as FlatUnit)).toBe("stack:p:st");
     });
     test("puts a pinned unit of a waiting section in no list", () => {
       const waiting = flatten([project("p", [branch("g", [thread("a", 1, [], "your-turn")])])]);
@@ -1186,27 +1089,12 @@ describe("pins in the view", () => {
 });
 
 describe("flatFoldIds", () => {
-  const sec = (key: string, extra: Partial<FlatItem> = {}) =>
-    ({
-      kind: "section",
-      id: `sec:${key}`,
-      key,
-      label: key,
-      count: 1,
-      open: true,
-      statuses: null,
-      ...extra,
-    }) as FlatItem;
   const projects = [project("p", [branch("g", [mapHeader("h", [mapHeader("inner", [thread("a")])])])])];
-  test("is the Map heads and the non-loose sections with Linear grouping", () => {
-    const items = [sec("lm:m1"), sec("loose", { loose: true }), sec("lm:m2")];
-    expect(flatFoldIds(projects, items, true)).toEqual(["sec:lm:m1", "sec:lm:m2", "h", "inner"]);
+  test("is the Map heads, outer first", () => {
+    expect(flatFoldIds(projects)).toEqual(["h", "inner"]);
   });
-  test("is only the Map heads without Linear grouping", () => {
-    expect(flatFoldIds(projects, [sec("working")], false)).toEqual(["h", "inner"]);
-  });
-  test("is empty with no Map head and no Linear grouping", () => {
-    expect(flatFoldIds([project("p", [branch("g", [thread("a")])])], [sec("working")], false)).toEqual([]);
+  test("is empty with no Map head", () => {
+    expect(flatFoldIds([project("p", [branch("g", [thread("a")])])])).toEqual([]);
   });
 });
 
@@ -1231,6 +1119,6 @@ describe("flatItemOf", () => {
   });
   test("is null for an unknown id and skips section headers", () => {
     expect(idOf("zzz")).toBeNull();
-    expect(flatItemOf(sequence(items, "status"), "a")).toBe("t:a");
+    expect(flatItemOf(sequence(items, "status"), "a")).toBe("t:a@status:working");
   });
 });
