@@ -58,7 +58,7 @@ export function ageTip(t: ThreadNode, { at, by }: Time): string | undefined {
 export const headerTip = ({ at, by }: Time): string | undefined =>
   by ? `Last run ${new Date(at).toLocaleString()} · ${by.title}` : undefined;
 
-/** The time of a list of groups: a key group, a Reviews subgroup, a stack run or a map block. */
+/** The time of a list of groups: a stack run or a map block. */
 export const groupTime = (bs: Group[], snoozed: boolean): Time =>
   newest(
     bs.flatMap((b) => [...allThreads(b), ...allRuns(b)]),
@@ -73,24 +73,12 @@ export const byNewest = <T>(items: T[], by: (t: T) => number): T[] =>
  * Sorts an arranged tree by Last run (`snoozed`: whether snoozed threads count). In the Linear shape, the top-level
  * items sort by block time, newest first. In the T3 shape, they keep their order.
  * In every container, the groups, stack runs and loose threads sort together, newest first; a stack run moves as one
- * block and keeps its inner order. A key group sorts its threads. Milestones of a Linear project keep their order.
+ * block and keeps its inner order. Milestones of a Linear project keep their order.
  * Subthreads keep their order. Ties keep the input order. The input is not changed.
  * A pinned item leads its list; pins sort among themselves.
  */
 export function sortTree(projects: Group[], snoozed = true, pins: ReadonlySet<string> = new Set()): Group[] {
-  const sortGroup = (b: Group): Group =>
-    b.kind === "key"
-      ? {
-          ...b,
-          threads: pinFirst(
-            byNewest(b.threads, (t) => blockTime(t, snoozed).at),
-            pinIdOf,
-            pins,
-          ),
-        }
-      : b.kind === "loose" || b.kind === "stack"
-        ? b
-        : sortList(b);
+  const sortGroup = (b: Group): Group => (b.kind === "loose" || b.kind === "stack" ? b : sortList(b));
   const sortList = (b: Group): Group => ({
     ...b,
     groups: pinFirst(

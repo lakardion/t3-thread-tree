@@ -41,7 +41,7 @@ const branch = (
   threads: ThreadNode[] = [],
   groups: Group[] = [],
   stack?: string,
-  kind: GroupKind = "key",
+  kind: GroupKind = "stack",
 ): Group => ({
   id,
   label: id,
@@ -351,13 +351,6 @@ describe("pins", () => {
     expect(ids(projects[0].groups)).toEqual(["g:a2", "g:a3", "g:a4", "t:t8", "g:a1", REVIEWS]);
     expect(lists.get(pinnedList("groups:p:a"))).toEqual(["stack:p:a:s0", "g:a4", "t:t8"]);
     expect(lists.get("groups:p:a")).toEqual(["g:a1", REVIEWS]);
-  });
-
-  test("a pinned thread leads the threads of its key group", () => {
-    const tree = [project("p", [branch("g", [thread("a"), thread("b")])])];
-    const { projects, lists } = arrange(tree, {}, undefined, pin("t:b"));
-    expect(ids(projects[0].groups[0].threads)).toEqual(["b", "a"]);
-    expect(lists.get(pinnedList("threads:g"))).toEqual(["t:b"]);
   });
 
   test("map:<key> pins the map head, and the thread id does not", () => {

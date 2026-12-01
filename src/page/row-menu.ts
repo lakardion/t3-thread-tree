@@ -65,7 +65,7 @@ export const rowStop = (stop: string): string => (stop.startsWith("fold:") ? sto
 export const pinLabel = (pinned: boolean, group: boolean): string =>
   `${pinned ? "Unpin" : "Pin"}${group ? " group" : ""}`;
 
-export type RowPinKind = "thread" | "run" | "lineage" | "lineage-root" | "key-one" | "header" | "milestone" | "rail";
+export type RowPinKind = "thread" | "run" | "lineage" | "lineage-root" | "header" | "milestone" | "rail";
 
 /** The Pin cell of a row type. Nested rows, milestones and rails that are not a unit have none. */
 export function rowPin(
@@ -74,5 +74,5 @@ export function rowPin(
   nested = false,
 ): { id: string; group?: true } | undefined {
   if (!id || nested || kind === "milestone") return undefined;
-  return kind === "key-one" || kind === "lineage-root" ? { id, group: true } : { id };
+  return kind === "lineage-root" ? { id, group: true } : { id };
 }

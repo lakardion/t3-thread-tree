@@ -63,12 +63,11 @@ describe("menu registry", () => {
 });
 
 describe("rowPin", () => {
-  test("top-level thread, run, Lineage header, key group, project header and rail pin by id", () => {
+  test("top-level thread, run, Lineage header, project header and rail pin by id", () => {
     for (const kind of ["thread", "run", "lineage", "header", "rail"] as const)
       expect(rowPin(kind, "a")).toEqual({ id: "a" });
   });
-  test("a key group of one and a Lineage root row pin the group", () => {
-    expect(rowPin("key-one", "a")).toEqual({ id: "a", group: true });
+  test("a Lineage root row pins the group", () => {
     expect(rowPin("lineage-root", "a")).toEqual({ id: "a", group: true });
   });
   test("nested rows, milestones and rails with no unit have no pin", () => {

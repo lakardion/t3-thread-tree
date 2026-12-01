@@ -32,7 +32,7 @@ const node = (over: Partial<ThreadNode> = {}): ThreadNode => {
 const branch = (threads: ThreadNode[], over: Partial<Group> = {}): Group => ({
   id: "b",
   label: "Storefront",
-  kind: "key",
+  kind: "project",
   groups: [],
   threads,
   ...over,

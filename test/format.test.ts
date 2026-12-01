@@ -71,17 +71,13 @@ describe("folded", () => {
   const group = (label: string, threads: ThreadNode[], groups: Group[] = []): Group => ({
     id: label,
     label,
-    kind: "key",
+    kind: "stack",
     groups,
     threads,
   });
 
-  test("a key group with one thread folds into it", () => {
-    const t = thread("SHOP-1");
-    expect(folded(group("SHOP-1", [t]))).toBe(t);
-  });
-  test("a key group with two threads does not fold", () => {
-    expect(folded(group("SHOP-1", [thread("SHOP-1"), thread("SHOP-1")]))).toBeNull();
+  test("a stack group with one keyed thread does not fold", () => {
+    expect(folded(group("PR stack #1", [thread("SHOP-1")]))).toBeNull();
   });
   test("a loose group folds into its one thread, keyed or not", () => {
     const keyless = thread(null);
@@ -89,8 +85,8 @@ describe("folded", () => {
     const keyed = thread("SHOP-1");
     expect(folded({ ...group("SHOP-1", [keyed]), kind: "loose" })).toBe(keyed);
   });
-  test("a group with threads of other keys does not fold", () => {
-    expect(folded(group("Reviews", [thread(null)]))).toBeNull();
+  test("a Reviews group with one thread does not fold", () => {
+    expect(folded({ ...group("Reviews", [thread(null)]), kind: "review" })).toBeNull();
   });
   test("a group with groups and no threads does not fold", () => {
     expect(folded(group("Reviews", [], [group("SHOP-1", [thread("SHOP-1")])]))).toBeNull();
@@ -101,7 +97,7 @@ describe("stackRuns", () => {
   const b = (label: string, stack?: string): Group => ({
     id: label,
     label,
-    kind: "key",
+    kind: "stack",
     groups: [],
     threads: [],
     ...(stack && { stack: { id: stack, total: 2, base: null } }),
@@ -123,7 +119,7 @@ describe("railRows", () => {
   const pr = (n: number) => ({ n }) as PrNode;
   const t = (id: string, pos: number | null, key: string | null = null) =>
     ({ id, key, stack: { pos, total: 3 }, prs: pos ? [pr(100 + pos)] : [], children: [] }) as unknown as ThreadNode;
-  const g = (label: string, threads: ThreadNode[]): Group => ({ id: label, label, kind: "key", groups: [], threads });
+  const g = (label: string, threads: ThreadNode[]): Group => ({ id: label, label, kind: "stack", groups: [], threads });
   const show = (run: Group[]) => {
     const { stops, rows } = railRows(run);
     return { stops: stops.map((s) => s.p?.n ?? null), rows: rows.map((r) => [r.t.id, r.n ?? null, r.chip ?? null]) };
@@ -146,7 +142,7 @@ describe("railRows", () => {
     expect(show([g("WEB-2", [t("u", null)])]).stops).toEqual([null]);
   });
 
-  test("key groups keep their chip; a thread with no position gets no number; a group with none gets an unnumbered stop", () => {
+  test("a row chip is the key of its thread; a thread with no position gets no number; a group with none gets an unnumbered stop", () => {
     expect(
       show([g("WEB-1", [t("x", 1, "WEB-1"), t("y", null, "WEB-1")]), g("WEB-2", [t("z", null, "WEB-2")])]),
     ).toEqual({
@@ -206,17 +202,19 @@ describe("foldIds", () => {
   const b = (id: string, threads: ThreadNode[], groups: Group[] = [], stack?: string): Group => ({
     id,
     label: id,
-    kind: "key",
+    kind: "review",
     groups,
     threads,
     ...(stack && { stack: { id: stack, total: 2, base: null } }),
   });
 
+  const lone = (id: string, threads: ThreadNode[]): Group => ({ ...b(id, threads), kind: "loose" });
+
   test("a project lists its groups, nested groups and one id per stack run", () => {
     const nested = b(
       "Reviews",
       [],
-      [b("SHOP-1", [thread("SHOP-1"), thread("SHOP-1")]), b("SHOP-2", [thread("SHOP-2")])],
+      [b("SHOP-1", [thread("SHOP-1"), thread("SHOP-1")]), lone("SHOP-2", [thread("SHOP-2")])],
     );
     const p = b(
       "p",
@@ -237,12 +235,12 @@ describe("foldIds", () => {
     expect(groupIds(m)).toEqual(["lm:m", "rail:s1", "merged:s1"]);
   });
   test("a group that folds into one thread has no fold id", () => {
-    expect(groupIds(b("SHOP-1", [thread("SHOP-1")]))).toEqual([]);
+    expect(groupIds(lone("SHOP-1", [thread("SHOP-1")]))).toEqual([]);
   });
   test("a Map head has its fold id, in a group, in a stack run and in a one-thread group", () => {
     const map = { name: "m", header: false, href: null };
     const head = { ...thread("SHOP-1", map), children: [thread(null, map)] };
-    expect(foldIds(b("p", [], [b("SHOP-1", [head])]))).toEqual(["t-SHOP-1", "t-null"]);
+    expect(foldIds(b("p", [], [lone("SHOP-1", [head])]))).toEqual(["t-SHOP-1", "t-null"]);
     expect(foldIds(b("p", [], [b("g", [thread(null), head])]))).toEqual(["g", "t-SHOP-1", "t-null"]);
     expect(foldIds(b("p", [thread("X", map)]))).toEqual(["t-X"]);
     expect(foldIds(b("p", [], [b("A", [head], [], "s1"), b("B", [thread("B")], [], "s1")]))).toEqual([
@@ -319,7 +317,7 @@ describe("prTone", () => {
 describe("ownPos", () => {
   const t = (pos: number | null, children: ThreadNode[] = []) =>
     ({ id: `t${pos}`, stack: { pos, total: 4 }, prs: [], children }) as unknown as ThreadNode;
-  const g = (threads: ThreadNode[]): Group => ({ id: "g", label: "g", kind: "key", groups: [], threads });
+  const g = (threads: ThreadNode[]): Group => ({ id: "g", label: "g", kind: "stack", groups: [], threads });
 
   test("is the position of the thread that made the stack PR", () => {
     expect(ownPos(g([t(null), t(2)]))).toBe(2);
@@ -489,7 +487,7 @@ describe("branch rail", () => {
       children: [],
       branch: { kind: "virtual", pos: 1, total: 1, depth: 1, ...b },
     }) as unknown as ThreadNode;
-  const g = (threads: ThreadNode[]): Group => ({ id: "s", label: "PR stack #101", kind: "key", groups: [], threads });
+  const g = (threads: ThreadNode[]): Group => ({ id: "s", label: "PR stack #101", kind: "stack", groups: [], threads });
   const ids = (threads: ThreadNode[]) => railRows([g(threads)]).rows.map((r) => r.t.id);
   const mains = [main("a", 1), main("b", 2), main("c", 3)];
 

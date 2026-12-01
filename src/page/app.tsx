@@ -117,7 +117,6 @@ import {
   foldIds,
   initials,
   ink,
-  isKeyGroup,
   isMergedRow,
   isMergedStop,
   labelPill,
@@ -1091,7 +1090,6 @@ type PanelProps = LinearProps &
     setSnoozed: (v: boolean) => void;
     rules: Rule[];
     setRules: Dispatch<SetStateAction<Rule[]>>;
-    linearOn: boolean;
     statusText: boolean;
     setStatusText: (v: boolean) => void;
     keyHints: boolean;
@@ -1219,7 +1217,7 @@ function SettingsPanel(p: PanelProps) {
             <ThemeToggle theme={p.theme} setTheme={p.setTheme} />
           </Row>
         </SettingsGroup>
-        <GroupingSection rules={p.rules} setRules={p.setRules} linear={p.linearOn} />
+        <GroupingSection rules={p.rules} setRules={p.setRules} />
         <SettingsGroup title="Setup">
           <Fold label="T3 token" value={token} tone={token === "Connected" ? "ok" : "warn"} defaultOpen={p.tokenOpen}>
             <div className="grid gap-2">
@@ -1705,7 +1703,7 @@ const ThreadRow = memo(function ThreadRow({
   fold?: ReactNode;
   /** Replaces the drag handle: the Map group owns the drag. */
   handle?: ReactNode;
-  /** Replaces the row's own pin: the Map group or a key group of one thread owns it. False for none. */
+  /** Replaces the row's own pin: the Lineage group head owns it. False for none. */
   pin?: { id: string; group?: boolean } | false;
   /** The PR graph scope of a group head. */
   graph?: string | null;
@@ -2119,15 +2117,10 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
   const open = !closed.has(b.id);
   const inner = foldIds(b);
   const one = folded(b);
-  const linear = useContext(Linear);
   const lists = useContext(Lists);
-  const groupHref = isKeyGroup(b) ? linearHref(b.label, linear) : null;
   const snoozed = useContext(ShowSnoozed);
   const tip = b.linear ? undefined : headerTip(groupTime([b], snoozed));
-  if (one)
-    return (
-      <NodeRow t={one} chip={b.label} sort={sort} pin={b.kind === "loose" ? undefined : rowPin("key-one", b.id)} />
-    );
+  if (one) return <NodeRow t={one} chip={one.key ?? undefined} sort={sort} />;
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={open} onOpenChange={() => toggle(b.id)}>
       <li ref={ref} className="my-px">
@@ -2146,25 +2139,13 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
             <span
               className={cn(
                 "truncate text-xs font-semibold",
-                b.kind === "review" ? "text-review" : isKeyGroup(b) ? "font-mono" : "text-muted-foreground",
+                b.kind === "review" ? "text-review" : "text-muted-foreground",
               )}
             >
               {b.label}
             </span>
             <HeadNote parts={[!open && closedText(allThreads(b)), tip]} />
           </CollapsibleTrigger>
-          {groupHref && (
-            <a
-              href={groupHref}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Open ${b.label} in Linear`}
-              title="Open in Linear"
-              className={OPEN_LINK}
-            >
-              <ExternalLink className="size-3" aria-hidden />
-            </a>
-          )}
           <PinnedMark id={b.id} className={ROW_BUTTON} />
           {b.linear && (
             <span className="flex-none text-[11px] font-normal text-muted-foreground tabular-nums">
@@ -2180,7 +2161,6 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
               pin={rowPin(b.kind === "milestone" ? "milestone" : "header", b.id)}
             >
               {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
-              {groupHref && <LinearItem href={groupHref} />}
             </RowMenu>
             <span className={END_SLOT} />
           </span>
@@ -2192,7 +2172,7 @@ const GroupRow = memo(function GroupRow({ b, closed, toggle, fold, sort }: { b: 
               {(t) => (
                 <NodeRow
                   t={t}
-                  chip={b.linear ? (t.key ?? undefined) : undefined}
+                  chip={t.key ?? undefined}
                   sort={sortOf(lists, threadsKey(b.id), threadUnitId(t), t.title || t.id)}
                 />
               )}
@@ -2435,7 +2415,7 @@ const STOP_TIERS = [
 ];
 
 /**
- * Key groups of one PR stack. The header is a line of stops from the base to the top PR; the body lists the
+ * One PR stack. The header is a line of stops from the base to the top PR; the body lists the
  * threads on a numbered line, one number per PR. Both are colored by PR state.
  */
 const railKey = (it: RailItem) => (it.kind === "pile" ? it.rows[0].t.id : it.row.t.id);
@@ -4110,7 +4090,6 @@ function App() {
           setSnoozed={setSnoozed}
           rules={rules}
           setRules={setRules}
-          linearOn={linearOn}
           statusText={statusText}
           setStatusText={setStatusText}
           keyHints={keyHints}

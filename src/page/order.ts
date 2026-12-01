@@ -6,7 +6,7 @@ import { stackRuns } from "./format.ts";
 /** The stored order: list key to the ids of that list. */
 export type Orders = Record<string, string[]>;
 
-/** What one list holds: a group, a run of stacked key groups, or a thread. */
+/** What one list holds: a group, a run of stack groups, or a thread. */
 export type Unit = Group | Group[] | ThreadNode;
 
 /** While a drag runs, the list `list` renders as `ids`; `units` keeps the units that a push removed. */
@@ -92,7 +92,7 @@ function merge(runs: Group[][], loose: Group[][]): Group[] {
  */
 function spread(projects: Group[]): Group[] {
   const container = (b: Group): Group => {
-    if (b.kind === "key" || b.kind === "stack" || b.kind === "loose") return b;
+    if (b.kind === "stack" || b.kind === "loose") return b;
     const own = b.threads.map((t) => [wrap(t, !!b.linear)]);
     return { ...b, groups: merge(stackRuns(b.groups.map(container)), own), threads: [] };
   };
@@ -182,8 +182,7 @@ export function arrange(
   };
   const container = (b: Group): Group => {
     if (b.kind === "loose") return b;
-    if (b.kind === "key" || b.kind === "stack")
-      return { ...b, threads: put(threadsKey(b.id), b.threads, threadUnitId, isThread, b.kind === "key") };
+    if (b.kind === "stack") return { ...b, threads: put(threadsKey(b.id), b.threads, threadUnitId, isThread, false) };
     if (b.kind === "linear-project") return { ...b, groups: b.groups.map(container) };
     return {
       ...b,

@@ -48,7 +48,6 @@ describe("ruleList", () => {
     { id: "lineage", on: true },
     { id: "review", on: true },
     { id: "stack", on: true },
-    { id: "key", on: true },
   ];
   const parse = (v: unknown) => ruleList().parse(JSON.stringify(v));
 
@@ -60,7 +59,6 @@ describe("ruleList", () => {
     const c = ruleList();
     const rules: Rule[] = [
       { id: "lineage", on: false },
-      { id: "key", on: true },
       { id: "stack", on: false },
       { id: "review", on: true },
     ];
@@ -76,15 +74,29 @@ describe("ruleList", () => {
     expect(
       parse([
         { id: "x", on: true },
-        { id: "key", on: false },
-        { id: "key", on: true },
+        { id: "stack", on: false },
+        { id: "stack", on: true },
         { id: "review", on: 1 },
       ]),
     ).toEqual([
       { id: "lineage", on: true },
-      { id: "key", on: false },
+      { id: "stack", on: false },
       { id: "review", on: true },
-      { id: "stack", on: true },
+    ]);
+  });
+
+  test("a stored key drops; the other rules keep their order and switches", () => {
+    expect(
+      parse([
+        { id: "stack", on: false },
+        { id: "key", on: true },
+        { id: "review", on: true },
+        { id: "lineage", on: false },
+      ]),
+    ).toEqual([
+      { id: "lineage", on: false },
+      { id: "stack", on: false },
+      { id: "review", on: true },
     ]);
   });
 
@@ -92,11 +104,11 @@ describe("ruleList", () => {
     expect(
       ids(
         parse([
-          { id: "key", on: true },
+          { id: "stack", on: true },
           { id: "lineage", on: true },
         ]),
       ),
-    ).toEqual(["lineage", "key", "review", "stack"]);
+    ).toEqual(["lineage", "stack", "review"]);
   });
 
   describe("migration", () => {
@@ -116,7 +128,6 @@ describe("ruleList", () => {
         { id: "lineage", on: false },
         { id: "review", on: true },
         { id: "stack", on: true },
-        { id: "key", on: true },
       ]);
     });
 
@@ -151,7 +162,7 @@ describe("ruleList", () => {
             { id: "map", on: true },
           ]),
         ),
-      ).toEqual(["lineage", "review", "stack", "key"]);
+      ).toEqual(["lineage", "review", "stack"]);
     });
   });
 });
@@ -161,7 +172,7 @@ describe("rulesParam", () => {
     expect(
       rulesParam([
         { id: "lineage", on: true },
-        { id: "key", on: false },
+        { id: "stack", on: false },
         { id: "review", on: true },
       ]),
     ).toBe("lineage,review");

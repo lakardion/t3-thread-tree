@@ -57,7 +57,7 @@ export const idSet = (fallback: string[] = []): Codec<Set<string>> => ({
 
 export type Rule = { id: RuleId; on: boolean };
 
-/** The placement rules in chain order, stored as a JSON array. Unknown ids drop and missing ids go last. A stored `map` reads as `lineage`; `lineage` is on when a stored `map` or `nest` was on. `lineage` goes first. */
+/** The placement rules in chain order, stored as a JSON array. Unknown ids drop, a stored `key` included, and missing ids go last. A stored `map` reads as `lineage`; `lineage` is on when a stored `map` or `nest` was on. `lineage` goes first. */
 export const ruleList = (): Codec<Rule[]> => ({
   parse: (raw) => {
     const defaults = RULES.map((r): Rule => ({ id: r.id, on: r.on }));

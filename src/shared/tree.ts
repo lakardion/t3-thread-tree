@@ -155,15 +155,7 @@ export type MapInfo = {
 };
 
 /** What a group holds, so that a reader does not match the label text. */
-export type GroupKind =
-  | "project"
-  | "linear-project"
-  | "milestone"
-  | "review"
-  | "key"
-  | "stack"
-  | "no-project"
-  | "loose";
+export type GroupKind = "project" | "linear-project" | "milestone" | "review" | "stack" | "no-project" | "loose";
 
 export type Group = {
   id: string;
@@ -174,7 +166,7 @@ export type Group = {
   repo?: string;
   /** Project groups only: the workspace root. */
   path?: string;
-  /** Key groups in a PR stack. Adjacent groups with the same `id` share one rail. */
+  /** Groups in a PR stack. Adjacent groups with the same `id` share one rail. */
   stack?: { id: string; total: number; base: string | null; number?: number };
   /** Top-level and milestone groups of the Linear tree. `url`: project link. `date`: milestone target date. */
   linear?: { url?: string; date?: string | null };
