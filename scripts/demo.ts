@@ -1,5 +1,6 @@
 /** Serves the page with made-up threads, run through the real tree rules. No T3 needed. */
-import { dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import index from "../src/page/index.html";
 import upNext from "../src/page/up-next.html";
@@ -11,6 +12,7 @@ import { cliPath, type CliRun, projectChoices, sendService } from "../src/server
 import { settleRoutes } from "../src/server/settle.ts";
 import { settledProjection, settledRevision, settledRoutes, settledSignature } from "../src/server/settled.ts";
 import type { Pr, Project, RunsSnapshot, Thread } from "../src/server/t3.ts";
+import { viewsRoutes } from "../src/server/views.ts";
 import { launchList, scanAbout, scanFields, scanSettings, settingType } from "../src/server/workflow-start.ts";
 import { workflowRoutes } from "../src/server/workflows.ts";
 import type { LocalConfig, LocalState, ModelPick } from "../src/shared/model.ts";
@@ -1073,6 +1075,7 @@ const server = Bun.serve({
       return pickAnswer();
     },
     ...sender.routes,
+    ...viewsRoutes(join(tmpdir(), "thread-tree-demo-views")),
     ...lastMessageRoutes({ read: lastMessage, has: (id) => threads.some((th) => th.id === id) }),
     ...findRoutes((q) => settledRows.find(q)),
     ...settleRoutes({

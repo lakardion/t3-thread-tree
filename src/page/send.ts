@@ -1,6 +1,7 @@
 import type { SendError, WorkflowStartOk } from "../shared/send.ts";
 import { BUSY, isIn } from "../shared/status.ts";
 import type { Status } from "../shared/tree.ts";
+import type { SavedView } from "../shared/views.ts";
 
 /** Whether a sent message waits for the thread's next turn. */
 export const isBusy = (s: Status) => isIn(BUSY, s);
@@ -49,3 +50,16 @@ export const postWorkflowStart = (workflow: string, input: object, key: string) 
 /** `value` null deletes the key. */
 export const postSetting = (key: string, value: string | number | boolean | null) =>
   post("/t3/workflows/settings", { key, value });
+
+/** The saved views, or null when the request fails. */
+export async function fetchViews(): Promise<SavedView[] | null> {
+  try {
+    const r = await fetch("/views");
+    return r.ok ? ((await r.json()) as { views: SavedView[] }).views : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Replaces the whole saved list. */
+export const postViews = (views: SavedView[]) => post("/views", { views });

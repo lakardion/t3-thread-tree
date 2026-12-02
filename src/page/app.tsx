@@ -91,7 +91,7 @@ import {
   type ThreadNode,
   type Tree,
 } from "../shared/tree.ts";
-import { BUILT_IN_VIEWS, FACETS, GROUP_FACETS, type GroupFacet } from "../shared/views.ts";
+import { BUILT_IN_VIEWS, FACETS, GROUP_FACETS, type GroupFacet, type SavedView, type View } from "../shared/views.ts";
 import { ALL, activeView, migrateDisplay, migrateView, resolveView, SECTIONS_KEY, VIEW_KEY } from "./active-view.ts";
 import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
@@ -199,15 +199,17 @@ import {
   ThreadMenu,
 } from "./row-menu.tsx";
 import { RunRow } from "./run-row.tsx";
+import { addView, removeView, renameView, restoreView, saveView, shownView } from "./saved-views.ts";
 import { useScrollHold } from "./scroll-hold.ts";
 import { CliGate, LastMessage, SendDialog, useLastMessage } from "./send-dialog.tsx";
-import { postSettle } from "./send.ts";
+import { fetchViews, postSettle, postViews } from "./send.ts";
 import { Fold, HINT, Row, SettingsGroup, type Tone } from "./settings-ui.tsx";
 import { LEGEND, LegendIcon, STATUS, StatusIcon, statusTip } from "./status-icon.tsx";
 import { foldClicks, foldTarget, hoverTarget, nextStop, refocusIndex, stopsIn } from "./stops.ts";
 import { Swap, useChanges } from "./swap.tsx";
 import { treeStore, useTree, flatFacts, indexIn, listOf, sameProps, type Cfg } from "./tree-store.ts";
 import { TriageButton, TriageCard } from "./triage.tsx";
+import { FILTER_ITEM, NameDialog, ViewBar, ViewToast } from "./view-bar.tsx";
 import {
   closedCounts,
   ageTip,
@@ -1280,15 +1282,6 @@ function LabelPill({ t }: { t: ThreadNode }) {
     </Tooltip>
   );
 }
-
-const FILTER_ITEM =
-  "pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:ring-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-/** A view pill: the active one is filled, the others show text only. */
-const PILL = cn(
-  FILTER_ITEM,
-  "h-7 rounded-full border border-transparent px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-border data-[state=on]:text-foreground data-[state=on]:hover:bg-accent",
-);
 
 const Mark = ({ title, children }: { title: string; children: ReactNode }) => (
   <span title={title} className="flex [&>svg]:size-3">
@@ -3068,7 +3061,37 @@ function App() {
   const [keyHints, setKeyHints] = usePref(KEY_HINTS_KEY, flag(true));
   const [findEnterShows, setFindEnterShows] = usePref(FIND_ENTER_SHOWS_KEY, flag(false));
   const [viewPref, setViewPref] = usePref(VIEW_KEY, activeView());
-  const { view: currentView, conditions } = useMemo(() => resolveView(viewPref, BUILT_IN_VIEWS), [viewPref]);
+  /** `null` until the first load of the saved views succeeds. */
+  const [savedViews, setSaved] = useState<SavedView[] | null>(null);
+  const savedRef = useRef(savedViews);
+  useEffect(() => {
+    savedRef.current = savedViews;
+  });
+  const views = useMemo(() => [...BUILT_IN_VIEWS, ...(savedViews ?? [])], [savedViews]);
+  const viewShown = shownView(viewPref, savedViews);
+  if (savedViews && viewShown.pref !== viewPref) setViewPref(viewShown.pref);
+  const { view: currentView, conditions } = useMemo(() => resolveView(viewShown.pref, views), [viewShown.pref, views]);
+  const [viewToast, setViewToast] = useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const toastSeq = useRef(0);
+  const say = useCallback(
+    (text: string, undo?: () => void) => setViewToast({ id: ++toastSeq.current, text, undo }),
+    [],
+  );
+  const [nameDialog, setNameDialog] = useState<{ rename?: View } | null>(null);
+  /** A failed first load tries again every 5 s: until a load works, no view can be written or edited. */
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let told = false;
+    const tryLoad = () =>
+      void fetchViews().then((list) => {
+        if (list) return setSaved(list);
+        if (!told) say("Saved views did not load. Trying again…");
+        told = true;
+        timer = setTimeout(tryLoad, 5000);
+      });
+    tryLoad();
+    return () => clearTimeout(timer);
+  }, [say]);
   const [theme, setTheme] = usePref(THEME_KEY, oneOf(THEMES, "system"));
   const [sortBy, setSortBy] = usePref(SORT_KEY, oneOf<SortBy>(["manual", "updated"], "manual"));
   const [groupChoice, setGroupChoice] = usePref(
@@ -3406,22 +3429,58 @@ function App() {
   };
   const { full, view } = liveTree.view(cfg);
   const subsApi = { subs: view.subs ?? NO_SUBS, toggle: toggleSection };
-  const modified = viewPref.tweaks.length > 0;
+  const modified = viewShown.pref.tweaks.length > 0;
   const clearTweaks = () => transition(() => setViewPref({ id: currentView.id, tweaks: [] }));
+  const isSavedView = BUILT_IN_VIEWS.every((w) => w.id !== currentView.id);
+  /** Replaces the saved list. Nothing is written before the first load, so a partial list never replaces the stored one. */
+  const writeViews = async (next: SavedView[], after?: () => void) => {
+    /** The latest list, not the one of the render that made this callback. */
+    const prev = savedRef.current;
+    if (!prev) return;
+    setSaved(next);
+    const r = await postViews(next);
+    if (r.ok) after?.();
+    else {
+      setSaved(prev);
+      say(`Could not save views: ${r.err.error}`);
+    }
+    const fresh = await fetchViews();
+    if (fresh) setSaved(fresh);
+  };
+  const openView = (id: string) => transition(() => setViewPref({ id, tweaks: [] }));
+  const saveCurrent = () =>
+    void writeViews(saveView(savedViews ?? [], currentView.id, conditions), () => openView(currentView.id));
+  const saveAsNew = (name: string) => {
+    const r = addView(savedViews ?? [], name, conditions);
+    void writeViews(r.views, () => openView(r.id));
+  };
+  const deleteView = (id: string) => {
+    const { views: next, removed } = removeView(savedViews ?? [], id);
+    const wasActive = currentView.id === id;
+    if (wasActive) transition(() => setViewPref(ALL));
+    void writeViews(next);
+    say(
+      `Deleted “${removed.view.name}” ·`,
+      /** The toast closes at once, so a second click cannot restore the view twice. */
+      () => {
+        setViewToast(null);
+        void writeViews(restoreView(savedRef.current ?? [], removed), () => wasActive && openView(id));
+      },
+    );
+  };
   const filter: FilterModel = {
-    active: viewPref,
+    active: viewShown.pref,
     view: currentView,
     conditions,
     projects: full.projects,
     labels,
     rules,
     linearKey: tree?.linearKey,
-    edit: (facet, c, keys) => transition(() => setViewPref(setCondition(viewPref, currentView, facet, c, keys))),
+    edit: (facet, c, keys) => {
+      if (!viewShown.pending) transition(() => setViewPref(setCondition(viewShown.pref, currentView, facet, c, keys)));
+    },
     opened: () => setMenuOpened(true),
   };
-  const modifiedDot = (id: string) =>
-    modified &&
-    currentView.id === id && <span aria-hidden title="Modified" className="size-1.5 rounded-full bg-primary" />;
   /** The Find list is built while Find is open. The closing dialog keeps the last one. */
   const [found, setFound] = useState<{
     all: Group[];
@@ -3800,51 +3859,19 @@ function App() {
             className="hidden size-6 max-narrow:block"
           />
         </h1>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          spacing={1}
-          aria-label="Views"
-          value={currentView.id}
-          onValueChange={(v) => v && setViewPref({ id: v, tweaks: [] })}
+        <ViewBar
+          views={views}
+          active={currentView.id}
+          modified={modified}
+          needs={{ count: counts.needYou, tip: needsTip }}
+          pick={(id) => id !== currentView.id && openView(id)}
+          rename={(w) => setNameDialog({ rename: w })}
+          remove={deleteView}
         >
-          <ToggleGroupItem value="all" className={cn(PILL, "gap-1.5")}>
-            All
-            {modifiedDot("all")}
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="needs"
-            aria-label={[
-              needsTip ? `Needs you, ${needsTip}` : "Needs you",
-              ...(modified && currentView.id === "needs" ? ["modified"] : []),
-            ].join(", ")}
-            className={cn(PILL, "gap-1.5")}
-          >
-            {/** One baseline for the label and the numbers: centered, the smaller numbers look raised. */}
-            <span className="flex items-baseline gap-1.5">
-              Needs you
-              {needsTip && (
-                /** The tooltip sits inside the item so that the item keeps `data-state`. */
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="flex items-baseline gap-1">
-                      {counts.needYou > 0 && (
-                        <span className="rounded-[4px] bg-status-needs-input px-1 text-[11px] text-white tabular-nums">
-                          {counts.needYou}
-                        </span>
-                      )}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{needsTip}</TooltipContent>
-                </Tooltip>
-              )}
-            </span>
-            {modifiedDot("needs")}
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <FilterMenu m={filter} />
-        <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
-        {lookDoneButton}
+          <FilterMenu m={filter} />
+          <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
+          {lookDoneButton}
+        </ViewBar>
         <div className="ml-auto flex items-center gap-1">
           {projects && <FoldAll inner={inner} closed={closed} fold={fold} />}
           <DisplayPopover
@@ -3887,7 +3914,29 @@ function App() {
           />
         </div>
       </header>
-      <ChipRow m={filter} discard={clearTweaks} />
+      <ChipRow
+        m={filter}
+        actions={
+          <>
+            <Button size="xs" variant="ghost" onClick={clearTweaks}>
+              Discard
+            </Button>
+            <Button
+              size="xs"
+              variant={isSavedView ? "outline" : "default"}
+              disabled={!savedViews}
+              onClick={() => setNameDialog({})}
+            >
+              Save as new…
+            </Button>
+            {isSavedView && (
+              <Button size="xs" disabled={!savedViews} onClick={saveCurrent}>
+                Save
+              </Button>
+            )}
+          </>
+        }
+      />
       <div
         ref={listRef}
         data-list-scroller=""
@@ -4152,6 +4201,23 @@ function App() {
           ids={undoIds}
           onUndone={(ids) => settles.unsettled(ids.at(-1)!)}
           onClose={() => setUndoIds(null)}
+        />
+      )}
+      {viewToast && <ViewToast key={viewToast.id} {...viewToast} onClose={() => setViewToast(null)} />}
+      {nameDialog && (
+        <NameDialog
+          key={nameDialog.rename?.id ?? "new"}
+          open
+          title={nameDialog.rename ? "Rename view" : "Save as new view"}
+          initial={nameDialog.rename?.name ?? ""}
+          views={views}
+          selfId={nameDialog.rename?.id}
+          onClose={() => setNameDialog(null)}
+          onDone={(name) => {
+            const { rename } = nameDialog;
+            if (rename) void writeViews(renameView(savedViews ?? [], rename.id, name));
+            else saveAsNew(name);
+          }}
         />
       )}
       {graphScope && (
