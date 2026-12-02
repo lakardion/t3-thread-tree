@@ -117,41 +117,42 @@ describe("lastRunOf", () => {
 describe("counted", () => {
   test("drops settled nodes unless all are settled", () => {
     const [a, b] = [thread("a", 1), settledT(thread("b", 2))];
-    expect(ids(counted([a, b], true))).toEqual(["a"]);
-    expect(ids(counted([b], true))).toEqual(["b"]);
+    expect(ids(counted([a, b]))).toEqual(["a"]);
+    expect(ids(counted([b]))).toEqual(["b"]);
   });
-  test("drops snoozed nodes only with snoozed off, and keeps all when all are snoozed", () => {
-    const [a, b] = [thread("a", 1), snoozedT(thread("b", 2))];
-    expect(ids(counted([a, b], true))).toEqual(["a", "b"]);
-    expect(ids(counted([a, b], false))).toEqual(["a"]);
-    expect(ids(counted([b], false))).toEqual(["b"]);
+  test("takes the matched nodes, and the unsettled ones when none is matched", () => {
+    const [a, b] = [thread("a", 1), thread("b", 2)];
+    expect(ids(counted([a, b]))).toEqual(["a", "b"]);
+    expect(ids(counted([a, b], new Set(["a"])))).toEqual(["a"]);
+    expect(ids(counted([a, settledT(b)], new Set(["b"])))).toEqual(["a"]);
+    expect(ids(counted([settledT(a), settledT(b)], new Set()))).toEqual(["a", "b"]);
   });
 });
 
 describe("blockTime", () => {
   test("gives the newest subthread as by", () => {
     const c = thread("c", 5);
-    const time = blockTime(thread("a", 1, [c, thread("d", 3)]), true);
+    const time = blockTime(thread("a", 1, [c, thread("d", 3)]));
     expect(time.at).toBe(Date.parse(T(5)));
     expect(time.by).toBe(c);
   });
   test("a thread with no subthreads gives itself", () => {
     const a = thread("a", 2);
-    expect(blockTime(a, true).by).toBe(a);
+    expect(blockTime(a).by).toBe(a);
   });
   test("a run node takes the newer step thread", () => {
     const step = thread("s", 7);
-    expect(blockTime(runAt("r", 2, [step]), true).by).toBe(step);
-    expect(blockTime(runAt("r", 9, [step]), true).at).toBe(Date.parse(T(9)));
+    expect(blockTime(runAt("r", 2, [step])).by).toBe(step);
+    expect(blockTime(runAt("r", 9, [step])).at).toBe(Date.parse(T(9)));
   });
   test("a map thread node takes a newer member", () => {
     const m = thread("m", 8);
     const head = { ...thread("h", 1, [m]), map: { name: "h", header: false, href: null } };
-    expect(blockTime(head, true).by).toBe(m);
+    expect(blockTime(head).by).toBe(m);
   });
   test("a Map header node takes its newest member", () => {
     const m = thread("m", 8);
-    expect(blockTime(mapHeader("h", [thread("x", 1), m]), true).by).toBe(m);
+    expect(blockTime(mapHeader("h", [thread("x", 1), m])).by).toBe(m);
   });
 });
 
@@ -179,7 +180,7 @@ describe("ageTip and headerTip", () => {
 describe("groupTime", () => {
   test("is the newest counted thread of the groups", () => {
     const b = thread("b", 6);
-    expect(groupTime([branch("g1", [thread("a", 2)]), branch("g2", [b])], true).by).toBe(b);
+    expect(groupTime([branch("g1", [thread("a", 2)]), branch("g2", [b])]).by).toBe(b);
   });
 });
 
@@ -218,10 +219,11 @@ describe("sortTree", () => {
     expect(ids(p.groups)).toEqual(["t:b", "t:a"]);
   });
 
-  test("a snoozed newer subthread lifts its parent only with snoozed on", () => {
+  test("a newer subthread that is not matched lifts its parent only when no thread of the block is matched", () => {
     const tree = () => [project("p", [loose(thread("a", 2, [snoozedT(thread("s", 9))])), loose(thread("b", 5))])];
-    expect(ids(sortTree(tree(), true)[0].groups)).toEqual(["t:a", "t:b"]);
-    expect(ids(sortTree(tree(), false)[0].groups)).toEqual(["t:b", "t:a"]);
+    expect(ids(sortTree(tree())[0].groups)).toEqual(["t:a", "t:b"]);
+    expect(ids(sortTree(tree(), new Set(["a", "b"]))[0].groups)).toEqual(["t:b", "t:a"]);
+    expect(ids(sortTree(tree(), new Set(["b"]))[0].groups)).toEqual(["t:a", "t:b"]);
   });
 
   test("sorts the stack runs and loose threads of a milestone together by block time", () => {
@@ -661,15 +663,19 @@ describe("closed sections", () => {
   });
 });
 
-describe("hidden snoozed threads", () => {
+describe("matched threads in sections", () => {
   const units = flatten([project("p", [branch("g", [thread("s", 1, [thread("d", 1, [], "done")], "snoozed")])])]);
-  test("a snoozed parent with a done child lands in Done, as a context row", () => {
-    const items = sequence(units, "status", new Set(), false);
+  test("a unit places by its matched thread, and the section counts matched threads only", () => {
+    const items = sequence(units, "status", new Set(), new Set(["d"]));
     expect(items.map((i) => i.id)).toEqual(["sec:done", "t:s"]);
     expect(items[0]).toMatchObject({ count: 1 });
   });
-  test("a snoozed thread still places in Idle and snoozed by default", () => {
+  test("with every thread matched, a snoozed parent places in Idle and snoozed", () => {
     expect(sequence(units, "status").map((i) => i.id)).toEqual(["sec:idle", "t:s"]);
+  });
+  test("a thread that is not matched is not counted", () => {
+    const items = sequence(units, "status", new Set(), new Set(["s"]));
+    expect(items[0]).toMatchObject({ id: "sec:idle", count: 1 });
   });
 });
 
@@ -725,10 +731,10 @@ describe("sectionHolding", () => {
     project("p", [branch("g", [thread("a", null, [], "done")]), branch("h", [thread("b", null, [thread("c")])])]),
   ]);
   test("is the section of the unit that holds the thread", () => {
-    expect(sectionHolding(units, true, "a")).toBe("done");
-    expect(sectionHolding(units, true, "c")).toBe("working");
+    expect(sectionHolding(units, undefined, "a")).toBe("done");
+    expect(sectionHolding(units, undefined, "c")).toBe("working");
   });
-  test("is null for an unknown thread", () => expect(sectionHolding(units, true, "zz")).toBeNull());
+  test("is null for an unknown thread", () => expect(sectionHolding(units, undefined, "zz")).toBeNull());
 });
 
 describe("Linear tree", () => {
@@ -803,7 +809,7 @@ describe("Linear tree", () => {
 
   test("sortTree leads the Linear top level with a pinned loose item, against recency", () => {
     const top = [...tree(), loose(thread("l1", 1))];
-    expect(ids(sortTree(top, true, new Set(["t:l1"])))[0]).toBe("t:l1");
+    expect(ids(sortTree(top, undefined, new Set(["t:l1"])))[0]).toBe("t:l1");
   });
 
   test("sortTree keeps the top level order of the T3 shape", () => {
@@ -869,7 +875,8 @@ describe("Linear flat", () => {
     named(kindOf(lin(branch("lf:none", [thread("n1", 3), thread("n2", 7)])), "no-project"), "No project"),
     ...looseTop(thread("k1", 4)),
   ];
-  const seq = (shut: string[] = [], units = flatten(tree())) => sequence(units, "linear", new Set(shut), true, tree());
+  const seq = (shut: string[] = [], units = flatten(tree())) =>
+    sequence(units, "linear", new Set(shut), undefined, tree());
   const heads = (items: ReturnType<typeof seq>) =>
     items.flatMap((i) => (i.kind === "section" && i.label ? [`${i.label}|${i.count}|${i.date ?? ""}`] : []));
 
@@ -901,7 +908,7 @@ describe("Linear flat", () => {
       ["thread", "t:p"],
       ["stack", "stack:lf:none:st"],
     ]);
-    const items = sequence(units, "linear", new Set(), true, projects);
+    const items = sequence(units, "linear", new Set(), undefined, projects);
     expect(items.map((i) => (i.kind === "section" ? i.label : i.id))).toEqual([
       "P · M",
       "stack:lp:s:st",
@@ -938,7 +945,7 @@ describe("Linear flat", () => {
   test("adjacent loose items share one section; a loose item between projects keeps its place", () => {
     const [p, reviews, none] = tree();
     const top = [p, ...looseTop(thread("k2", 1)), reviews, ...looseTop(thread("k3", 2), thread("k4", 3)), none];
-    const items = sequence(flatten(top), "linear", new Set(), true, top);
+    const items = sequence(flatten(top), "linear", new Set(), undefined, top);
     expect(items.map((i) => (i.kind === "section" ? `sec:${i.loose ? "loose" : i.label}` : i.id))).toEqual([
       "sec:P · M1",
       "t:old",
@@ -975,7 +982,7 @@ describe("Linear flat", () => {
     const top = [...looseTop(thread("k1", 4)), stack];
     const units = flatten(top);
     expect(units.map((u) => u.kind)).toEqual(["thread", "stack"]);
-    const items = sequence(units, "linear", new Set(), true, top);
+    const items = sequence(units, "linear", new Set(), undefined, top);
     expect(items.map((i) => i.kind)).toEqual(["section", "thread", "stack"]);
     expect(items[0]).toMatchObject({ loose: true, key: "t:k1" });
   });
@@ -989,9 +996,9 @@ describe("Linear flat", () => {
   test("sequence follows a sorted top level: a newer loose thread above a project, a pinned old one first", () => {
     const top = [...tree(), ...looseTop(thread("l9", 30))];
     const threads = (pins: ReadonlySet<string>) => {
-      const sorted = sortTree(top, true, pins);
+      const sorted = sortTree(top, undefined, pins);
       const units = pinFirst(sortFlat(flatten(top)), flatPinId, pins);
-      return sequence(units, "linear", new Set(), true, sorted, pins)
+      return sequence(units, "linear", new Set(), undefined, sorted, pins)
         .filter((i) => i.kind === "thread")
         .map((i) => i.id);
     };
@@ -1023,8 +1030,8 @@ describe("Linear flat", () => {
   });
 
   test("sectionHolding finds the milestone of a subthread", () => {
-    expect(sectionHolding(flatten(tree()), true, "kid", "linear", tree())).toBe("lm:m1");
-    expect(sectionHolding(flatten(tree()), true, "zz", "linear", tree())).toBeNull();
+    expect(sectionHolding(flatten(tree()), undefined, "kid", "linear", tree())).toBe("lm:m1");
+    expect(sectionHolding(flatten(tree()), undefined, "zz", "linear", tree())).toBeNull();
   });
 });
 
@@ -1065,7 +1072,7 @@ describe("runs in the flat view", () => {
       lin(branch("lp:a", [], [lin(branch("lm:m1", [runNode("r", "working")]), "milestone")]), "linear-project"),
       lin(branch("lf:reviews", [], [branch("lf:reviews:K", [runNode("v", "working")])]), "review"),
     ];
-    const items = sequence(flatten(projects), "linear", new Set(), true, projects);
+    const items = sequence(flatten(projects), "linear", new Set(), undefined, projects);
     expect(items.filter((i) => i.kind === "thread").map((i) => i.id)).toEqual(["t:r", "t:v"]);
   });
 });
@@ -1102,7 +1109,7 @@ describe("Map groups in the views", () => {
       lin(branch("lp:a", [], [lin(branch("lm:m1", [header("h", [thread("a")])]), "milestone")]), "linear-project"),
       lin(branch("lf:loose", [header("g", [thread("b")])]), "loose"),
     ];
-    const items = sequence(flatten(projects), "linear", new Set(), true, projects);
+    const items = sequence(flatten(projects), "linear", new Set(), undefined, projects);
     expect(items.filter((i) => i.kind === "thread").map((i) => i.id)).toEqual(["t:h", "t:g"]);
   });
 
@@ -1138,15 +1145,15 @@ describe("pins in the view", () => {
         loose(thread("l", 2)),
       ]),
     ];
-    expect(ids(sortTree(tree, true)[0].groups)).toEqual(["g1", "g3", "t:l", "g2"]);
-    expect(ids(sortTree(tree, true, pin("g2", "t:l"))[0].groups)).toEqual(["t:l", "g2", "g1", "g3"]);
+    expect(ids(sortTree(tree)[0].groups)).toEqual(["g1", "g3", "t:l", "g2"]);
+    expect(ids(sortTree(tree, undefined, pin("g2", "t:l"))[0].groups)).toEqual(["t:l", "g2", "g1", "g3"]);
   });
 
   test("sections puts a pinned unit before the Wait order in a waiting section", () => {
     const waiting = (id: string, since: string) => ({ ...thread(id, 1, [], "your-turn"), since });
     const units = flatten([project("p", [branch("g", [waiting("a", T(1)), waiting("b", T(5))])])]);
     expect(sections(units).map((s) => ids(s.units))).toEqual([["t:a", "t:b"]]);
-    expect(sections(units, true, pin("t:b")).map((s) => ids(s.units))).toEqual([["t:b", "t:a"]]);
+    expect(sections(units, undefined, pin("t:b")).map((s) => ids(s.units))).toEqual([["t:b", "t:a"]]);
   });
 
   describe("flatLists", () => {
@@ -1156,7 +1163,7 @@ describe("pins in the view", () => {
       ]),
     ]);
     test("puts a pinned unit in flat#pin and in one section pin list", () => {
-      const lists = flatLists(sequence(units, "status", new Set(), true, [], pin("t:b")), pin("t:b"));
+      const lists = flatLists(sequence(units, "status", new Set(), undefined, [], pin("t:b")), pin("t:b"));
       expect(lists.get(pinnedList(FLAT))).toEqual(["t:b"]);
       expect(lists.get(FLAT)).toEqual(["t:a", "t:c"]);
       expect(lists.get(pinnedList(sectionList("working")))).toEqual(["t:b"]);

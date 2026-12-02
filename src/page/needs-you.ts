@@ -8,7 +8,7 @@ import type {
 } from "../shared/desktop.ts";
 import { isRun, type RunItem } from "../shared/runs.ts";
 import { BUSY, CATCH_UP, isIn, NEEDS_YOU, NOTIFY } from "../shared/status.ts";
-import { allThreads, bySince, isThread, type Group, type Status, type ThreadNode, type Tree } from "../shared/tree.ts";
+import { allThreads, bySince, type Group, type Status, type ThreadNode, type Tree } from "../shared/tree.ts";
 import { linearHref } from "./format.ts";
 
 export type Counts = { needYou: number; working: number; yourTurn: number; stopped: number };
@@ -35,38 +35,6 @@ export function countHeader(projects: Group[], runs: RunItem[] = []): Counts {
   }
   return c;
 }
-
-/** A Map header with no child left drops out; a map thread with no child left is a plain row. */
-const keepThreads = (ts: ThreadNode[], keep: (t: ThreadNode) => boolean): ThreadNode[] =>
-  ts.flatMap((t) => {
-    const children = keepThreads(t.children, keep);
-    if (t.map?.header) return children.length > 0 ? [{ ...t, children }] : [];
-    if (!keep(t) && children.length === 0) return [];
-    return [{ ...t, children, ...(t.map && children.length === 0 && { map: undefined }) }];
-  });
-
-const keepGroup = (b: Group, keep: (t: ThreadNode) => boolean): Group[] => {
-  const groups = b.groups.flatMap((x) => keepGroup(x, keep));
-  const threads = keepThreads(b.threads, keep);
-  return groups.length > 0 || threads.length > 0 ? [{ ...b, groups, threads }] : [];
-};
-
-/** The tree with only the threads that need the user, and the spawners, groups and projects that hold them. */
-export const onlyNeedsYou = (projects: Group[]): Group[] =>
-  projects.flatMap((b) => keepGroup(b, (t) => isThread(t) && needsYou(t.status)));
-
-/** The tree without snoozed threads. A snoozed thread with a kept subthread stays; empty groups and projects drop out. */
-export const withoutSnoozed = (projects: Group[]): Group[] =>
-  projects.flatMap((b) => keepGroup(b, (t) => t.status !== "snoozed"));
-
-/** Why the list is empty. Follows the page pipeline order: the snoozed filter, then the Needs you filter. */
-export type EmptyKind = "needs" | "snoozed" | "none";
-const count = (ps: Group[]) => ps.flatMap(allThreads).length;
-export const emptyKind = (projects: Group[], snoozed: boolean, needsOnly: boolean): EmptyKind => {
-  if (needsOnly && count(snoozed ? projects : withoutSnoozed(projects)) > 0) return "needs";
-  if (!snoozed && count(projects) > 0) return "snoozed";
-  return "none";
-};
 
 /** The Catch-up fields that cross the bridge, as an optional key to spread. */
 const lineOf = (t: ThreadNode): { catchUp?: CatchUpLineData } => {

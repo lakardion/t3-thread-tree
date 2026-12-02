@@ -5,7 +5,7 @@ export const Reveal = createContext<(id: string) => Promise<boolean>>(async () =
 
 /**
  * Scrolls the tree to the row of thread `id`, then flashes it. False when the row is not visible
- * (filter, hidden snoozed threads, or a flat stack that hides the row).
+ * (the view, or a flat stack that hides the row).
  */
 export function revealRow(id: string): boolean {
   const row = document.querySelector<HTMLElement>(`.thread-row[data-thread="${CSS.escape(id)}"]`);

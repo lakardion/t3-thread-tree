@@ -57,6 +57,7 @@ export function RunRow({
   liVt,
   handle,
   pin,
+  dim,
 }: {
   t: ThreadNode;
   /** The row time: the newest of the run and its step threads. */
@@ -69,6 +70,8 @@ export function RunRow({
   liVt?: string;
   handle?: ReactNode;
   pin?: { id: string; group?: boolean } | false;
+  /** The view does not match the row: it shows muted. */
+  dim?: boolean;
 }) {
   const now = useNow();
   const [open, setOpen] = useState(true);
@@ -99,7 +102,7 @@ export function RunRow({
           <Icon className={cn("size-4 flex-none", color, run.state === "running" && "animate-spin")} />
           {pin && <PinnedMark id={pin.id} className={cn(ROW_BUTTON, "flex-none")} />}
           <a
-            className="min-w-0 flex-1 truncate font-semibold hover:underline"
+            className={cn("min-w-0 flex-1 truncate font-semibold hover:underline", dim && "text-muted-foreground")}
             href={t.href}
             target="_blank"
             rel="noreferrer"

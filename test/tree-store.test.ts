@@ -137,6 +137,14 @@ describe("share", () => {
     expect(share(prev, new Map(prev))).toBe(prev);
   });
 
+  test("a Set with the same members is kept, one with other members is new", () => {
+    const prev = new Set(["a", "b"]);
+    expect(share(prev, new Set(["b", "a"]))).toBe(prev);
+    const next = new Set(["a", "c"]);
+    expect(share(prev, next)).toBe(next);
+    expect(share(prev, new Set(["a"]))).not.toBe(prev);
+  });
+
   test("a Map with the same entries in another order is a new Map", () => {
     const prev = new Map([
       ["x", ["1"]],
@@ -197,8 +205,7 @@ describe("treeStore", () => {
   };
   const cfg: Cfg = {
     orders: {},
-    needsOnly: false,
-    snoozed: true,
+    conditions: [],
     shutSections: new Set(),
     sortBy: "manual",
     layout: "tree",
@@ -406,11 +413,11 @@ describe("flatFacts", () => {
     expect(flatFacts(list).get(list[0].id)?.section).toBeNull();
   });
 
-  test("gives a hidden snoozed parent with a done child the Done statuses", () => {
+  test("gives a snoozed parent with a matched done child the Done statuses", () => {
     const hidden = flatten([
       project("p", [branch("g", [thread("s", { children: [thread("d", {}, "done")] }, "snoozed")])]),
     ]);
-    const items = sequence(hidden, "status", new Set(), false);
+    const items = sequence(hidden, "status", new Set(), new Set(["d"]));
     expect(flatFacts(items).get(items[1].id)?.section).toEqual(["done"]);
   });
 

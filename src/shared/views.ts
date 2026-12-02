@@ -19,7 +19,7 @@ export type FacetId = (typeof FACET_IDS)[number];
 
 export const BUILT_IN_VIEW_IDS = ["all", "needs"] as const;
 
-const ConditionSchema = v.object({
+export const ConditionSchema = v.object({
   facet: v.picklist(FACET_IDS),
   op: v.picklist(["is", "isNot"]),
   values: v.pipe(v.array(v.string()), v.minLength(1)),
@@ -42,3 +42,96 @@ export const SavedViewSchema = v.object({
 
 export type Condition = v.InferOutput<typeof ConditionSchema>;
 export type SavedView = v.InferOutput<typeof SavedViewSchema>;
+
+type FacetValue = { key: string; label: string };
+
+/** The label of each facet and, when its values are fixed, the values in order, most urgent first. */
+export const FACETS: Record<FacetId, { label: string; values?: readonly FacetValue[] }> = {
+  status: {
+    label: "Status",
+    values: [
+      { key: "needs-input", label: "Needs input" },
+      { key: "plan-ready", label: "Plan ready" },
+      { key: "your-turn", label: "Your turn" },
+      { key: "failed", label: "Failed" },
+      { key: "working", label: "Working" },
+      { key: "idle", label: "Idle" },
+      { key: "snoozed", label: "Snoozed" },
+      { key: "done", label: "Done" },
+    ],
+  },
+  stack: {
+    label: "Stack",
+    values: [
+      { key: "pr", label: "PR stack" },
+      { key: "virtual", label: "Virtual stack" },
+      { key: "joined", label: "Joined stack" },
+      { key: "none", label: "None" },
+    ],
+  },
+  bottom: {
+    label: "Bottom of stack",
+    values: [
+      { key: "yes", label: "Yes" },
+      { key: "no", label: "No" },
+    ],
+  },
+  pr: {
+    label: "PR state",
+    values: [
+      { key: "draft", label: "Draft" },
+      { key: "open", label: "Open" },
+      { key: "merged", label: "Merged" },
+      { key: "closed", label: "Closed" },
+      { key: "none", label: "No PR" },
+    ],
+  },
+  checks: {
+    label: "Checks",
+    values: [
+      { key: "failing", label: "Failing" },
+      { key: "pending", label: "Pending" },
+      { key: "passing", label: "Passing" },
+      { key: "none", label: "None" },
+    ],
+  },
+  review: {
+    label: "Review",
+    values: [
+      { key: "changes-requested", label: "Changes requested" },
+      { key: "review-required", label: "Review required" },
+      { key: "approved", label: "Approved" },
+      { key: "none", label: "None" },
+    ],
+  },
+  conflicts: {
+    label: "Conflicts",
+    values: [
+      { key: "conflicting", label: "Conflicting" },
+      { key: "clean", label: "Clean" },
+    ],
+  },
+  t3: { label: "T3 project" },
+  linear: { label: "Linear project" },
+  key: { label: "Issue key" },
+  thread: {
+    label: "Review thread",
+    values: [
+      { key: "yes", label: "Yes" },
+      { key: "no", label: "No" },
+    ],
+  },
+  label: { label: "Watched label" },
+};
+
+export type View = SavedView;
+
+/** The built-in views, always first. */
+export const BUILT_IN_VIEWS: readonly View[] = [
+  { id: "all", name: "All", conditions: [{ facet: "status", op: "isNot", values: ["snoozed"] }] },
+  {
+    id: "needs",
+    name: "Needs you",
+    conditions: [{ facet: "status", op: "is", values: ["needs-input", "plan-ready", "your-turn"] }],
+  },
+];
