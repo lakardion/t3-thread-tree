@@ -17,6 +17,8 @@ export type KeyContext = {
   stop: "thread" | "header" | null;
   /** The "Settled N · Undo" toast shows. */
   toast: boolean;
+  /** The active view has tweaks and the saved list is loaded, so Save works. */
+  modified: boolean;
 };
 
 /** The action of a key press, or null when the page does nothing. */
@@ -42,6 +44,14 @@ export function pageKey(
   | "settings"
   | "looksDone"
   | "keys"
+  | "views"
+  | "prevView"
+  | "nextView"
+  | "pickView"
+  | "filter"
+  | "display"
+  | "save"
+  | "saveAs"
   | null {
   if (
     e.key.toLowerCase() === "k" &&
@@ -57,6 +67,12 @@ export function pageKey(
     (ctx.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
   )
     return ctx.toast && !e.defaultPrevented && !ctx.field && !ctx.panel && !ctx.overlay ? "undo" : null;
+  if (e.key.toLowerCase() === "s" && !e.altKey && (ctx.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey))
+    return ctx.modified && !e.repeat && !e.defaultPrevented && !ctx.field && !ctx.panel && !ctx.overlay
+      ? e.shiftKey
+        ? "saveAs"
+        : "save"
+      : null;
   /** The `?` character, so it takes Shift. Opens and closes the key list, also over Find and the PR graph. */
   if (e.key === "?")
     return e.metaKey ||
@@ -72,12 +88,15 @@ export function pageKey(
       : "keys";
   /** Shift with `g`, so Caps Lock alone does not open it. */
   const graphAll = e.shiftKey && e.key.toLowerCase() === "g" && !e.metaKey && !e.ctrlKey && !e.altKey;
-  if (!graphAll && (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)) return null;
+  /** Shift with `d`, so Caps Lock alone does not open it. */
+  const display = e.shiftKey && e.key.toLowerCase() === "d" && !e.metaKey && !e.ctrlKey && !e.altKey;
+  if (!graphAll && !display && (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)) return null;
   if (e.defaultPrevented || ctx.field || ctx.overlay) return null;
   /** Opens and closes the Settings panel, so it passes the panel guard. */
   if (e.key === ",") return e.repeat ? null : "settings";
   if (ctx.panel) return null;
   if (graphAll) return e.repeat ? null : "graphAll";
+  if (display) return e.repeat ? null : "display";
   /** Moves repeat; the arrows move only from a stop, else the page scrolls. */
   if (e.key === "j" || (ctx.stop && e.key === "ArrowDown")) return "down";
   if (e.key === "k" || (ctx.stop && e.key === "ArrowUp")) return "up";
@@ -91,6 +110,11 @@ export function pageKey(
   if (ctx.stop && e.key === "p") return "pin";
   if (ctx.stop && e.key === "g") return "graph";
   if (ctx.stop && e.key === "m") return "menu";
+  if (e.key === "v") return "views";
+  if (e.key === "[") return "prevView";
+  if (e.key === "]") return "nextView";
+  if (e.key === "f") return "filter";
+  if (e.key >= "1" && e.key <= "9") return "pickView";
   if (e.key === "n") return "next";
   if (e.key === "d") return "looksDone";
   return e.key === "t" ? "triage" : null;

@@ -27,6 +27,7 @@ const ctx = (c: Partial<KeyContext> = {}): KeyContext => ({
   overlay: null,
   stop: null,
   toast: false,
+  modified: false,
   ...c,
 });
 
@@ -71,17 +72,16 @@ describe("graph at all key", () => {
 });
 
 describe("plain keys", () => {
-  test("n acts on a free page, 1 does nothing", () => {
+  test("n acts on a free page", () => {
     expect(pageKey(ev("n"), ctx())).toBe("next");
-    expect(pageKey(ev("1"), ctx())).toBeNull();
   });
   test("t opens Triage", () => {
     expect(pageKey(ev("t"), ctx())).toBe("triage");
     expect(pageKey(ev("t"), ctx({ stop: "thread" }))).toBe("triage");
     expect(pageKey(ev("t", { repeat: true }), ctx())).toBeNull();
   });
-  test("4 and other keys do nothing", () => {
-    expect(pageKey(ev("4"), ctx())).toBeNull();
+  test("0 and other keys do nothing", () => {
+    expect(pageKey(ev("0"), ctx())).toBeNull();
     expect(pageKey(ev("/"), ctx())).toBeNull();
   });
   test("do nothing in a field, with the panel open, or with an overlay", () => {
@@ -92,9 +92,8 @@ describe("plain keys", () => {
       ctx({ overlay: "menu" }),
       ctx({ overlay: "find" }),
     ]) {
-      expect(pageKey(ev("n"), c)).toBeNull();
-      expect(pageKey(ev("1"), c)).toBeNull();
-      expect(pageKey(ev("t"), c)).toBeNull();
+      for (const k of ["n", "t", "v", "[", "]", "1", "f"]) expect(pageKey(ev(k), c)).toBeNull();
+      expect(pageKey(ev("D", { shiftKey: true }), c)).toBeNull();
     }
   });
   test("do nothing with a modifier, on repeat, or when handled", () => {
@@ -105,6 +104,74 @@ describe("plain keys", () => {
     expect(pageKey(ev("n", { repeat: true }), ctx())).toBeNull();
     expect(pageKey(ev("o", { repeat: true }), ctx({ stop: "thread" }))).toBeNull();
     expect(pageKey(ev("n", { defaultPrevented: true }), ctx())).toBeNull();
+  });
+});
+
+describe("view keys", () => {
+  test("v, [, ], 1 to 9 and f act with or without a stop", () => {
+    for (const c of [ctx(), ctx({ stop: "thread" }), ctx({ stop: "header" })]) {
+      expect(pageKey(ev("v"), c)).toBe("views");
+      expect(pageKey(ev("["), c)).toBe("prevView");
+      expect(pageKey(ev("]"), c)).toBe("nextView");
+      expect(pageKey(ev("f"), c)).toBe("filter");
+      for (const d of "123456789") expect(pageKey(ev(d), c)).toBe("pickView");
+    }
+  });
+  test("0 does nothing", () => {
+    expect(pageKey(ev("0"), ctx())).toBeNull();
+  });
+  test("do nothing with a modifier, on repeat or when handled", () => {
+    for (const k of ["v", "[", "]", "f", "1", "9"]) {
+      for (const m of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }])
+        expect(pageKey(ev(k, m), ctx())).toBeNull();
+      expect(pageKey(ev(k, { repeat: true }), ctx())).toBeNull();
+      expect(pageKey(ev(k, { defaultPrevented: true }), ctx())).toBeNull();
+    }
+  });
+  test("D takes Shift and no other modifier", () => {
+    expect(pageKey(ev("D", { shiftKey: true }), ctx())).toBe("display");
+    expect(pageKey(ev("D", { shiftKey: true }), ctx({ stop: "thread" }))).toBe("display");
+    expect(pageKey(ev("D"), ctx())).toBeNull();
+    expect(pageKey(ev("d", { shiftKey: true, metaKey: true }), ctx())).toBeNull();
+    expect(pageKey(ev("D", { shiftKey: true, altKey: true }), ctx())).toBeNull();
+    expect(pageKey(ev("D", { shiftKey: true, repeat: true }), ctx())).toBeNull();
+    expect(pageKey(ev("D", { shiftKey: true }), ctx({ field: true }))).toBeNull();
+    expect(pageKey(ev("D", { shiftKey: true }), ctx({ panel: true }))).toBeNull();
+  });
+});
+
+describe("save keys", () => {
+  const m = ctx({ modified: true });
+  test("Cmd+S saves and Cmd+Shift+S saves as new, only with a modified view", () => {
+    expect(pageKey(ev("s", { metaKey: true }), m)).toBe("save");
+    expect(pageKey(ev("S", { metaKey: true }), m)).toBe("save");
+    expect(pageKey(ev("s", { metaKey: true, shiftKey: true }), m)).toBe("saveAs");
+    expect(pageKey(ev("S", { metaKey: true, shiftKey: true }), m)).toBe("saveAs");
+    expect(pageKey(ev("s", { metaKey: true }), ctx())).toBeNull();
+    expect(pageKey(ev("s", { metaKey: true, shiftKey: true }), ctx())).toBeNull();
+  });
+  test("work with a stop", () => {
+    expect(pageKey(ev("s", { metaKey: true }), ctx({ modified: true, stop: "thread" }))).toBe("save");
+  });
+  test("Ctrl on other platforms, and the wrong modifier does nothing", () => {
+    const o = ctx({ modified: true, mac: false });
+    expect(pageKey(ev("s", { ctrlKey: true }), o)).toBe("save");
+    expect(pageKey(ev("s", { ctrlKey: true, shiftKey: true }), o)).toBe("saveAs");
+    expect(pageKey(ev("s", { metaKey: true }), o)).toBeNull();
+    expect(pageKey(ev("s", { ctrlKey: true }), m)).toBeNull();
+    expect(pageKey(ev("s", { metaKey: true, altKey: true }), m)).toBeNull();
+  });
+  test("do nothing in a field, with an overlay or the panel, or when handled", () => {
+    for (const c of [
+      ctx({ modified: true, field: true }),
+      ctx({ modified: true, overlay: "dialog" }),
+      ctx({ modified: true, overlay: "menu" }),
+      ctx({ modified: true, panel: true }),
+    ]) {
+      expect(pageKey(ev("s", { metaKey: true }), c)).toBeNull();
+      expect(pageKey(ev("s", { metaKey: true, shiftKey: true }), c)).toBeNull();
+    }
+    expect(pageKey(ev("s", { metaKey: true, defaultPrevented: true }), m)).toBeNull();
   });
 });
 

@@ -13,6 +13,7 @@ import {
   Layers,
   ListFilter,
   MessagesSquare,
+  SlidersHorizontal,
   Tag,
   X,
   type LucideIcon,
@@ -37,6 +38,7 @@ import type { Group, LinearKeyState } from "../shared/tree.ts";
 import { FACET_IDS, FACETS, type Condition, type FacetId, type View } from "../shared/views.ts";
 import type { ActiveView } from "./active-view.ts";
 import { facetOptions, tweakFacets, tweakText, valueCounts, type Option } from "./filter.ts";
+import { Hint } from "./key-hints.tsx";
 import type { Rule } from "./prefs.ts";
 import { useQuietTip } from "./quiet-tip.ts";
 
@@ -77,14 +79,15 @@ const keys = (options: Option[]) => options.map((o) => o.key);
 const countText = (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`;
 
 /** Menu content that keeps typed characters in its search input, even after the pointer moves focus to an item. */
-function useMenuSearch() {
+function useMenuSearch(focus = true) {
   const [q, setQ] = useState("");
   const ref = useRef<HTMLInputElement>(null);
   /** The menu focuses its content on open; the input takes focus after that. */
   useEffect(() => {
+    if (!focus) return;
     const t = setTimeout(() => ref.current?.focus());
     return () => clearTimeout(t);
-  }, []);
+  }, [focus]);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target === ref.current) {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Escape" && e.key !== "Enter") e.stopPropagation();
@@ -246,9 +249,36 @@ function ValueMenu({
   );
 }
 
-/** The Filter button and its cascading menu: one submenu of values for each facet, and a search over the facets and their values. */
-export function FilterMenu({ m }: { m: FilterModel }) {
-  const s = useMenuSearch();
+/**
+ * The Filter button and its cascading menu: one submenu of values for each facet, and a search over the facets and
+ * their values. Below 560 px the footer item "Display…" takes the place of the Display button; `at` is the item that
+ * takes focus when the menu opens.
+ */
+export function FilterMenu({
+  m,
+  open,
+  onOpenChange,
+  at,
+  openDisplay,
+}: {
+  m: FilterModel;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  at: "search" | "display";
+  openDisplay: () => void;
+}) {
+  const s = useMenuSearch(open && at === "search");
+  const displayItem = useRef<HTMLDivElement>(null);
+  const { opened } = m;
+  /** A controlled open does not fire `onOpenChange`, so the open state itself calls it. */
+  useEffect(() => {
+    if (open) opened();
+  }, [open, opened]);
+  useEffect(() => {
+    if (!open || at !== "display") return;
+    const t = setTimeout(() => displayItem.current?.focus());
+    return () => clearTimeout(t);
+  }, [open, at]);
   const { tip, onCloseAutoFocus } = useQuietTip();
   const modified = m.active.tweaks.length > 0;
   const facets = shownFacets(m);
@@ -268,16 +298,26 @@ export function FilterMenu({ m }: { m: FilterModel }) {
   return (
     <DropdownMenu
       modal={false}
+      open={open}
       onOpenChange={(o) => {
-        if (o) m.opened();
-        else s.reset();
+        if (!o) s.reset();
+        onOpenChange(o);
       }}
     >
       <Tooltip {...tip}>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Filter" className="relative pointer-coarse:min-h-11">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Filter"
+              aria-keyshortcuts="F"
+              className="relative pointer-coarse:min-h-11"
+            >
               <ListFilter />
+              <Hint surface="header" className="-top-2 -right-2">
+                f
+              </Hint>
               {modified && (
                 <>
                   <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
@@ -287,7 +327,7 @@ export function FilterMenu({ m }: { m: FilterModel }) {
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Filter</TooltipContent>
+        <TooltipContent>Filter (f)</TooltipContent>
       </Tooltip>
       <DropdownMenuContent
         align="start"
@@ -331,6 +371,12 @@ export function FilterMenu({ m }: { m: FilterModel }) {
           {s.q && hits.length === 0 && named.length === 0 && (
             <div className="px-2 py-1.5 text-sm text-muted-foreground">No filter</div>
           )}
+        </div>
+        <div className="hidden border-t p-1 max-tight:block">
+          <DropdownMenuItem ref={displayItem} className="gap-2" onSelect={() => setTimeout(openDisplay)}>
+            <SlidersHorizontal className="text-muted-foreground" />
+            Display…
+          </DropdownMenuItem>
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
-import { FIND_KEY, MAC, SEND_KEY, UNDO_KEY } from "./find.tsx";
+import { FIND_KEY, MAC, SAVE_AS_KEY, SAVE_KEY, SEND_KEY, UNDO_KEY } from "./find.tsx";
 import type { KeyPlace } from "./keys.ts";
 
 /** One key line: the caps, split on spaces, and what they do. */
@@ -24,6 +24,13 @@ export const KEY_GROUPS: { place: KeyPlace; label: string; keys: KeyLine[] }[] =
       ["t", "Triage"],
       ["G", "PR graph"],
       ["d", "Looks done"],
+      ["v", "Views"],
+      ["[ ]", "Previous, next view"],
+      ["1–9", "View"],
+      ["f", "Filter"],
+      ["D", "Display"],
+      [SAVE_KEY, "Save view"],
+      [SAVE_AS_KEY, "Save as new"],
       [",", "Settings"],
       [FIND_KEY, "Find"],
       [UNDO_KEY, "Undo settle"],
