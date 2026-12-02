@@ -489,8 +489,14 @@ const CATCH_UP: Record<string, CatchUp> = {
   "search-b": { state: "running", pick: "claude" },
 };
 
-const projectsFor = (settled: boolean, rules = defaultRules(), labels: string[] = [], wantsLinear = false) =>
-  (wantsLinear ? buildLinearTree : buildTree)(
+const projectsFor = (
+  settled: boolean,
+  rules = defaultRules(),
+  labels: string[] = [],
+  wantsLinear = false,
+  linearTree = false,
+) =>
+  (linearTree ? buildLinearTree : buildTree)(
     {
       threads,
       projects,
@@ -688,14 +694,14 @@ const INSTALLS: Record<string, InstallState> = {
   updated: { kind: "bundle", count: 5, kept: ["kept your file: review-pr.ts"], updated: "0.17.0" },
 };
 let workflowsInstall = INSTALLS[process.env.WF_INSTALL ?? ""] ?? INSTALLS.bundle;
-const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean) =>
+const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean, linearTree: boolean) =>
   JSON.stringify({
     conn: process.env.CONN ?? "up",
     lastUpdate: new Date(now).toISOString(),
     linear: { workspace: "acme", teams: ["SHOP"] },
     linearKey: process.env.LINEAR_KEY ?? "ok",
     settled: settledSignature(threads),
-    projects: projectsFor(false, rules, labels, wantsLinear),
+    projects: projectsFor(false, rules, labels, wantsLinear, linearTree),
     runs: runItems(workflows, "http://127.0.0.1:3773", "demo-env"),
     workflows:
       process.env.WF_LIST === "none"
@@ -1131,9 +1137,10 @@ const server = Bun.serve({
       const rules = parseRules(params.get("rules"));
       const labels = parseLabels(params.get("labels") ?? "");
       const wantsLinear = params.get("linear") === "1";
+      const linearTree = params.get("tree") === "linear";
       const enc = new TextEncoder();
       let send: (event: string, data: string) => void;
-      const push = () => send("", treeFor(rules, labels, wantsLinear));
+      const push = () => send("", treeFor(rules, labels, wantsLinear, linearTree));
       return new Response(
         new ReadableStream({
           start(ctrl) {

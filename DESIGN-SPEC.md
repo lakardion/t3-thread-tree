@@ -366,11 +366,11 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 | "N working"  | `working`, `starting`, `blocked`         | Outline                                                       |
 | "N stopped"  | `failed`, `interrupted`                  | Outline                                                       |
 
-**View pills.** A `ToggleGroup` with `type="single"` and `aria-label="Views"`. It holds one pill for each built-in view: "All" and "Needs you". A pill is a `rounded-full` item, 28 px high, with a 1 px border and `px-2.5`. The active pill has `border-border`, `bg-accent` and `text-foreground`. An inactive pill has a transparent border and `text-muted-foreground`; its text turns `text-foreground` on hover. The arrow keys move between pills. A pick makes that view active, with no tweak. The page keeps the active view as `{ id, tweaks }` in `localStorage` under `thread-tree:view`. There is no switch for snoozed threads: the "All" view leaves them out.
+**View pills.** A `ToggleGroup` with `type="single"` and `aria-label="Views"`. It holds one pill for each built-in view: "All" and "Needs you". A pill is a `rounded-full` item, 28 px high, with a 1 px border and `px-2.5`. The active pill has `border-border`, `bg-accent` and `text-foreground`. An inactive pill has a transparent border and `text-muted-foreground`; its text turns `text-foreground` on hover. The arrow keys move between pills. A pick makes that view active, with no tweak. The page keeps the active view as `{ id, tweaks }` in `localStorage` under `thread-tree:view`. While the active view has a tweak, its pill shows a 6 px `bg-primary` dot after the label. There is no switch for snoozed threads: the "All" view leaves them out.
 
 A view keeps the blocks that hold a matched thread, whole (see `SPEC.md`, "Views and grouping" › Match). A row of a kept block that does not match shows in muted color, as a context row. The "Needs you" pill shows the needs-you count as a badge, your-turn threads included. The badge shows only when above 0. The tooltip reads "N need you (M your turn)", and drops the part in parentheses when M is 0. It sits inside the item, so the item keeps its `data-state`. The match runs on the page. The backend tree does not change.
 
-**Empty list.** With no thread in the tree, the list shows "No active threads". When the view matches no thread, it shows the `Inbox` icon and "No threads match ‹view›". Except on "All", it also shows a "Show all threads" button, which opens "All".
+**Empty list.** With no thread in the tree, the list shows "No active threads". When the view matches no thread, it shows the `Inbox` icon and "No threads match ‹view›". Except on "All", it also shows a "Show all threads" button, which opens "All". While the view has a tweak, it shows a "Clear filter" button too, which drops the tweaks and keeps the view. A tweaked "All" shows "Clear filter" only.
 
 **States of the page:**
 
@@ -472,6 +472,25 @@ Group chrome below 720 px takes tighter indent steps. All marks stay: the map do
 - **Project group body:** `pl-1`. Thread child lists: `pl-1.5`. The review group keeps `pl-6`.
 - **Details block:** `pl-[156px]` from 720 px up, `pl-7` below.
 - **Stack PR chain:** the header shows up to 2 open PRs under 480 px, then a `+M` pill for the rest. The tooltip of `+M` lists the hidden PRs. Every PR still shows as a numbered rail row under the head. The tree and flat views are the same.
+
+### Filter menu
+
+A ghost `icon-sm` button with the `ListFilter` icon, after the view pills. Its label and tooltip are "Filter". A 6 px primary dot shows at its top right while the active view has a tweak, with the hidden text "Modified". It opens a `DropdownMenu` (`modal={false}`), `w-72`, aligned to the start.
+
+- **Search.** An input "Add filter…" sits at the top. It keeps typed characters, also after the pointer moves focus to a row. It filters the facet rows by label. It also lists each value that matches as a row "Facet › value", with its tick and count. With no hit, the menu reads "No filter".
+- **Facet rows.** One `DropdownMenuSub` row for each facet, in the order of `FACET_IDS`, each with its icon (`CircleDashed`, `Layers`, `ArrowDownToLine`, `GitPullRequest`, `CircleCheck`, `Eye`, `GitMerge`, `Box`, `Hexagon`, `Hash`, `MessagesSquare`, `Tag`). A row with a condition shows at its end the number of values, with "not " before it under "is not". Linear project shows only while the Linear key state is `ok`. Watched label shows only while the Settings hold one or more Watched labels. A facet that the view or a tweak holds shows in any case.
+- **Value list.** A submenu, `w-64`. It has its own "Filter…" search, then an "is" and "is not" pair of `xs` buttons (`role="radio"`) for the whole facet. A switch flips the op of the condition. With no condition, it sets the op of the first tick. Each value is a row with a tick, its label and at the end the count "N threads" (12 px, muted). Under "is not", a selected value shows the `Ban` icon in `text-destructive` and struck text. A tick keeps the menu open.
+- **Counts.** A count is the number of threads that the value would add: the unsettled threads that pass every condition except the one on this facet. A thread counts once for each value it holds.
+- **No match.** A value with count 0 that is not selected hides. A row "Show N options with no matches" at the foot shows them, and then reads "Hide N options with no matches".
+- **Menu open.** The first open in a page load asks the server for the Linear data, so that Linear project lists its projects.
+
+### Chips
+
+While the active view has a tweak, a row of chips shows between the header and the list. It wraps, with 6 px gaps and 12 px below. One chip shows for each tweak, in the order the user made them. At the end, a ghost `xs` "Discard" button drops all tweaks. A chip is 28 px high, `rounded-md`, with a border, `bg-card` and 12 px text. Its parts are separated by dividers and each part has `hover:bg-accent`.
+
+- **Facet the view does not hold.** `[icon Facet] [is | is not] [values] [×]`. The facet and the values open the value list. The op part flips the op, and in `text-destructive` it reads "is not". The values show up to two labels, then the first and "+N". × removes the condition.
+- **Facet the view holds.** `[icon Facet: change] [×]`. The change says what the tweak shows or hides in plain words, for example "Snoozed shown" or "Idle hidden, Done shown". The text opens the value list. × gives back the condition of the view.
+- **Same filter.** A change that gives the same threads as the view's own condition drops its tweak.
 
 ### Display popover
 

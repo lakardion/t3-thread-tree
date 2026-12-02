@@ -98,6 +98,8 @@ import { CatchUpTitle } from "./catch-up-line.tsx";
 import { useNow } from "./clock.ts";
 import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
+import { ChipRow, FilterMenu, type FilterModel } from "./filter-menu.tsx";
+import { linearParams, setCondition } from "./filter.ts";
 import { FindDialog, FIND_KEY, MAC } from "./find.tsx";
 import {
   ago,
@@ -181,6 +183,7 @@ import {
 import { PhaseContext, Presence, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
+import { useQuietTip } from "./quiet-tip.ts";
 import { Reveal, revealRow } from "./reveal.tsx";
 import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
 import {
@@ -590,23 +593,6 @@ const ThemeToggle = ({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) =
     ))}
   </ToggleGroup>
 );
-
-/**
- * Controlled props for a tooltip around a popover trigger, and the popover's `onCloseAutoFocus`. The focus that returns
- * to the trigger when the popover closes does not open the tooltip. It relies on Radix focusing the trigger
- * synchronously after `onCloseAutoFocus`.
- */
-function useQuietTip() {
-  const [open, setOpen] = useState(false);
-  const quiet = useRef(false);
-  return {
-    tip: { open, onOpenChange: (o: boolean) => setOpen(o && !quiet.current) },
-    onCloseAutoFocus: () => {
-      quiet.current = true;
-      queueMicrotask(() => (quiet.current = false));
-    },
-  };
-}
 
 const SORTS: [SortBy, string][] = [
   ["manual", "Manual"],
@@ -2950,10 +2936,27 @@ const ResetButton = ({ label, onClick }: { label: string; onClick: () => void })
 );
 
 /** The empty main list. "match": the view matches no thread, and a button opens "All". "none": the tree has no thread. */
-const EmptyList = ({ kind, view, showAll }: { kind: "match" | "none"; view: string; showAll?: () => void }) => (
+const EmptyList = ({
+  kind,
+  view,
+  showAll,
+  clearFilter,
+}: {
+  kind: "match" | "none";
+  view: string;
+  showAll?: () => void;
+  clearFilter?: () => void;
+}) => (
   <IconState
     icon={<Inbox className="size-6" aria-hidden />}
-    action={kind === "match" && showAll ? <ResetButton label="Show all threads" onClick={showAll} /> : undefined}
+    action={
+      kind === "match" && (showAll || clearFilter) ? (
+        <div className="flex gap-2">
+          {clearFilter && <ResetButton label="Clear filter" onClick={clearFilter} />}
+          {showAll && <ResetButton label="Show all threads" onClick={showAll} />}
+        </div>
+      ) : undefined
+    }
     className="min-h-[60vh] flex-1 justify-center"
   >
     <span className="font-medium text-foreground">
@@ -3131,8 +3134,15 @@ function App() {
   const layout: Layout = isTree ? "tree" : "flat";
   const subgroupBy = subgroupOf(groupChoice, savedSubgroup);
   const groupBy: GroupBy = isTree ? "none" : groupChoice;
+  /** Latches on the first open of the Filter menu, so the Linear project values load once for the page load. */
+  const [menuOpened, setMenuOpened] = useState(false);
   /** Linear grouping is on unless the server holds no key; the T3 tree shows then, and the saved choice stays. */
-  const linearOn = groupChoice === "linear" && tree?.linearKey !== "no-key";
+  const { data: linearData, tree: linearOn } = linearParams({
+    group: groupChoice,
+    conditions,
+    linearKey: tree?.linearKey,
+    menuOpened,
+  });
   const update = useUpdate();
   const openSettings = useCallback(() => {
     setTokenOpen(false);
@@ -3396,6 +3406,22 @@ function App() {
   };
   const { full, view } = liveTree.view(cfg);
   const subsApi = { subs: view.subs ?? NO_SUBS, toggle: toggleSection };
+  const modified = viewPref.tweaks.length > 0;
+  const clearTweaks = () => transition(() => setViewPref({ id: currentView.id, tweaks: [] }));
+  const filter: FilterModel = {
+    active: viewPref,
+    view: currentView,
+    conditions,
+    projects: full.projects,
+    labels,
+    rules,
+    linearKey: tree?.linearKey,
+    edit: (facet, c, keys) => transition(() => setViewPref(setCondition(viewPref, currentView, facet, c, keys))),
+    opened: () => setMenuOpened(true),
+  };
+  const modifiedDot = (id: string) =>
+    modified &&
+    currentView.id === id && <span aria-hidden title="Modified" className="size-1.5 rounded-full bg-primary" />;
   /** The Find list is built while Find is open. The closing dialog keeps the last one. */
   const [found, setFound] = useState<{
     all: Group[];
@@ -3642,13 +3668,13 @@ function App() {
   }, [listRef, last, hover]);
   useEffect(() => {
     const events = liveTree.connect({
-      url: `/events?rules=${encodeURIComponent(rulesQuery)}${labelsParam ? `&labels=${encodeURIComponent(labelsParam)}` : ""}${linearOn ? "&linear=1" : ""}`,
+      url: `/events?rules=${encodeURIComponent(rulesQuery)}${labelsParam ? `&labels=${encodeURIComponent(labelsParam)}` : ""}${linearData ? "&linear=1" : ""}${linearOn ? "&tree=linear" : ""}`,
       transition,
       onState: (s, at) => setLost(s === "live" ? null : { last: at }),
     });
     reconnect.current = events.reconnect;
     return () => events.close();
-  }, [rulesQuery, labelsParam, linearOn]);
+  }, [rulesQuery, labelsParam, linearData, linearOn]);
 
   const projects = connecting ? undefined : view.projects;
 
@@ -3782,12 +3808,16 @@ function App() {
           value={currentView.id}
           onValueChange={(v) => v && setViewPref({ id: v, tweaks: [] })}
         >
-          <ToggleGroupItem value="all" className={PILL}>
+          <ToggleGroupItem value="all" className={cn(PILL, "gap-1.5")}>
             All
+            {modifiedDot("all")}
           </ToggleGroupItem>
           <ToggleGroupItem
             value="needs"
-            aria-label={needsTip ? `Needs you, ${needsTip}` : "Needs you"}
+            aria-label={[
+              needsTip ? `Needs you, ${needsTip}` : "Needs you",
+              ...(modified && currentView.id === "needs" ? ["modified"] : []),
+            ].join(", ")}
             className={cn(PILL, "gap-1.5")}
           >
             {/** One baseline for the label and the numbers: centered, the smaller numbers look raised. */}
@@ -3809,8 +3839,10 @@ function App() {
                 </Tooltip>
               )}
             </span>
+            {modifiedDot("needs")}
           </ToggleGroupItem>
         </ToggleGroup>
+        <FilterMenu m={filter} />
         <TriageButton count={queue.length} open={triage} toggle={() => setTriage((o) => !o)} />
         {lookDoneButton}
         <div className="ml-auto flex items-center gap-1">
@@ -3855,6 +3887,7 @@ function App() {
           />
         </div>
       </header>
+      <ChipRow m={filter} discard={clearTweaks} />
       <div
         ref={listRef}
         data-list-scroller=""
@@ -3898,7 +3931,7 @@ function App() {
                 </AlertDescription>
               </Alert>
             )}
-            {linearOn && tree?.linearKey === "rejected" && (
+            {linearData && tree?.linearKey === "rejected" && (
               <Alert className="mb-3 border-l-[3px] border-l-status-needs-input">
                 <AlertDescription className="flex flex-wrap items-center gap-x-2">
                   Linear rejected the API key.
@@ -3946,6 +3979,7 @@ function App() {
                                 kind={full.projects.length > 0 ? "match" : "none"}
                                 view={currentView.name}
                                 showAll={currentView.id === "all" ? undefined : () => setViewPref(ALL)}
+                                clearFilter={modified ? clearTweaks : undefined}
                               />
                             )}
                             {projects && projects.length > 0 ? (
