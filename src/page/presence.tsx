@@ -52,17 +52,44 @@ export const PhaseContext = createContext<Phase | undefined>(undefined);
 export const usePhase = () => useContext(PhaseContext);
 
 /**
+ * A key that changes when the list is rebuilt instead of pushed: a user switch or the first frame of a new stream.
+ * A row change in the same render as a new key shows at once.
+ */
+export const QuietContext = createContext("");
+
+export type PresenceState<T> = { keys: string; quiet: string; shown: Entry<T>[] };
+
+/** The state after a render with `items` and `quiet`. Rows animate only when `quiet` stays the same and `motion()` is true. */
+export function step<T>(
+  s: PresenceState<T>,
+  items: T[],
+  keyOf: (t: T) => string,
+  quiet: string,
+  motion: () => boolean,
+): PresenceState<T> {
+  const keys = items.map(keyOf).join("\n");
+  if (s.keys === keys && s.quiet === quiet) return s;
+  if (s.keys === keys) return { ...s, quiet };
+  return { keys, quiet, shown: merge(s.shown, items, keyOf, s.quiet === quiet && motion()) };
+}
+
+/**
  * The entries to show for `items`: a removed item stays in its slot until its exit ends, with its last data.
- * The first render and any change during a drag or with reduced motion do not animate.
+ * The first render, a change with a new `QuietContext` key, and any change during a drag or with reduced motion do
+ * not animate.
  */
 export function usePresence<T>(items: T[], keyOf: (t: T) => string): Entry<T>[] {
   const { source } = useDragOperation();
-  const keys = items.map(keyOf).join("\n");
-  const [s, set] = useState(() => ({ keys, shown: merge([], items, keyOf, false) }));
-  if (s.keys !== keys) {
-    const animate = !source && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    set({ keys, shown: merge(s.shown, items, keyOf, animate) });
-  }
+  const quiet = useContext(QuietContext);
+  const [s, set] = useState(() => step<T>({ keys: "", quiet, shown: [] }, items, keyOf, quiet, () => false));
+  const next = step(
+    s,
+    items,
+    keyOf,
+    quiet,
+    () => !source && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  if (next !== s) set(next);
   /** A timer ends the phases, because `animationend` does not fire when an animation stops early. */
   useEffect(() => {
     if (!s.shown.some((e) => e.phase)) return;

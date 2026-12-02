@@ -261,6 +261,7 @@ A project card, a group or a thread row that a push adds or removes also moves.
 - A group that folds into one row, or one row that unfolds into a group, changes at once. The thread that the fold adds or removes does not move.
 - A change that arrives during a drag applies at once, in every list. The drag source and the rows around the drop never move. This holds until the drop animation ends.
 - With reduced motion, rows appear and disappear at once.
+- A user switch (Group by, Subgroup by, Ordering, Reset, a view, a filter edit, Discard) and the first frame of a new event stream show the new rows at once. No row grows in or collapses out. The list shows at 40 % opacity and fades back to full in 200 ms with ease-out. With reduced motion it shows at once.
 - A first load and a group that opens do not animate.
 
 ```css
