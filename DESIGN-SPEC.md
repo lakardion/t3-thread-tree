@@ -343,8 +343,8 @@ The hover background of a row is `--accent`. It replaces the wash while the poin
 - Header, one line that wraps: the title "Thread tree" (15 px, semibold), the header counts, the view pills, then at the right the "Reset order" button, the "show settled" switch and the theme choice. "Reset order" is a ghost `sm` button. It shows only when the user has a stored order. A click clears the stored order.
 - The banner is below the header, as now.
 - **Narrow screens, header.** The header fits one row from 468 px up. The widths are the `compact` (840 px) and `narrow` (720 px) breakpoints (see "Narrow screens").
-  - **840 px and up:** the title, the view pills, Triage and look-done with labels, the toolbar (fold all, sort, Tree / Flat, group), PR graph and Settings.
-  - **Below 840 px (`max-compact:`):** the toolbar becomes the "Sort and layout" menu (sort, layout, group by, collapse all). Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
+  - **840 px and up:** the title, the view pills, Triage and look-done with labels, the toolbar (fold all, Display), PR graph and Settings.
+  - **Below 840 px (`max-compact:`):** the toolbar stays as it is. Triage shows its icon and count. Look-done shows its icon and count. The gap between header items is 8 px, not 16 px. PR graph and Settings stay as buttons.
   - **Below 720 px (`max-narrow:`):** the app logo (24 px, `assets/icon.svg`, alt and tooltip "Thread tree") takes the place of the "Thread tree" title.
   - The view pills keep "All" and "Needs you" with the count at all widths.
   - The header stays outside the scrolling list, so it is always visible.
@@ -408,7 +408,7 @@ The threads of one PR stack in one project sit together (tree rule 8). The page 
 - **Pile motion.** A pile takes the place of its first row: that row turns into the pile, and the other rows of the pile collapse under it. A row or pile that leaves collapses, and its dots and lines are clipped while it moves. With reduced motion, nothing animates.
 - **Color.** Stops, nodes and line segments take the color of their PR: `--status-failed-fg` when checks fail, the PR conflicts or a review asks for changes; `--status-done-fg` when approved; `--muted-foreground` for a draft; `--status-working-fg` otherwise. These tokens keep 4.5:1 contrast with the `--background` number text in both themes.
 - **Fold.** The open or closed state is saved with the other folds.
-- **Other threads.** In a status section of the flat view, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high on a touch screen). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
+- **Other threads.** In a section of the flat list, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high on a touch screen). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
 
 ### Thread row
 
@@ -424,7 +424,7 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 | Icon               | 12 px, in `--status-<name>`. A tooltip shows the raw T3 status.                                                                                                                                                                                                                                                                                                                                                                                         |
 | Phrase             | Only on rows that wait on the user (`needs-input`, `plan-ready`, `your-turn`) and on `failed` rows. It sits beside the icon, 12 px, weight 500, in the status color, with no fixed column, and does not wrap. The Wait follows it in mono, `tabular-nums`: the time since `since`. `failed` rows and guest messages show the phrase only. Other rows show no text. This reverses `d602e6e` (#18), which removed the phrase column, for these rows only. |
 | Key chip           | On a thread row with an issue key. Mono 11 px, muted, outline.                                                                                                                                                                                                                                                                                                                                                                                          |
-| Title              | The link to T3. Weight 500; weight 650 when the status is `your-turn`. `--muted-foreground` when the status is `snoozed` or the thread is settled, and for a context row (a row in a status section with another status, a settled row, or a row that does not match the view). It wraps and is never cut.                                                                                                                                              |
+| Title              | The link to T3. Weight 500; weight 650 when the status is `your-turn`. `--muted-foreground` when the status is `snoozed` or the thread is settled, and for a context row (a row in a section without its value, a settled row, or a row that does not match the view). It wraps and is never cut.                                                                                                                                                       |
 | Branch chip        | `⑂ 1/2 on #102` for a virtual stack (dashed outline) or `⧉ 1/2 on #104` for a joined stack (solid outline). Mono 11 px, muted. The place "1/2" is left out when the thread has no PR in its branch. Shows on every rail.                                                                                                                                                                                                                                |
 | "Input" chip       | Outline. Only when a request with `blocking: false` is pending.                                                                                                                                                                                                                                                                                                                                                                                         |
 | "until" note       | "until Fri 10:42" in an outline chip, when `snoozedUntil` is in the future. It also shows on a `needs-input` row of a snoozed thread.                                                                                                                                                                                                                                                                                                                   |
@@ -473,23 +473,30 @@ Group chrome below 720 px takes tighter indent steps. All marks stay: the map do
 - **Details block:** `pl-[156px]` from 720 px up, `pl-7` below.
 - **Stack PR chain:** the header shows up to 2 open PRs under 480 px, then a `+M` pill for the rest. The tooltip of `+M` lists the hidden PRs. Every PR still shows as a numbered rail row under the head. The tree and flat views are the same.
 
-### Sort
+### Display popover
 
-A ghost `icon-sm` button with the `ArrowDownUp` icon, before fold all. Its label is "Sort" and its tooltip is "Sort: Manual" or "Sort: Last updated". It opens a dropdown menu with a radio group: "Manual" and "Last updated". The choice is in `localStorage` under `thread-tree:sort`.
+A ghost `icon-sm` button with the `SlidersHorizontal` icon, after fold all. Its label and tooltip are "Display". A 6 px primary dot shows at its top right when Group by is not None or Ordering is not Manual. It opens a shadcn `Popover`, `w-80`, aligned to the end. The popover has two rows, each a label (14 px, muted) and a small `Select` (`w-40`):
 
-- "Last updated" sorts by the **Last run**, newest first (SPEC.md › "Row time"). A thread counts its counted subthreads. A group or PR stack counts its newest counted thread.
+- **Group by.** None, T3 project, Linear project, then the facets: Status, Stack, PR state, Checks, Review, Conflicts, Review thread and Watched label. Linear project is disabled unless the Linear key state is `ok`. Watched label shows only while the Settings hold one or more Watched labels, or while it is the saved choice. The choice is in `localStorage` under `thread-tree:group-by`. T3 project and Linear project show the tree. The other choices show the flat list.
+- **Ordering.** "Manual" and "Last updated". The choice is in `localStorage` under `thread-tree:sort`.
+
+A footer, set apart by a top border, holds a ghost `xs` "Reset" button. It sets Group by to None and Ordering to Manual, and it is disabled when both are at the default. A change runs through the same transition as a view switch.
+
+"Last updated" sorts by the **Last run**, newest first (SPEC.md › "Row time"). A thread counts its counted subthreads. A group or PR stack counts its newest counted thread.
+
 - Projects keep their order. Pins lead each list. A PR stack moves as one block and keeps its inner order. Subthreads keep their order. Ties keep the manual order.
-- Drag is off: no row has a handle, and the empty handle space stays so rows line up. This holds in the flat view too.
+- Drag is off: no row has a handle, and the empty handle space stays so rows line up. This holds in the flat list too.
 
 ### Flat view
 
-The Tree / Flat switch is a `ToggleGroup` of two icons (`ListTree`, `List`) with tooltips, built like the theme choice. Fold all sits before the sort menu in both layouts. The flat view shows it only when it has something to fold. "Group by" is its own menu button, with the `Rows3` icon. The page shows one card with one list. Drag works with "Manual" sort and follows "Drag to reorder". With "Group by Status", drag is off in Needs input, Plan ready and Your turn. The flat list has its own stored order (list key `flat`).
+Group by None or a facet shows the flat list. Fold all sits before the Display button. The flat list shows it only when it has a Lineage group or a Map label to fold. The page shows one card with one list. Drag works with "Manual" ordering and follows "Drag to reorder". In Needs input, Plan ready and Your turn, drag is off. The flat list has its own stored order (list key `flat`).
 
 - **Thread row.** The status icon comes first. The Project column follows: the project icon and name (`w-32`, truncated). Under 720 px, only the icon shows. Then the issue key chip (a Linear link when set), then the teal `Eye` for a review thread (`text-review`), then the title. The Label pill, the PR chips, the Row menu and the details chevron stay as in the tree. The handle sits first, as in the tree.
 - **Subthreads.** They sit under the parent, indented, always open, in base order, with no Project column.
 - **Stack block.** One block with the rail header and numbered rows. The header has the `Layers` icon with no chevron, then the Project column, then the stops. It is always open.
-- **Section headers.** With "Group by Status", a fold button of 28 px with a chevron, as in a tree fold header: the label (12 px, semibold, muted) and the count of matched threads, subthreads included, settled threads left out. Order: Needs input, Plan ready, Your turn, Failed, Working, Idle and snoozed, Done. Empty sections are hidden. "Idle and snoozed" and "Done" start closed.
-- **Motion.** One `Presence` holds headers and rows, so a row that changes section slides. Each header has a `view-transition-name`. A switch between Tree and Flat cross-fades the headers, chevrons and fold buttons, and the Project column and key chips. The old and new snapshots keep their own size (`height: 100%; width: auto`), so a row does not stretch.
+- **Section headers.** With Group by a facet, a fold button of 28 px with a chevron, as in a tree fold header: the label of the value (12 px, semibold, muted) and the count of matched rows, subthreads included, settled threads left out. The order is the order of the facet values (Watched label: the Settings order, then None). Empty sections are hidden. Idle, Snoozed and Done start closed.
+- **A unit in several sections.** A unit shows in the section of each value that one of its counted members has. Its other members are context rows. The page pins and drags it by its unit id, so a pin shows in every section that shows the unit.
+- **Motion.** One `Presence` holds headers and rows, so a row that changes section slides. Each header has a `view-transition-name`. A unit that shows twice is named once. A switch between a tree and the flat list cross-fades the headers, chevrons and fold buttons, and the Project column and key chips. The old and new snapshots keep their own size (`height: 100%; width: auto`), so a row does not stretch.
 
 ### Settled list
 
@@ -497,7 +504,7 @@ With "Show settled threads" on, a card below the tree or flat list holds the Set
 
 ### Drag to reorder
 
-The user reorders projects, groups (a stack run is one block), Reviews, review groups and top-level threads. A list with fewer than two visible items has no handle. Subthreads and groups inside a stack rail have no handle. A drag stays inside the pinned part or the unpinned part of a list (SPEC.md › "Pins"). No drag crosses lists. The flat list is one list, or one list for each status section when grouped; a row drags only inside its section, and all sections share one stored order. Needs input, Plan ready and Your turn have no drag.
+The user reorders projects, groups (a stack run is one block), Reviews, review groups and top-level threads. A list with fewer than two visible items has no handle. Subthreads and groups inside a stack rail have no handle. A drag stays inside the pinned part or the unpinned part of a list (SPEC.md › "Pins"). No drag crosses lists. The flat list is one list, or one list for each section when grouped; a row drags only inside its section, and all sections share one stored order. Needs input, Plan ready and Your turn have no drag.
 
 - **Handle.** A quiet icon `Button` with the `GripVertical` icon, `cursor-grab`, label "Move <name>". It sits at the start of the row: before the status icon on a thread row, and before the chevron on a Lineage or Map header, before the chevron or icon on another group header, a stack rail label row and a project. It keeps its space, so nothing shifts on hover. A row with no handle keeps an empty space of the same size, so the status icons and titles line up.
 - **Visibility.** The handle is hidden until the pointer is over its own row, or the handle has focus. It always shows on a touch screen. A hover on a parent does not show the handles of child rows.

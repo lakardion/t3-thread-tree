@@ -2,21 +2,11 @@ import { useSyncExternalStore } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { allThreads, type Group, type Status, type Tree } from "../shared/tree.ts";
+import { allThreads, type Group, type Tree } from "../shared/tree.ts";
 import type { Condition } from "../shared/views.ts";
 import { liveStream, type LiveState } from "./live.ts";
 import { matchView } from "./match.ts";
-import {
-  applyOrder,
-  arrange,
-  isLinear,
-  pinFirst,
-  pinnedList,
-  unitPinId,
-  type Arranged,
-  type Freeze,
-  type Orders,
-} from "./order.ts";
+import { applyOrder, arrange, pinFirst, pinnedList, type Arranged, type Freeze, type Orders } from "./order.ts";
 import {
   FLAT,
   flatLists,
@@ -30,6 +20,7 @@ import {
   type GroupBy,
   type Layout,
   type OrderDiff,
+  type SectionOf,
   type SortBy,
 } from "./view.ts";
 
@@ -103,6 +94,8 @@ export type Cfg = {
   sortBy: SortBy;
   layout: Layout;
   groupBy: GroupBy;
+  /** The Watched label names, in Settings order: the sections of the Watched label facet. */
+  labels: string[];
   pins: ReadonlySet<string>;
   freeze?: Freeze;
 };
@@ -128,13 +121,7 @@ export const pipeline = (ps: Group[], c: Cfg): Derived => {
       flatPinId,
       c.pins,
     );
-    /** The payload can still have the T3 shape just after the choice changes: it groups as None until the Linear tree arrives. */
-    const groupBy = c.groupBy === "linear" && !isLinear(ps) ? "none" : c.groupBy;
-    const top =
-      c.sortBy === "updated"
-        ? sortTree(view.projects, matched, c.pins)
-        : pinFirst(view.projects, (p) => unitPinId(p.id, p), c.pins);
-    const flat = sequence(units, groupBy, c.shutSections, matched, top, c.pins);
+    const flat = sequence(units, c.groupBy, c.shutSections, matched, c.labels, c.pins);
     return { full, view: { ...view, lists: flatLists(flat, c.pins), flat, matched } };
   }
   return {
@@ -268,16 +255,16 @@ export const useTree = (store: TreeStore) => useSyncExternalStore(store.subscrib
 const joins = (i: FlatItem, o?: FlatItem) =>
   i.kind === "thread" && o?.kind === "thread" && o.project.id === i.project.id;
 
-/** The corner classes and the section statuses of each item of a flat list, from one pass. */
-export function flatFacts(items: FlatItem[]): Map<string, { corners: string; section: Status[] | null }> {
-  const facts = new Map<string, { corners: string; section: Status[] | null }>();
-  let section: Status[] | null = null;
+/** The corner classes and the section of each item of a flat list, from one pass. */
+export function flatFacts(items: FlatItem[]): Map<string, { corners: string; section: SectionOf | null }> {
+  const facts = new Map<string, { corners: string; section: SectionOf | null }>();
+  let section: SectionOf | null = null;
   items.forEach((i, at) => {
     facts.set(i.id, {
       corners: cn(!joins(i, items[at - 1]) && "rounded-tl-[8px]", !joins(i, items[at + 1]) && "rounded-bl-[8px]"),
       section: i.kind === "section" ? null : section,
     });
-    if (i.kind === "section") section = i.statuses;
+    if (i.kind === "section") section = i.of;
   });
   return facts;
 }

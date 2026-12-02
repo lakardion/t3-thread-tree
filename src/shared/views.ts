@@ -124,6 +124,19 @@ export const FACETS: Record<FacetId, { label: string; values?: readonly FacetVal
   label: { label: "Watched label" },
 };
 
+/** The facets that Group by offers besides None, T3 project and Linear project, in menu order. */
+export const GROUP_FACETS = [
+  "status",
+  "stack",
+  "pr",
+  "checks",
+  "review",
+  "conflicts",
+  "thread",
+  "label",
+] as const satisfies readonly FacetId[];
+export type GroupFacet = (typeof GROUP_FACETS)[number];
+
 export type View = SavedView;
 
 /** The built-in views, always first. */

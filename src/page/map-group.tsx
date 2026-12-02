@@ -6,13 +6,13 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
-import { flat, type Group, type Status, type ThreadNode } from "../shared/tree.ts";
+import { flat, type Group, type ThreadNode } from "../shared/tree.ts";
 import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { rowPin } from "./row-menu.ts";
 import { Chevron, END_SLOT, OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
-import { folds } from "./view.ts";
+import { folds, type SectionOf } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
 
@@ -77,7 +77,7 @@ const MAP_DOT =
  * A Lineage group: the root row, or a Lineage or Map header, then the members. A group with a map key gets the amber
  * look, any other group the neutral look. `Row` renders a member, a sub-map or a thread row; `Rail` renders
  * consecutive members of one PR stack. `liRef`, `liClass`, `liStyle`, `liVt`, `handle` and `pin` come from the caller,
- * which owns the drag and the row frame. In a status section, a row folds behind "+N other threads" when it and its
+ * which owns the drag and the row frame. In a section, a row folds behind "+N other threads" when it and its
  * subthreads are context rows.
  */
 export function MapGroup({
@@ -105,7 +105,7 @@ export function MapGroup({
   project?: Group;
   open: boolean;
   toggle: () => void;
-  section: Status[] | null;
+  section: SectionOf | null;
   Row: ComponentType<RowProps>;
   Rail: ComponentType<{ run: Group[] }>;
   liRef: Ref<HTMLLIElement>;

@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { activeView, migrateView, resolveView, VIEW_KEY } from "../src/page/active-view.ts";
+import {
+  activeView,
+  migrateDisplay,
+  migrateView,
+  resolveView,
+  SECTIONS_KEY,
+  VIEW_KEY,
+} from "../src/page/active-view.ts";
 import { BUILT_IN_VIEWS, type Condition } from "../src/shared/views.ts";
 
 const store = (init: Record<string, string>) => {
@@ -38,6 +45,55 @@ describe("migrateView", () => {
     const s = store({ [VIEW_KEY]: view, "thread-tree:filter": "needs", "thread-tree:snoozed": "1" });
     migrateView(s);
     expect([...s.data]).toEqual([[VIEW_KEY, view]]);
+  });
+});
+
+describe("migrateDisplay", () => {
+  test("removes the old layout, group and tree-group keys", () => {
+    const s = store({
+      "thread-tree:layout": "flat",
+      "thread-tree:group": "status",
+      "thread-tree:tree-group": "linear",
+    });
+    migrateDisplay(s);
+    expect([...s.data.keys()]).toEqual([]);
+  });
+
+  test("rewrites the closed section ids", () => {
+    const s = store({
+      [SECTIONS_KEY]: JSON.stringify([
+        "idle",
+        "done",
+        "needs-input",
+        "status:working",
+        "checks:failing",
+        "lm:x",
+        "t:k1",
+      ]),
+    });
+    migrateDisplay(s);
+    expect(JSON.parse(s.data.get(SECTIONS_KEY)!)).toEqual([
+      "status:idle",
+      "status:snoozed",
+      "status:done",
+      "status:needs-input",
+      "status:working",
+      "checks:failing",
+    ]);
+  });
+
+  test("writes nothing without a stored list, and leaves bad JSON and a changed-free list alone", () => {
+    const none = store({});
+    migrateDisplay(none);
+    expect(none.data.has(SECTIONS_KEY)).toBe(false);
+    const bad = store({ [SECTIONS_KEY]: "{" });
+    migrateDisplay(bad);
+    expect(bad.data.get(SECTIONS_KEY)).toBe("{");
+    const kept = JSON.stringify(["status:idle"]);
+    const same = store({ [SECTIONS_KEY]: kept });
+    let writes = 0;
+    migrateDisplay({ ...same, save: () => void writes++ });
+    expect(writes).toBe(0);
   });
 });
 

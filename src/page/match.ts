@@ -7,7 +7,7 @@ const statusKey = (s: Status): string =>
   s === "interrupted" ? "failed" : s === "starting" || s === "blocked" ? "working" : s;
 
 /** The values of one facet of a node. `project` is the top-level group that holds it. */
-export function facetValues(t: ThreadNode, facet: FacetId, project: Group): string[] {
+export function facetValues(t: ThreadNode, facet: FacetId, project?: Group): string[] {
   if (t.run && (facet === "linear" || facet === "thread")) return [facet === "linear" ? "none" : "no"];
   const each = (value: (p: ThreadNode["prs"][number]) => string) => (t.prs.length > 0 ? t.prs.map(value) : ["none"]);
   switch (facet) {
@@ -30,7 +30,8 @@ export function facetValues(t: ThreadNode, facet: FacetId, project: Group): stri
       return names.size > 0 ? [...names] : ["none"];
     }
     case "t3":
-      return [t.t3Project?.id ?? project.id];
+      /** "none" only fills a call with no project, which no group facet makes. */
+      return [t.t3Project?.id ?? project?.id ?? "none"];
     case "linear":
       return [t.linear?.project?.id ?? "none"];
     case "key":
