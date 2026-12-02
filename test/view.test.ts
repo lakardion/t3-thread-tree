@@ -29,6 +29,11 @@ import {
   sequence,
   sortFlat,
   sortTree,
+  subgroupOf,
+  subHolding,
+  subLists,
+  subsections,
+  unAt,
   vtName,
   vtSkip,
   type FlatUnit,
@@ -479,8 +484,8 @@ describe("sections", () => {
       ["status:working", ["t:a"]],
       ["status:idle", ["t:a"]],
     ]);
-    expect(isContext(thread("c", 1, [], "idle"), { facet: "status", value: "working" })).toBe(true);
-    expect(isContext(thread("a", 1, [], "working"), { facet: "status", value: "working" })).toBe(false);
+    expect(isContext(thread("c", 1, [], "idle"), [{ facet: "status", value: "working" }])).toBe(true);
+    expect(isContext(thread("a", 1, [], "working"), [{ facet: "status", value: "working" }])).toBe(false);
   });
   test("places a unit by a subthread at any depth", () => {
     const deep = flatten([
@@ -556,7 +561,7 @@ describe("sections", () => {
     ]);
     const header = sequence(units, "status")[0];
     expect(header.kind === "section" && header.count).toBe(2);
-    expect(header).toMatchObject({ label: "Done", of: { facet: "status", value: "done" } });
+    expect(header).toMatchObject({ label: "Done", of: [{ facet: "status", value: "done" }] });
   });
   test("sequence gives a unit in two sections a unique id and counts it in each", () => {
     const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
@@ -585,7 +590,7 @@ describe("sections", () => {
   });
   test("folds a stack row only when it and its subthreads are context rows", () => {
     const needs = (kids: ThreadNode[] = []) => thread("n", 1, kids, "needs-input");
-    const of = { facet: "status", value: "needs-input" } as const;
+    const of = [{ facet: "status", value: "needs-input" }] as const;
     expect(folds(thread("a", 1, [], "done"), of)).toBe(true);
     expect(folds(thread("a", 1, [needs()], "done"), of)).toBe(false);
     expect(folds({ ...needs(), settled: true }, of)).toBe(true);
@@ -827,16 +832,24 @@ describe("sectionHolding", () => {
     project("p", [branch("g", [thread("a", null, [], "done")]), branch("h", [thread("b", null, [thread("c")])])]),
   ]);
   test("is the section of the unit that holds the thread", () => {
-    expect(sectionHolding(units, "status", undefined, [], "a")).toBe("status:done");
-    expect(sectionHolding(units, "status", undefined, [], "c")).toBe("status:working");
+    expect(sectionHolding(units, "status", "off", undefined, [], "a")).toEqual(["status:done"]);
+    expect(sectionHolding(units, "status", "off", undefined, [], "c")).toEqual(["status:working"]);
   });
   test("is the first section when the unit shows in several", () => {
     const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
-    expect(sectionHolding([u], "status", undefined, [], "c")).toBe("status:working");
+    expect(sectionHolding([u], "status", "off", undefined, [], "c")).toEqual(["status:working"]);
   });
-  test("is null for an unknown thread and with Group by None", () => {
-    expect(sectionHolding(units, "status", undefined, [], "zz")).toBeNull();
-    expect(sectionHolding(units, "none", undefined, [], "a")).toBeNull();
+  test("is empty for an unknown thread and with Group by None", () => {
+    expect(sectionHolding(units, "status", "off", undefined, [], "zz")).toEqual([]);
+    expect(sectionHolding(units, "none", "off", undefined, [], "a")).toEqual([]);
+  });
+  test("is the section and the subsection of the first innermost section that holds the thread", () => {
+    const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
+    expect(sectionHolding([u], "status", "checks", undefined, [], "c")).toEqual([
+      "status:working",
+      "status:working/checks:none",
+    ]);
+    expect(sectionHolding([u], "status", "checks", undefined, [], "zz")).toEqual([]);
   });
 });
 
@@ -994,7 +1007,7 @@ describe("Map groups in the views", () => {
     const h = head("m", [thread("a", null, [], "done"), thread("b", null, [], "working")]);
     const [first] = sections(flatten([project("p", [loose(h)])]), "status");
     expect(first.key).toBe("status:working");
-    const of = { facet: "status", value: "working" } as const;
+    const of = [{ facet: "status", value: "working" }] as const;
     expect(folds(h.children[0], of)).toBe(true);
     expect(folds(h.children[1], of)).toBe(false);
   });
@@ -1120,5 +1133,243 @@ describe("flatItemOf", () => {
   test("is null for an unknown id and skips section headers", () => {
     expect(idOf("zzz")).toBeNull();
     expect(flatItemOf(sequence(items, "status"), "a")).toBe("t:a@status:working");
+  });
+});
+
+describe("subgroupOf", () => {
+  test("is off with Group by None or the same facet, else the saved value", () => {
+    expect(subgroupOf("none", "checks")).toBe("off");
+    expect(subgroupOf("checks", "checks")).toBe("off");
+    expect(subgroupOf("status", "checks")).toBe("checks");
+    expect(subgroupOf("t3", "checks")).toBe("checks");
+    expect(subgroupOf("linear", "off")).toBe("off");
+  });
+});
+
+describe("subgroups", () => {
+  /** A thread with one open PR whose checks are `checks`. */
+  const ck = (id: string, status: Status, checks: string, since: number | null = null): ThreadNode =>
+    ({
+      ...thread(id, 1, [], status),
+      since: since === null ? null : T(since),
+      prs: [{ state: "open", labels: [], checks }],
+    }) as unknown as ThreadNode;
+  const units = (...ts: ThreadNode[]) =>
+    flatten([
+      project(
+        "p",
+        ts.map((t) => branch(`g${t.id}`, [t])),
+      ),
+    ]);
+  const pairs = (items: ReturnType<typeof sequence>) => items.map((i) => (i.kind === "section" ? i.key : i.id));
+  const fail = ck("a", "working", "failing");
+  const pass = ck("b", "working", "passing");
+  const idle = ck("c", "idle", "failing");
+
+  test("sequence lists, per section, a header per subsection and its units", () => {
+    const items = sequence(units(fail, pass, idle), "status", new Set(), undefined, [], new Set(), "checks");
+    expect(pairs(items)).toEqual([
+      "status:working",
+      "status:working/checks:failing",
+      "t:a@status:working/checks:failing",
+      "status:working/checks:passing",
+      "t:b@status:working/checks:passing",
+      "status:idle",
+      "status:idle/checks:failing",
+      "t:c@status:idle/checks:failing",
+    ]);
+    const heads = items.flatMap((i) => (i.kind === "section" ? [[i.key, i.count, i.of.length]] : []));
+    expect(heads).toEqual([
+      ["status:working", 2, 1],
+      ["status:working/checks:failing", 1, 2],
+      ["status:working/checks:passing", 1, 2],
+      ["status:idle", 1, 1],
+      ["status:idle/checks:failing", 1, 2],
+    ]);
+    expect(items[1]).toMatchObject({ id: "sec:status:working/checks:failing", label: "Failing" });
+  });
+  test("a unit is in section S, subsection T only when one counted member has both values", () => {
+    const [stack] = flatten([
+      project("p", [branch("s", [ck("x", "working", "failing"), ck("y", "idle", "passing")], [], "st")]),
+    ]);
+    const items = sequence([stack], "status", new Set(), undefined, [], new Set(), "checks");
+    expect(pairs(items)).toEqual([
+      "status:working",
+      "status:working/checks:failing",
+      "stack:p:st@status:working/checks:failing",
+      "status:idle",
+      "status:idle/checks:passing",
+      "stack:p:st@status:idle/checks:passing",
+    ]);
+  });
+  test("a shut section gives no subsection headers and a shut subsection gives its header only", () => {
+    const run = (key: string) =>
+      pairs(sequence(units(fail, pass), "status", new Set([key]), undefined, [], new Set(), "checks"));
+    expect(run("status:working")).toEqual(["status:working"]);
+    expect(run("status:working/checks:failing")).toEqual([
+      "status:working",
+      "status:working/checks:failing",
+      "status:working/checks:passing",
+      "t:b@status:working/checks:passing",
+    ]);
+  });
+  test("sorts by Wait in the innermost section only", () => {
+    const a = ck("a", "needs-input", "failing", 5);
+    const b = ck("b", "needs-input", "failing", 2);
+    const outer = sequence(units(a, b), "status", new Set(), undefined, [], new Set(), "checks");
+    expect(pairs(outer).filter((i) => i.startsWith("t:"))).toEqual([
+      "t:a@status:needs-input/checks:failing",
+      "t:b@status:needs-input/checks:failing",
+    ]);
+    const inner = sequence(units(a, b), "checks", new Set(), undefined, [], new Set(), "status");
+    expect(pairs(inner).filter((i) => i.startsWith("t:"))).toEqual([
+      "t:b@checks:failing/status:needs-input",
+      "t:a@checks:failing/status:needs-input",
+    ]);
+  });
+  test("flatLists puts units in the innermost list, none for a waiting one, and each unit once under flat", () => {
+    const wait = ck("w", "your-turn", "failing", 1);
+    const items = sequence(units(fail, pass, wait), "checks", new Set(), undefined, [], new Set(), "status");
+    expect([...flatLists(items)]).toEqual([
+      ["flat", ["t:a", "t:b"]],
+      ["flat:checks:failing/status:working", ["t:a@checks:failing/status:working"]],
+      ["flat:checks:passing/status:working", ["t:b@checks:passing/status:working"]],
+    ]);
+  });
+  test("isContext checks every part of a path", () => {
+    const path = [
+      { facet: "status", value: "working" },
+      { facet: "checks", value: "failing" },
+    ] as const;
+    expect(isContext(fail, path)).toBe(false);
+    expect(isContext(pass, path)).toBe(true);
+    expect(isContext(idle, path)).toBe(true);
+    expect(isContext({ ...fail, settled: true }, path)).toBe(true);
+  });
+});
+
+describe("tree subsections", () => {
+  const ck = (id: string, status: Status, since: number | null = null): ThreadNode => ({
+    ...thread(id, 1, [], status),
+    since: since === null ? null : T(since),
+  });
+  const split = (
+    ps: Group[],
+    o: { matched?: Set<string>; pins?: Set<string>; shut?: Set<string> } = {},
+  ): ReturnType<typeof subsections> =>
+    subsections(ps, "status", o.matched, [], o.pins ?? new Set(), o.shut ?? new Set());
+  const keys = (m: ReturnType<typeof subsections>, node: string) =>
+    (m.get(node) ?? []).map((s) => [s.key, s.count, ids(s.b.groups)]);
+  const p = () => project("p", [loose(ck("a", "working")), loose(ck("b", "idle")), loose(ck("c", "working"))]);
+
+  test("splits one project by facet value", () => {
+    const subs = split([p()]).get("p")!;
+    expect(keys(split([p()]), "p")).toEqual([
+      ["status:working", 2, ["t:a", "t:c"]],
+      ["status:idle", 1, ["t:b"]],
+    ]);
+    expect(subs[0]).toMatchObject({
+      label: "Working",
+      open: true,
+      at: "@status%3Aworking",
+      of: [{ facet: "status", value: "working" }],
+    });
+    expect(subs[0].b).toMatchObject({ id: "p", kind: "project" });
+  });
+  test("keeps the count of a shut subsection", () => {
+    const [working] = split([p()], { shut: new Set(["status:working"]) }).get("p")!;
+    expect(working).toMatchObject({ open: false, count: 2 });
+  });
+  test("a stack is one unit, placed by its counted members only", () => {
+    const stack = branch("s", [ck("x", "working"), settledT(ck("y", "idle")), ck("z", "done")], [], "st");
+    const q = project("p", [stack]);
+    expect(keys(split([q]), "p").map(([k]) => k)).toEqual(["status:working", "status:done"]);
+    expect(keys(split([q], { matched: new Set(["x"]) }), "p").map(([k]) => k)).toEqual(["status:working"]);
+  });
+  test("a nested group repeats in each subsection that holds a unit of it and drops when empty", () => {
+    const review = branch("rv", [], [loose(ck("a", "working")), loose(ck("b", "idle"))], undefined, "review");
+    const q = project("p", [review, loose(ck("c", "idle"))]);
+    const [working, idle] = split([q]).get("p")!;
+    expect(ids(working.b.groups)).toEqual(["rv"]);
+    expect(ids(working.b.groups[0].groups)).toEqual(["t:a"]);
+    expect(ids(idle.b.groups)).toEqual(["rv", "t:c"]);
+    expect(ids(idle.b.groups[0].groups)).toEqual(["t:b"]);
+    const lone = project("p", [
+      branch("rv", [], [loose(ck("a", "working"))], undefined, "review"),
+      loose(ck("c", "idle")),
+    ]);
+    expect(ids(split([lone]).get("p")![1].b.groups)).toEqual(["t:c"]);
+  });
+  test("a Linear tree splits each milestone and a group with no milestone, and leaves loose rows", () => {
+    const lin = (b: Group): Group => ({ ...b, linear: {} });
+    const m = (id: string, ts: ThreadNode[]) => lin(branch(id, ts, [], undefined, "milestone"));
+    const tree = [
+      lin(
+        branch(
+          "lp:a",
+          [],
+          [m("lm:1", [ck("a", "working"), ck("b", "idle")]), m("lm:2", [ck("c", "done")])],
+          undefined,
+          "linear-project",
+        ),
+      ),
+      lin(branch("lf:none", [ck("d", "working")], [], undefined, "no-project")),
+      lin(loose(ck("e", "working"))),
+    ];
+    const out = split(tree);
+    expect([...out.keys()]).toEqual(["lm:1", "lm:2", "lf:none"]);
+    expect(keys(out, "lm:1").map(([k]) => k)).toEqual(["status:working", "status:idle"]);
+    expect(keys(out, "lf:none").map(([k]) => k)).toEqual(["status:working"]);
+  });
+  test("a waiting subsection sorts its top-level items by the oldest Wait, pinned first", () => {
+    const q = project("p", [
+      loose(ck("a", "needs-input", 5)),
+      loose(ck("b", "needs-input", 2)),
+      loose(ck("c", "needs-input", 9)),
+    ]);
+    expect(ids(split([q]).get("p")![0].b.groups)).toEqual(["t:b", "t:a", "t:c"]);
+    expect(ids(split([q], { pins: new Set(["t:c"]) }).get("p")![0].b.groups)).toEqual(["t:c", "t:b", "t:a"]);
+  });
+
+  test("a waiting subsection sorts the units inside a nested group by Wait", () => {
+    const review = branch(
+      "rv",
+      [],
+      [loose(ck("a", "needs-input", 5)), loose(ck("b", "needs-input", 2))],
+      undefined,
+      "review",
+    );
+    const [sub] = split([project("p", [review])]).get("p")!;
+    expect(ids(sub.b.groups[0].groups)).toEqual(["t:b", "t:a"]);
+  });
+
+  describe("subLists", () => {
+    test("carries the subsection part in list keys and ids, and keeps the pinned part", () => {
+      const pins = new Set(["t:a"]);
+      const { projects, lists } = arrange([p()], {}, undefined, pins);
+      const extra = subLists(split(projects, { pins }), lists);
+      expect(extra.get("groups:p@status%3Aworking")).toEqual(["t:c@status%3Aworking"]);
+      expect(extra.get("groups:p@status%3Aworking#pin")).toEqual(["t:a@status%3Aworking"]);
+      expect(extra.get("groups:p@status%3Aidle")).toEqual(["t:b@status%3Aidle"]);
+      expect(extra.has("groups:p@status%3Aidle#pin")).toBe(false);
+    });
+    test("gives a waiting subsection no list", () => {
+      const q = project("p", [loose(ck("a", "needs-input", 1)), loose(ck("b", "needs-input", 2))]);
+      const { projects, lists } = arrange([q], {});
+      expect([...subLists(split(projects), lists)]).toEqual([]);
+    });
+  });
+
+  test("unAt cuts the last @ part, before a pinned mark", () => {
+    expect(unAt("groups:p@status%3Aworking")).toBe("groups:p");
+    expect(unAt("groups:p@status%3Aworking#pin")).toBe("groups:p#pin");
+    expect(unAt("stack:p:a@b@status%3Aidle")).toBe("stack:p:a@b");
+    expect(unAt("groups:p")).toBe("groups:p");
+  });
+  test("subHolding is the key of the first subsection that holds the thread", () => {
+    const q = project("p", [loose({ ...ck("a", "working"), children: [ck("s", "idle")] })]);
+    const subs = split([q]);
+    expect(subHolding(subs, "s")).toBe("status:working");
+    expect(subHolding(subs, "zz")).toBeNull();
   });
 });

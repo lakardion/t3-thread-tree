@@ -1915,7 +1915,7 @@ describe("Lineage groups", () => {
       expect(sec.units.map((u) => u.id)).toEqual(["t:root"]);
       const [u] = units;
       if (u.kind !== "thread") throw new Error("expected a thread unit");
-      expect(u.t.children.map((c) => [c.title, folds(c, sec.of)])).toEqual([
+      expect(u.t.children.map((c) => [c.title, folds(c, [sec.of])])).toEqual([
         ["a", false],
         ["b", true],
       ]);

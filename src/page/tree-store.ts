@@ -16,12 +16,16 @@ import {
   sequence,
   sortFlat,
   sortTree,
+  subLists,
+  subsections,
   type FlatItem,
   type GroupBy,
   type Layout,
   type OrderDiff,
-  type SectionOf,
+  type SectionPath,
   type SortBy,
+  type Sub,
+  type SubgroupBy,
 } from "./view.ts";
 
 const isPlain = (v: unknown): v is Record<string, unknown> => {
@@ -94,17 +98,23 @@ export type Cfg = {
   sortBy: SortBy;
   layout: Layout;
   groupBy: GroupBy;
+  /** The facet of the subsections, or off. In the tree, the subsections sit in each node. */
+  subgroupBy: SubgroupBy;
   /** The Watched label names, in Settings order: the sections of the Watched label facet. */
   labels: string[];
   pins: ReadonlySet<string>;
   freeze?: Freeze;
 };
 
-type Derived = { full: Arranged; view: Arranged & { flat?: FlatItem[]; matched: Set<string> } };
+type Derived = {
+  full: Arranged;
+  view: Arranged & { flat?: FlatItem[]; subs?: Map<string, Sub[]>; matched: Set<string> };
+};
 
 /**
  * The user order on the whole tree, then the view match, then the drag freeze. In the tree, `view.projects` is also sorted.
- * In the flat layout, `view.flat` is also set: the sorted units, with section headers when grouped.
+ * In the flat layout, `view.flat` is also set: the sorted units, with section headers when grouped. In the tree with a
+ * subgroup, `view.subs` holds the subsections of each node and `view.lists` the lists of their units.
  */
 export const pipeline = (ps: Group[], c: Cfg): Derived => {
   const tree = arrange(ps, c.orders);
@@ -121,17 +131,14 @@ export const pipeline = (ps: Group[], c: Cfg): Derived => {
       flatPinId,
       c.pins,
     );
-    const flat = sequence(units, c.groupBy, c.shutSections, matched, c.labels, c.pins);
+    const flat = sequence(units, c.groupBy, c.shutSections, matched, c.labels, c.pins, c.subgroupBy);
     return { full, view: { ...view, lists: flatLists(flat, c.pins), flat, matched } };
   }
-  return {
-    full,
-    view: {
-      ...view,
-      projects: c.sortBy === "updated" ? sortTree(view.projects, matched, c.pins) : view.projects,
-      matched,
-    },
-  };
+  const projects = c.sortBy === "updated" ? sortTree(view.projects, matched, c.pins) : view.projects;
+  if (c.subgroupBy === "off") return { full, view: { ...view, projects, matched } };
+  const subs = subsections(projects, c.subgroupBy, matched, c.labels, c.pins, c.shutSections);
+  const lists = new Map([...view.lists, ...subLists(subs, view.lists)]);
+  return { full, view: { ...view, projects, lists, subs, matched } };
 };
 
 /** The ids of the rendered rows and section headers, in order. */
@@ -256,9 +263,9 @@ const joins = (i: FlatItem, o?: FlatItem) =>
   i.kind === "thread" && o?.kind === "thread" && o.project.id === i.project.id;
 
 /** The corner classes and the section of each item of a flat list, from one pass. */
-export function flatFacts(items: FlatItem[]): Map<string, { corners: string; section: SectionOf | null }> {
-  const facts = new Map<string, { corners: string; section: SectionOf | null }>();
-  let section: SectionOf | null = null;
+export function flatFacts(items: FlatItem[]): Map<string, { corners: string; section: SectionPath | null }> {
+  const facts = new Map<string, { corners: string; section: SectionPath | null }>();
+  let section: SectionPath | null = null;
   items.forEach((i, at) => {
     facts.set(i.id, {
       corners: cn(!joins(i, items[at - 1]) && "rounded-tl-[8px]", !joins(i, items[at + 1]) && "rounded-bl-[8px]"),
