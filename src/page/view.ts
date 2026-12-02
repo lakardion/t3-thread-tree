@@ -124,9 +124,9 @@ export type OrderDiff = { moved: number; stable: Set<string> };
 /** Above this many moved rows a push commits with no transition. */
 export const MAX_MOVED = 60;
 
-/** The names that stay off in a transition, or `null` when the transition must not run. No diff is a user switch. */
-export const vtSkip = (diff?: OrderDiff): ReadonlySet<string> | null =>
-  !diff ? new Set() : diff.moved > MAX_MOVED ? null : new Set([...diff.stable].map((id) => vtName("t", id)));
+/** The names that stay off in a transition, or `null` when the transition must not run. */
+export const vtSkip = (diff: OrderDiff): ReadonlySet<string> | null =>
+  diff.moved > MAX_MOVED ? null : new Set([...diff.stable].map((id) => vtName("t", id)));
 
 /** The surfaces that sit above the rows: fixed or sticky elements and popper menus. */
 const LIFT = ".fixed, .sticky, [data-radix-popper-content-wrapper]";

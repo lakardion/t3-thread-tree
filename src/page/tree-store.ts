@@ -191,6 +191,8 @@ export function treeStore() {
   let lastRaw: string | undefined;
   let lastPush: string | null = null;
   let seq = 0;
+  /** Counts the committed first frames of a stream. */
+  let streams = 0;
   /** The config of the last render: a frame derives its view with it. */
   let latestCfg: Cfg | undefined;
   let cache: Entry[] = [];
@@ -213,6 +215,8 @@ export function treeStore() {
     },
     tree: () => current,
     lastPush: () => lastPush,
+    /** Changes with each committed first frame of a stream, so the rows of that frame show at once. */
+    streams: () => streams,
     /** The derived view of the current tree for `cfg`. */
     view: (cfg: Cfg): Derived => {
       latestCfg = cfg;
@@ -220,15 +224,18 @@ export function treeStore() {
     },
     /**
      * Opens the stream. A frame equal to the last one only sets the time of the last push. Another frame is shared with
-     * the current tree and derived once; its row order decides whether `transition` wraps the commit.
+     * the current tree and derived once; after the first frame, its row order decides whether `transition` wraps the
+     * commit.
      */
     connect: (o: {
       url: string;
       onState: (s: LiveState, lastPush: string | null) => void;
       transition: (change: () => void, diff: OrderDiff) => void;
       open?: () => EventSource;
-    }) =>
-      liveStream({
+    }) => {
+      /** The first frame of a stream may hold another grouping (a new URL), so it commits with no transition. */
+      let fresh = true;
+      return liveStream({
         open: o.open ?? (() => new EventSource(o.url)),
         onState: (s) => o.onState(s, lastPush),
         onBeat: () => (lastPush = new Date().toISOString()),
@@ -242,16 +249,20 @@ export function treeStore() {
           const next = share(prev, parsed);
           let diff: OrderDiff | undefined;
           if (latestCfg) diff = orderDiff(order(derive(prev, latestCfg)), order(derive(next, latestCfg)));
+          const first = fresh;
+          fresh = false;
           const commit = () => {
             if (id !== seq) return;
+            if (first) streams++;
             current = next;
             listeners.forEach((fn) => fn());
           };
           /** Only a change of the row order plays a transition; a push every second while a thread works does not. */
-          if (diff && diff.moved > 0 && prev && prev.conn !== "connecting") o.transition(commit, diff);
+          if (!first && diff && diff.moved > 0 && prev && prev.conn !== "connecting") o.transition(commit, diff);
           else commit();
         },
-      }),
+      });
+    },
   };
 }
 

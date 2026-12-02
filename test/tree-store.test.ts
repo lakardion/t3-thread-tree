@@ -368,6 +368,26 @@ describe("treeStore", () => {
     expect(h.store.lastPush()).not.toBeNull();
     h.conn.close();
   });
+
+  test("the first frame of a new stream on the same store commits without a transition", () => {
+    const h = setup();
+    h.push(sample());
+    h.store.view(cfg);
+    h.conn.close();
+    const source = { ...h.source, onmessage: null } as typeof h.source;
+    const conn = h.store.connect({
+      url: "/events?tree=linear",
+      open: () => source as unknown as EventSource,
+      onState: () => {},
+      transition: (change) => h.transitions.push(change),
+    });
+    const reordered = sample();
+    reordered.projects[0].groups[0].threads.reverse();
+    source.onmessage!({ data: JSON.stringify(reordered) });
+    expect(h.transitions).toHaveLength(0);
+    expect(h.store.tree()!.projects[0].groups[0].threads[0].id).toBe("b");
+    conn.close();
+  });
 });
 
 describe("flatFacts", () => {

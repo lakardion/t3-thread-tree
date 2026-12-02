@@ -336,9 +336,6 @@ describe("vtName", () => {
 
 describe("vtSkip", () => {
   const diff = (moved: number, keep: string[] = []) => ({ moved, stable: new Set(keep) });
-  test("a user switch with no diff skips no name", () => {
-    expect(vtSkip()).toEqual(new Set());
-  });
   test("more than the cap of moved rows skips the transition", () => {
     expect(vtSkip(diff(MAX_MOVED + 1))).toBeNull();
     expect(vtSkip(diff(MAX_MOVED))).toBeInstanceOf(Set);
