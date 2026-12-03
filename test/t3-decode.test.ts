@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 
 import {
+  decodeActivity,
   decodeDefinitionFiles,
   decodeItem,
   decodeListResult,
@@ -461,5 +462,52 @@ describe("decodeRunSteps", () => {
     expect(decodeRunSteps({ steps: [{ name: "" }, null, { name: "a", status: 1, threadId: "t" }] })).toEqual([
       { name: "a", status: "", threadId: "t" },
     ]);
+  });
+});
+
+describe("decodeActivity", () => {
+  const thread = (author: unknown, over: Record<string, unknown> = {}) => ({
+    isResolved: false,
+    comments: [{ author }],
+    ...over,
+  });
+  const ann = { login: "ann", name: "Ann", isBot: false };
+
+  test("counts per author, most first, with the name before the login", () => {
+    const got = decodeActivity({
+      reviewThreads: [thread({ login: "bob", name: null }), thread(ann), thread(ann)],
+    });
+    expect(got).toEqual({
+      count: 3,
+      by: [
+        { name: "Ann", count: 2 },
+        { name: "bob", count: 1 },
+      ],
+    });
+  });
+
+  test("a null author counts as ghost", () => {
+    expect(decodeActivity({ reviewThreads: [thread(null)] })).toEqual({ count: 1, by: [{ name: "ghost", count: 1 }] });
+  });
+
+  test("drops bot threads, resolved threads and threads with no comment", () => {
+    expect(
+      decodeActivity({
+        reviewThreads: [
+          thread({ ...ann, isBot: true }),
+          thread(ann, { isResolved: true }),
+          { isResolved: false, comments: [] },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  test("counts overview threads", () => {
+    expect(decodeActivity({ reviewThreads: [], overviewThreads: [thread(ann)] })?.count).toBe(1);
+  });
+
+  test("no threads, or a payload that is not an object, gives null", () => {
+    expect(decodeActivity({ reviewThreads: [] })).toBeNull();
+    expect(decodeActivity(null)).toBeNull();
   });
 });

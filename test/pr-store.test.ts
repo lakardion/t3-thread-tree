@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { labelStore } from "../src/server/labels.ts";
+import { prStore } from "../src/server/pr-store.ts";
 import type { Pr, Thread } from "../src/server/t3.ts";
 import type { Label } from "../src/shared/tree.ts";
 
@@ -25,26 +25,32 @@ const thread = (prs: Pr[], over: Partial<Thread> = {}): Thread =>
     ...over,
   }) as Thread;
 
-/** Each `detail` call waits on a promise the test settles. */
+/** Each `fetch` call waits on a promise the test settles. A labels store, with `of` named `labelsOf`. */
 function setup() {
   const calls: { ref: Ref; resolve: (a: Answer | "dropped") => void; reject: () => void }[] = [];
   const timers: { fn: () => void; ms: number }[] = [];
   let changes = 0;
-  const store = labelStore({
-    detail: (ref) =>
+  const inner = prStore<Label[]>({
+    fetch: (ref) =>
       new Promise((resolve, reject) => {
-        calls.push({ ref, resolve, reject });
+        calls.push({
+          ref,
+          resolve: (a) => resolve(a === "dropped" ? a : { value: a.labels, updatedAt: a.updatedAt }),
+          reject,
+        });
       }),
+    empty: [],
     onChange: () => changes++,
     later: (fn, ms) => timers.push({ fn, ms }),
   });
+  const store = { sync: inner.sync.bind(inner), labelsOf: inner.of };
   const flush = () => new Promise((r) => setTimeout(r, 0));
   return { store, calls, timers, changes: () => changes, flush };
 }
 
 const answer = (updatedAt = T1, labels = [RFR]): Answer => ({ labels, updatedAt });
 
-describe("labelStore", () => {
+describe("prStore", () => {
   test("the first snapshot calls each eligible PR once", async () => {
     const s = setup();
     s.store.sync([thread([pr(1), pr(2)])], true);
@@ -192,5 +198,21 @@ describe("labelStore", () => {
     const s = setup();
     s.store.sync([thread([pr(1, { host: "" }), pr(2, { repository: "" })])], true);
     expect(s.calls).toHaveLength(0);
+  });
+
+  test("an answer with no updatedAt never schedules the stale retry", async () => {
+    const timers: unknown[] = [];
+    let call!: (a: { value: number }) => void;
+    const store = prStore<number>({
+      fetch: () => new Promise((resolve) => (call = resolve)),
+      empty: 0,
+      onChange: () => {},
+      later: (fn) => timers.push(fn),
+    });
+    store.sync([thread([pr(1, { updatedAt: T2 })])], true);
+    call({ value: 1 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.of(pr(1))).toBe(1);
+    expect(timers).toHaveLength(0);
   });
 });

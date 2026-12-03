@@ -19,6 +19,9 @@ export type Status =
 
 export type Label = { name: string; color: string | null };
 
+/** Open review threads of a PR that a person started, counted per author. */
+export type OpenComments = { count: number; by: { name: string; count: number }[] };
+
 export type PrNode = {
   /** `owner/name`. */
   repository: string;
@@ -39,6 +42,8 @@ export type PrNode = {
   changedFiles: number | null;
   /** Only the labels the connection watches. */
   labels: Label[];
+  /** Unset: none known, or the PR gets none. */
+  comments?: OpenComments;
 };
 
 export type Detail = {

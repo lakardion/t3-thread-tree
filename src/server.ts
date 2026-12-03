@@ -21,7 +21,6 @@ import {
 import { catchUpService } from "./server/catch-up.ts";
 import { findRoutes } from "./server/find.ts";
 import { install, installRoutes, readInstall, startRefresh, workflowsDir } from "./server/install.ts";
-import { labelStore } from "./server/labels.ts";
 import { lastMessageRoutes } from "./server/last-message.ts";
 import { mayBeLaunched, needsScan, openLineage } from "./server/lineage.ts";
 import { fetchLinear } from "./server/linear-api.ts";
@@ -36,6 +35,7 @@ import {
   readPickFile,
 } from "./server/model.ts";
 import { gitRoot, lineageMembers, memberLink, prGraph, prGraphRoutes, type GraphCtx } from "./server/pr-graph.ts";
+import { prStore } from "./server/pr-store.ts";
 import { publisher } from "./server/publisher.ts";
 import { runItems } from "./server/runs.ts";
 import { checkCli, cliPath, projectChoices, sendService } from "./server/send.ts";
@@ -69,7 +69,16 @@ import { workflowRoutes } from "./server/workflows.ts";
 import { isGraphMember, type Scope } from "./shared/pr-graph-data.ts";
 import type { RuleId } from "./shared/rules.ts";
 import type { RunItem } from "./shared/runs.ts";
-import { allRuns, allThreads, parseLabels, parseLinear, type Conn, type Tree } from "./shared/tree.ts";
+import {
+  allRuns,
+  allThreads,
+  parseLabels,
+  parseLinear,
+  type Conn,
+  type Label,
+  type OpenComments,
+  type Tree,
+} from "./shared/tree.ts";
 import type { Field, Setting } from "./shared/workflow-start.ts";
 import type { InstallState } from "./shared/workflows-install.ts";
 
@@ -259,7 +268,8 @@ const treeFor = (
       settled,
       now: Date.now(),
       labels,
-      labelsOf: store.labelsOf,
+      labelsOf: store.of,
+      commentsOf: commentStore.of,
       linearOf: wantsLinear ? linearSource.of : undefined,
       catchUpOf: (id) => catchUp.of(id),
       lastMessagesOf: lineage.lastMessages,
@@ -283,9 +293,15 @@ const settledRows = settledProjection({
 });
 
 const active = () => [...views].some((c) => c.labels.length > 0);
-const store = labelStore({
-  detail: (r) =>
-    shell.detail(r).catch((e: Error) => (e.message === "T3 is not connected" ? "dropped" : Promise.reject(e))),
+const dropIfOffline = (e: Error) => (e.message === "T3 is not connected" ? "dropped" : Promise.reject(e));
+const store = prStore<Label[]>({
+  fetch: (r) => shell.detail(r).then((d) => ({ value: d.labels, updatedAt: d.updatedAt }), dropIfOffline),
+  empty: [],
+  onChange: () => changed(),
+});
+const commentStore = prStore<OpenComments | null>({
+  fetch: (r) => shell.activity(r).then((value) => ({ value }), dropIfOffline),
+  empty: null,
   onChange: () => changed(),
 });
 
@@ -414,6 +430,7 @@ const pub = publisher<Cfg, Topology, Tree>({
   prepare: () => {
     resolveSpawners();
     store.sync(threads.values(), active());
+    commentStore.sync(threads.values(), views.size > 0);
     syncLinear();
     if (gotSnapshot) syncLinks();
     return stackTopology(threads.values(), links);
@@ -721,6 +738,7 @@ const server = Bun.serve({
             views.add(cfg);
             resolveSpawners();
             if (labels.length) store.sync(threads.values(), true);
+            commentStore.sync(threads.values(), true);
             syncLinear();
             unsubscribe = pub.subscribe(cfg, emit);
           },
@@ -728,6 +746,7 @@ const server = Bun.serve({
             unsubscribe?.();
             views.delete(cfg);
             store.sync(threads.values(), active());
+            commentStore.sync(threads.values(), views.size > 0);
             syncLinear();
           },
         }),
