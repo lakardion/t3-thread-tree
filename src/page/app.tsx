@@ -183,7 +183,7 @@ import {
 } from "./prefs.ts";
 import { PhaseContext, Presence, QuietContext, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
-import { ProtoComments } from "./proto-pr-comments/slot.tsx";
+import { ProtoChipPip, ProtoComments } from "./proto-pr-comments/slot.tsx";
 import { ProtoSwitcher } from "./proto-pr-comments/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
@@ -1413,61 +1413,63 @@ const DragHandle = ({ handleRef, name }: { handleRef?: RefFn; name: string }) =>
 
 function PrChip({ p, className }: { p: PrNode; className?: string }) {
   return (
-    <Badge
-      variant="quiet"
-      size="chip"
-      className={cn(
-        "font-mono focus-visible:ring-0",
-        p.draft && "border-dashed",
-        "duration-300 motion-reduce:transition-none",
-        p.state === "merged" && "text-pr-merged",
-        p.state === "open" && !p.draft && "border-status-working-fg text-status-working-fg",
-        className,
-      )}
-      asChild
-    >
-      <a href={p.url} target="_blank" rel="noreferrer" title={p.draft ? `${p.state} · draft` : p.state}>
-        <Swap k={`${p.state}|${p.draft}`}>
-          <span className={cn(p.state === "closed" && "line-through")}>#{p.n}</span>
-        </Swap>
-        <Swap k={p.checks ?? ""}>
-          {p.checks === "passing" && (
-            <Mark title="Checks passing">
-              <span className="size-1.5 rounded-full bg-status-done" />
-            </Mark>
-          )}
-          {p.checks === "failing" && (
-            <Mark title="Checks failing">
-              <span className="size-1.5 rounded-full bg-status-failed" />
-            </Mark>
-          )}
-          {p.checks === "pending" && (
-            <Mark title="Checks pending">
-              <span className="size-1.5 rounded-full border border-status-needs-input" />
-            </Mark>
-          )}
-        </Swap>
-        <Swap k={p.review ?? ""}>
-          {p.review === "approved" && (
-            <Mark title="Approved">
-              <Check className="text-status-done" />
-            </Mark>
-          )}
-          {p.review === "changes-requested" && (
-            <Mark title="Changes requested">
-              <X className="text-status-failed" />
-            </Mark>
-          )}
-        </Swap>
-        <Swap k={p.conflicting ? "1" : ""}>
-          {p.conflicting && (
-            <Mark title="Merge conflict">
-              <TriangleAlert className="text-status-needs-input" />
-            </Mark>
-          )}
-        </Swap>
-      </a>
-    </Badge>
+    <span className={cn("relative inline-flex", className)}>
+      <Badge
+        variant="quiet"
+        size="chip"
+        className={cn(
+          "font-mono focus-visible:ring-0",
+          p.draft && "border-dashed",
+          "duration-300 motion-reduce:transition-none",
+          p.state === "merged" && "text-pr-merged",
+          p.state === "open" && !p.draft && "border-status-working-fg text-status-working-fg",
+        )}
+        asChild
+      >
+        <a href={p.url} target="_blank" rel="noreferrer" title={p.draft ? `${p.state} · draft` : p.state}>
+          <Swap k={`${p.state}|${p.draft}`}>
+            <span className={cn(p.state === "closed" && "line-through")}>#{p.n}</span>
+          </Swap>
+          <Swap k={p.checks ?? ""}>
+            {p.checks === "passing" && (
+              <Mark title="Checks passing">
+                <span className="size-1.5 rounded-full bg-status-done" />
+              </Mark>
+            )}
+            {p.checks === "failing" && (
+              <Mark title="Checks failing">
+                <span className="size-1.5 rounded-full bg-status-failed" />
+              </Mark>
+            )}
+            {p.checks === "pending" && (
+              <Mark title="Checks pending">
+                <span className="size-1.5 rounded-full border border-status-needs-input" />
+              </Mark>
+            )}
+          </Swap>
+          <Swap k={p.review ?? ""}>
+            {p.review === "approved" && (
+              <Mark title="Approved">
+                <Check className="text-status-done" />
+              </Mark>
+            )}
+            {p.review === "changes-requested" && (
+              <Mark title="Changes requested">
+                <X className="text-status-failed" />
+              </Mark>
+            )}
+          </Swap>
+          <Swap k={p.conflicting ? "1" : ""}>
+            {p.conflicting && (
+              <Mark title="Merge conflict">
+                <TriangleAlert className="text-status-needs-input" />
+              </Mark>
+            )}
+          </Swap>
+        </a>
+      </Badge>
+      <ProtoChipPip p={p} />
+    </span>
   );
 }
 

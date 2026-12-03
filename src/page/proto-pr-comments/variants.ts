@@ -18,6 +18,8 @@ export type Variant = {
   /** One line: the idea of this variant. */
   idea: string;
   Row: (props: RowProps) => ReactNode;
+  /** Optional mark drawn on one PR chip, for that PR's open comments. The chip wrapper is `relative`. */
+  Chip?: (props: { n: number; comments: OpenComment[] }) => ReactNode;
 };
 
 export type Entry = Variant & { model: "none" | "opus" | "sol" };

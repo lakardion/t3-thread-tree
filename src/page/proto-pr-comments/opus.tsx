@@ -38,37 +38,26 @@ const Initials = ({ a, className }: { a: Author; className?: string }) => (
   </span>
 );
 
-/**
- * A pip like an unread mark. With one PR it sits on that chip's corner; with more PRs the slot cannot tell which
- * chip it follows, so it stands beside them as a row mark.
- */
-function Pip({ t, comments }: RowProps) {
-  const list = all(comments);
-  if (!list.length) return null;
+/** A solid pip on the chip's top-right corner, like an unread mark. Opaque, so the chip border never shows through. */
+function ChipPip({ n, comments }: { n: number; comments: OpenComment[] }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label={label(list.length)}
-          className={cn(
-            "relative flex size-3 flex-none items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-6",
-            t.prs.length === 1 ? "-mt-4 -ml-3.5" : "-ml-1",
-          )}
-        >
-          <span className="size-1.5 rounded-full bg-muted-foreground/70 ring-2 ring-card transition-transform group-hover/row:scale-125 group-hover/row:bg-status-needs-input" />
-        </button>
+          aria-label={`#${n}: ${label(comments.length)}`}
+          className="absolute -top-1 -right-1 size-2.5 rounded-full bg-status-needs-input outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
       </TooltipTrigger>
       <TooltipContent side="bottom" className="text-left">
-        <div className="font-medium">{label(list.length)}</div>
-        {[...comments].map(([n, cs]) => (
-          <div key={n} className="opacity-80">
-            {t.prs.length > 1 && <span className="font-mono">#{n} · </span>}
-            {authors(cs)
-              .map(([a, k]) => (k > 1 ? `${who(a)} ×${k}` : who(a)))
-              .join(", ")}
-          </div>
-        ))}
+        <div className="font-medium">
+          #{n} · {label(comments.length)}
+        </div>
+        <div className="opacity-80">
+          {authors(comments)
+            .map(([a, k]) => (k > 1 ? `${who(a)} ×${k}` : who(a)))
+            .join(", ")}
+        </div>
       </TooltipContent>
     </Tooltip>
   );
@@ -226,8 +215,9 @@ export const variants: Variant[] = [
   {
     key: "o1",
     name: "Corner pip",
-    idea: "A grey pip on the PR chip's corner, like an unread mark; it warms on row hover and names the reviewers in a tooltip.",
-    Row: Pip,
+    idea: "An amber pip on the corner of each PR chip with open comments, like an unread mark; its tooltip names the reviewers.",
+    Row: () => null,
+    Chip: ChipPip,
   },
   {
     key: "o2",
