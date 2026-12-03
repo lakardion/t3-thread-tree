@@ -552,18 +552,32 @@ const DetailSchema = obj({
 
 const ActivityThread = obj({
   isResolved: B,
+  nextCommentsCursor: S,
   comments: listOf(obj({ author: obj({ isBot: B, login: S, name: S }) })),
 });
-const ActivitySchema = obj({ reviewThreads: listOf(ActivityThread), overviewThreads: listOf(ActivityThread) });
+const ActivitySchema = obj({
+  author: obj({ login: S }),
+  reviewThreads: listOf(ActivityThread),
+  overviewThreads: listOf(ActivityThread),
+});
 
-/** The unresolved threads whose first comment is not from a bot, counted per author, most first. Null when there are none. */
+/**
+ * The unresolved threads not started by a bot whose last comment from a person is not from the PR author,
+ * counted per author of that last comment, most first. A thread with unsent comments always counts.
+ * Null when there are none.
+ */
 export function decodeActivity(raw: unknown): OpenComments | null {
   const a = v.parse(ActivitySchema, raw);
+  const me = a.author.login;
+  const isMe = (c: { author: { login: string | null } }) => me !== null && c.author.login === me;
   const counts = new Map<string, number>();
   for (const t of [...a.reviewThreads, ...a.overviewThreads]) {
     const first = t.comments[0];
     if (t.isResolved !== false || !first || first.author.isBot === true) continue;
-    const name = first.author.name ?? first.author.login ?? "ghost";
+    const people = t.comments.filter((c) => c.author.isBot !== true);
+    if (t.nextCommentsCursor === null && isMe(people.at(-1)!)) continue;
+    const { author } = people.findLast((c) => !isMe(c)) ?? first;
+    const name = author.name ?? author.login ?? "ghost";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   if (counts.size === 0) return null;

@@ -225,12 +225,12 @@ _Avoid_: tracked label, filter label
 A small mark in a thread row that shows a **Watched label** on one of the row's PRs, for example `ready-for-review`.
 _Avoid_: label tag, label chip
 
-**Open review comment**:
-A review thread that no one has resolved, and whose first comment is not from a bot. T3 gives it with the PR activity.
-_Avoid_: unresolved comment, pending comment
+**Unanswered review comment**:
+A review thread that no one has resolved, whose first comment is not from a bot, and whose last comment from a person is not from the PR author. A reply from the PR author answers it. A later comment from a reviewer makes it unanswered again.
+_Avoid_: open review comment, unresolved comment, pending comment
 
 **Comment pip**:
-A small amber dot on the corner of a PR chip. It shows that the PR has **Open review comments**. Its tooltip lists the reviewers.
+A small amber dot on the corner of a PR chip. It shows that the PR has **Unanswered review comments**. Its tooltip lists the people who wait for a reply.
 _Avoid_: comment badge, comment dot
 
 ### Catch-up and models

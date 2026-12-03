@@ -94,7 +94,7 @@ const LABELS: Record<number, { name: string; color: string }[]> = {
   4202: [RFR],
 };
 
-/** Open review comments per PR: several reviewers on 2088 and 5110, a single comment on 3001. */
+/** Unanswered review comments per PR: several reviewers on 2088 and 5110, a single comment on 3001. */
 const COMMENTS: Record<number, OpenComments> = {
   2088: {
     count: 5,
