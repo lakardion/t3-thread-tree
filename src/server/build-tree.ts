@@ -13,6 +13,7 @@ import {
   type CatchUp,
   type Detail,
   type Label,
+  type OpenComments,
   type LinearIssue,
   type MapInfo,
   type PrNode,
@@ -85,6 +86,8 @@ export type BuildInput = {
   /** Watched label names. Empty: no PR gets labels. */
   labels?: string[];
   labelsOf?: (p: Thread["prs"][number]) => Label[] | undefined;
+  /** Open review comments of a PR. Unset: no PR gets any. */
+  commentsOf?: (p: Thread["prs"][number]) => OpenComments | null | undefined;
   /** Linear data of an issue key. Unset: no node gets Linear data. */
   linearOf?: (key: string) => LinearIssue | undefined;
   /** The Catch-up of a thread. Unset: no node gets one. */
@@ -121,7 +124,7 @@ const stackMembers = (t: Thread) =>
     ...stackPrs(t),
     ...t.prs.filter((p) => STACK_SOURCES.has(p.source) && p.state !== "closed").flatMap((p) => p.stackSlots ?? []),
   ]);
-export const prNode = (p: Thread["prs"][number], labels: Label[]): PrNode => {
+export const prNode = (p: Thread["prs"][number], labels: Label[], comments?: OpenComments | null): PrNode => {
   const pos = p.stackSlots?.indexOf(p.n) ?? -1;
   return {
     repository: p.repository,
@@ -141,6 +144,7 @@ export const prNode = (p: Thread["prs"][number], labels: Label[]): PrNode => {
     deletions: p.deletions,
     changedFiles: p.changedFiles,
     labels,
+    ...(comments && { comments }),
   };
 };
 /** The `t3code://` link of a thread. */
@@ -475,7 +479,7 @@ function prepare(input: BuildInput) {
       ...(slot >= 0 && { slot }),
       prs: t.prs
         .filter((p) => p.source !== "stack" && p.source !== "stack-dismissed")
-        .map((p) => prNode(p, labelsFor(t, p))),
+        .map((p) => prNode(p, labelsFor(t, p), t.settledAt || p.state !== "open" ? null : input.commentsOf?.(p))),
       detail: {
         ...detailOf(t, now, all),
         launchedBy: null,

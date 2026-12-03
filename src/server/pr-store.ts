@@ -1,9 +1,9 @@
-/** PR labels from T3, one `pullRequests.detail` call per snapshot change. Holds state but no socket: the call is injected. */
-import type { Label } from "../shared/tree.ts";
+/** One value per PR from T3, one call per snapshot change. Holds state but no socket: the call is injected. */
 import type { Pr, Thread } from "./t3.ts";
 
 type Ref = { projectId: string; host: string; repository: string; number: number };
-type Answer = { labels: Label[]; updatedAt: string };
+/** `updatedAt` is the snapshot time the value reflects. Without it, the stale retry does not run. */
+type Answer<T> = { value: T; updatedAt?: string };
 type Item = { key: string; retry: boolean };
 
 const MAX_CALLS = 4;
@@ -13,14 +13,16 @@ const keyOf = (p: Pr) => `${p.host} ${p.repository} ${p.n}`;
 /** Epoch ms; an empty time sorts before any real one. */
 const time = (s: string) => (s ? Date.parse(s) : -Infinity);
 
-export function labelStore(opts: {
+export function prStore<T>(opts: {
   /** Resolves `"dropped"` for a call lost to a socket close; rejects for a failed call. */
-  detail: (ref: Ref) => Promise<Answer | "dropped">;
+  fetch: (ref: Ref) => Promise<Answer<T> | "dropped">;
+  /** What `of` holds before the first answer. A first answer equal to it is no change. */
+  empty: T;
   onChange: () => void;
   later?: (fn: () => void, ms: number) => unknown;
 }) {
   const later = opts.later ?? setTimeout;
-  const labels = new Map<string, Label[]>();
+  const values = new Map<string, T>();
   /** Snapshot `updatedAt` of the last answer, also a failed one. */
   const seen = new Map<string, string>();
   let latest = new Map<string, { ref: Ref; updatedAt: string }>();
@@ -44,23 +46,23 @@ export function labelStore(opts: {
       if (!entry) continue;
       const started = entry.updatedAt;
       inFlight.add(key);
-      opts.detail(entry.ref).then(
+      opts.fetch(entry.ref).then(
         (res) => done(key, started, retry, res),
         () => done(key, started, retry, null),
       );
     }
   };
 
-  const done = (key: string, started: string, retry: boolean, res: Answer | "dropped" | null) => {
+  const done = (key: string, started: string, retry: boolean, res: Answer<T> | "dropped" | null) => {
     inFlight.delete(key);
     if (res !== "dropped") {
       seen.set(key, started);
       if (res) {
-        if (JSON.stringify(res.labels) !== JSON.stringify(labels.get(key) ?? [])) {
-          labels.set(key, res.labels);
+        if (JSON.stringify(res.value) !== JSON.stringify(values.get(key) ?? opts.empty)) {
+          values.set(key, res.value);
           opts.onChange();
         }
-        if (!retry && time(res.updatedAt) < time(started))
+        if (!retry && res.updatedAt !== undefined && time(res.updatedAt) < time(started))
           later(() => {
             enqueue(key, true);
             pump();
@@ -92,6 +94,6 @@ export function labelStore(opts: {
       if (active) for (const [key, { updatedAt }] of latest) if (seen.get(key) !== updatedAt) enqueue(key);
       pump();
     },
-    labelsOf: (p: Pr): Label[] | undefined => labels.get(keyOf(p)),
+    of: (p: Pr): T | undefined => values.get(keyOf(p)),
   };
 }

@@ -88,6 +88,7 @@ import {
   parseLinear,
   type Group,
   type LinearKeyState,
+  type OpenComments,
   type PrNode,
   type ThreadNode,
   type Tree,
@@ -1409,7 +1410,40 @@ const DragHandle = ({ handleRef, name }: { handleRef?: RefFn; name: string }) =>
     </Button>
   );
 
-function PrChip({ p, className }: { p: PrNode; className?: string }) {
+const commentsLabel = (n: number) => `${n} open review comment${n === 1 ? "" : "s"}`;
+
+/** The page-colored ring cuts the pip from the chip border. */
+function CommentPip({ n, comments }: { n: number; comments: OpenComments }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={`#${n}: ${commentsLabel(comments.count)}`}
+          className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-status-needs-input ring-2 ring-background transition-[box-shadow,scale] duration-200 outline-none group-hover/row:scale-150 group-hover/row:not-focus-visible:ring-0 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        />
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="text-left">
+        <div className="font-medium">
+          #{n} · {commentsLabel(comments.count)}
+        </div>
+        <div className="opacity-80">
+          {comments.by.map((b) => (b.count > 1 ? `${b.name} ×${b.count}` : b.name)).join(", ")}
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** `className` goes on the wrapper, so a hidden chip hides its pip too. */
+const PrChip = ({ p, className }: { p: PrNode; className?: string }) => (
+  <span className={cn("relative inline-flex", className)}>
+    <PrBadge p={p} />
+    {p.comments && <CommentPip n={p.n} comments={p.comments} />}
+  </span>
+);
+
+function PrBadge({ p }: { p: PrNode }) {
   return (
     <Badge
       variant="quiet"
@@ -1420,7 +1454,6 @@ function PrChip({ p, className }: { p: PrNode; className?: string }) {
         "duration-300 motion-reduce:transition-none",
         p.state === "merged" && "text-pr-merged",
         p.state === "open" && !p.draft && "border-status-working-fg text-status-working-fg",
-        className,
       )}
       asChild
     >

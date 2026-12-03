@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import * as v from "valibot";
 
-import type { Conn, Label, PrNode } from "../shared/tree.ts";
+import type { Conn, Label, OpenComments, PrNode } from "../shared/tree.ts";
 
 export const USERDATA = process.env.T3_USERDATA ?? join(homedir(), ".t3", "userdata");
 
@@ -550,6 +550,27 @@ const DetailSchema = obj({
   baseBranch: S,
 });
 
+const ActivityThread = obj({
+  isResolved: B,
+  comments: listOf(obj({ author: obj({ isBot: B, login: S, name: S }) })),
+});
+const ActivitySchema = obj({ reviewThreads: listOf(ActivityThread), overviewThreads: listOf(ActivityThread) });
+
+/** The unresolved threads whose first comment is not from a bot, counted per author, most first. Null when there are none. */
+export function decodeActivity(raw: unknown): OpenComments | null {
+  const a = v.parse(ActivitySchema, raw);
+  const counts = new Map<string, number>();
+  for (const t of [...a.reviewThreads, ...a.overviewThreads]) {
+    const first = t.comments[0];
+    if (t.isResolved !== false || !first || first.author.isBot === true) continue;
+    const name = first.author.name ?? first.author.login ?? "ghost";
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  const by = [...counts].map(([name, count]) => ({ name, count })).toSorted((x, y) => y.count - x.count);
+  return { count: by.reduce((n, b) => n + b.count, 0), by };
+}
+
 export const readEnvironmentId = async (): Promise<string> =>
   (await Bun.file(join(USERDATA, "environment-id")).text()).trim();
 
@@ -733,6 +754,10 @@ export function connectShell(opts: {
         head: d.headBranch,
         base: d.baseBranch,
       };
+    },
+    /** The open review comments of one PR, fresh from the host. */
+    async activity(ref: { projectId: string; host: string; repository: string; number: number }) {
+      return decodeActivity(await request("pullRequests.activity", { ...ref, allowStale: false }));
     },
     /** The PRs of one project that match `query`, any state. */
     list: async (projectId: string, query: string) =>

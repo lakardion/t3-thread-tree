@@ -948,6 +948,32 @@ describe("labels", () => {
   });
 });
 
+describe("commentsOf", () => {
+  const open = { count: 2, by: [{ name: "Ann", count: 2 }] };
+  const linked = { ...pr(7, "created"), repository: "org/repo" };
+  const prsOf = (over: Over, raw: Record<string, unknown> = {}, settled = false) =>
+    build([shell("a", "SHOP-1 x", { pullRequests: [linked], ...raw })], {}, { settled, ...over })[0].threads[0].prs;
+
+  test("a PR gets its open comments", () => {
+    expect(prsOf({ commentsOf: () => open })[0].comments).toEqual(open);
+  });
+
+  test("no answer, no comments, or a settled thread gives no field", () => {
+    expect(prsOf({})[0]).not.toHaveProperty("comments");
+    expect(prsOf({ commentsOf: () => null })[0]).not.toHaveProperty("comments");
+    const raw = { settledAt: "2026-11-12T09:00:00.000Z" };
+    expect(prsOf({ commentsOf: () => open }, raw, true)[0]).not.toHaveProperty("comments");
+  });
+
+  test("a merged PR gives no field", () => {
+    const merged = { ...linked, snapshot: { ...linked.snapshot, state: "merged" } };
+    const [p] = build([shell("a", "SHOP-1 x", { pullRequests: [merged] })], {}, { commentsOf: () => open })[0]
+      .threads[0].prs;
+    expect(p.state).toBe("merged");
+    expect(p).not.toHaveProperty("comments");
+  });
+});
+
 describe("linearOf", () => {
   const ISSUE = {
     project: { id: "p", name: "Checkout", url: "https://linear.app/w/project/checkout" },

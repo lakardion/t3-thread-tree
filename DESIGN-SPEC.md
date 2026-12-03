@@ -462,6 +462,9 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 | Blue text and border         | `state` is `open`, not draft            |
 | Text in `--pr-merged`        | `state` is `merged`                     |
 | Text struck through, muted   | `state` is `closed`                     |
+| Comment pip                  | The PR has open review comments         |
+
+The Comment pip is an 8 px circle in `--status-needs-input` on the top-right corner of the chip. A 2 px ring in the page color cuts it from the chip border. On row hover the ring goes to 0 and the pip scales to 150% in 200 ms. With reduced motion, there is no transition. The tooltip has two lines: "#2102 · 2 open review comments", then the reviewers as "name ×count", most comments first.
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 

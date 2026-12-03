@@ -19,7 +19,7 @@ import type { LocalConfig, LocalState, ModelPick } from "../src/shared/model.ts"
 import { parseScope, type GroupGraphPart, type PrGraphData } from "../src/shared/pr-graph-data.ts";
 import { prId } from "../src/shared/pr-graph.ts";
 import type { RuleId } from "../src/shared/rules.ts";
-import { type CatchUp, parseLabels, type LinearIssue } from "../src/shared/tree.ts";
+import { type CatchUp, parseLabels, type LinearIssue, type OpenComments } from "../src/shared/tree.ts";
 import type { InstallState } from "../src/shared/workflows-install.ts";
 import { decodeStress, decodeThreads, stressConfig, stressData, stressStep } from "./stress.ts";
 
@@ -92,6 +92,26 @@ const LABELS: Record<number, { name: string; color: string }[]> = {
   3004: [RFR],
   3010: [RFR],
   4202: [RFR],
+};
+
+/** Open review comments per PR: several reviewers on 2088 and 5110, a single comment on 3001. */
+const COMMENTS: Record<number, OpenComments> = {
+  2088: {
+    count: 5,
+    by: [
+      { name: "Ana Ruiz", count: 3 },
+      { name: "Sam Okafor", count: 1 },
+      { name: "lee-w", count: 1 },
+    ],
+  },
+  3001: { count: 1, by: [{ name: "Sam Okafor", count: 1 }] },
+  5110: {
+    count: 3,
+    by: [
+      { name: "Ana Ruiz", count: 2 },
+      { name: "Priya Nair", count: 1 },
+    ],
+  },
 };
 
 /** A four-PR stack spread over four issue keys. */
@@ -510,6 +530,7 @@ const projectsFor = (
       now,
       labels,
       labelsOf: (p) => LABELS[p.n],
+      commentsOf: (p) => COMMENTS[p.n],
       catchUpOf: (id) => CATCH_UP[id],
       lastMessagesOf: (ids) => new Map(ids.map((id) => [id, lastMessage(id)])),
       linearOf: wantsLinear ? (key) => LINEAR[key] : undefined,
