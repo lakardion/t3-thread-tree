@@ -184,6 +184,7 @@ import {
 } from "./prefs.ts";
 import { PhaseContext, Presence, QuietContext, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
+import { PrototypeSwitcher } from "./prototype/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
 import { Reveal, revealRow } from "./reveal.tsx";
@@ -4379,6 +4380,7 @@ const root = import.meta.hot ? (import.meta.hot.data.root ??= createRoot(contain
 root.render(
   <>
     <App />
+    <PrototypeSwitcher />
     {DevOverlay && (
       <Suspense fallback={null}>
         <DevOverlay />
