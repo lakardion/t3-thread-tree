@@ -86,7 +86,7 @@ export type BuildInput = {
   /** Watched label names. Empty: no PR gets labels. */
   labels?: string[];
   labelsOf?: (p: Thread["prs"][number]) => Label[] | undefined;
-  /** Open review comments of a PR. Unset: no PR gets any. */
+  /** Unanswered review comments of a PR. Unset: no PR gets any. */
   commentsOf?: (p: Thread["prs"][number]) => OpenComments | null | undefined;
   /** Linear data of an issue key. Unset: no node gets Linear data. */
   linearOf?: (key: string) => LinearIssue | undefined;

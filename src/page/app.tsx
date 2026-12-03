@@ -1410,7 +1410,7 @@ const DragHandle = ({ handleRef, name }: { handleRef?: RefFn; name: string }) =>
     </Button>
   );
 
-const commentsLabel = (n: number) => `${n} open review comment${n === 1 ? "" : "s"}`;
+const commentsLabel = (n: number) => `${n} unanswered review comment${n === 1 ? "" : "s"}`;
 
 /** The page-colored ring cuts the pip from the chip border. */
 function CommentPip({ n, comments }: { n: number; comments: OpenComments }) {

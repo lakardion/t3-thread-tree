@@ -502,6 +502,45 @@ describe("decodeActivity", () => {
     ).toBeNull();
   });
 
+  test("a thread whose last comment from a person is from the PR author is answered", () => {
+    const bot = { login: "ci", name: null, isBot: true };
+    expect(
+      decodeActivity({
+        author: { login: "me" },
+        reviewThreads: [
+          { isResolved: false, comments: [{ author: ann }, { author: { login: "me" } }, { author: bot }] },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  test("a reviewer comment after the PR author's reply counts for that reviewer", () => {
+    const bob = { login: "bob", name: "Bob", isBot: false };
+    expect(
+      decodeActivity({
+        author: { login: "me" },
+        reviewThreads: [
+          { isResolved: false, comments: [{ author: ann }, { author: { login: "me" } }, { author: bob }] },
+        ],
+      }),
+    ).toEqual({ count: 1, by: [{ name: "Bob", count: 1 }] });
+  });
+
+  test("a thread with more comments than T3 sent counts, even when the PR author wrote last", () => {
+    expect(
+      decodeActivity({
+        author: { login: "me" },
+        reviewThreads: [
+          { isResolved: false, nextCommentsCursor: "c", comments: [{ author: ann }, { author: { login: "me" } }] },
+        ],
+      }),
+    ).toEqual({ count: 1, by: [{ name: "Ann", count: 1 }] });
+  });
+
+  test("a null author does not match a PR with no author", () => {
+    expect(decodeActivity({ author: null, reviewThreads: [thread(null)] })?.count).toBe(1);
+  });
+
   test("counts overview threads", () => {
     expect(decodeActivity({ reviewThreads: [], overviewThreads: [thread(ann)] })?.count).toBe(1);
   });
