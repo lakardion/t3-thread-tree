@@ -38,7 +38,7 @@ const Initials = ({ a, className }: { a: Author; className?: string }) => (
   </span>
 );
 
-/** A solid pip on the chip's top-right corner, like an unread mark. Opaque, so the chip border never shows through. */
+/** A solid pip on the chip's top-right corner, like an unread mark. A page-colored ring cuts it from the chip border and shrinks away on row hover. */
 function ChipPip({ n, comments }: { n: number; comments: OpenComment[] }) {
   return (
     <Tooltip>
@@ -46,7 +46,7 @@ function ChipPip({ n, comments }: { n: number; comments: OpenComment[] }) {
         <button
           type="button"
           aria-label={`#${n}: ${label(comments.length)}`}
-          className="absolute -top-1 -right-1 size-2.5 rounded-full bg-status-needs-input outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-status-needs-input ring-2 ring-background transition-shadow duration-200 outline-none group-hover/row:ring-0 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         />
       </TooltipTrigger>
       <TooltipContent side="bottom" className="text-left">
