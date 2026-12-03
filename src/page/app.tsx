@@ -183,6 +183,8 @@ import {
 } from "./prefs.ts";
 import { PhaseContext, Presence, QuietContext, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
+import { ProtoComments } from "./proto-pr-comments/slot.tsx";
+import { ProtoSwitcher } from "./proto-pr-comments/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
 import { Reveal, revealRow } from "./reveal.tsx";
@@ -1788,6 +1790,7 @@ const ThreadRow = memo(function ThreadRow({
             {t.prs.slice(0, 2).map((p, i) => (
               <PrChip key={p.n} p={p} className={cn(i > 0 && "max-slim:hidden")} />
             ))}
+            <ProtoComments t={t} />
             {t.prs.length > 1 && (
               <Button
                 variant="quiet"
@@ -3907,6 +3910,7 @@ function App() {
   return (
     /** A tooltip covers the row above, so a hoverable one stays open while the pointer moves up. */
     <TooltipProvider disableHoverableContent>
+      <ProtoSwitcher />
       <title>{tabTitle(tabCount)}</title>
       <link rel="icon" type="image/svg+xml" href={favicon(appIcon, tabCount)} />
       <header className="mb-3.5 flex flex-none flex-wrap items-center gap-x-4 gap-y-3 text-muted-foreground max-compact:gap-x-2">
