@@ -261,6 +261,7 @@ const PINS_KEY = "thread-tree:pins";
 const SETTLED_KEY = "thread-tree:settled";
 const RULES_KEY = "thread-tree:rules";
 const PROJECT_NAMES_KEY = "thread-tree:project-names";
+const PROJECT_EDGES_KEY = "thread-tree:project-edges";
 const STATUS_TEXT_KEY = "thread-tree:status-text";
 const THEME_KEY = "thread-tree:theme";
 const CLI_KEY = "thread-tree:cli";
@@ -1030,6 +1031,8 @@ type PanelProps = LinearProps &
     setFindEnterShows: (v: boolean) => void;
     projectNames: boolean;
     setProjectNames: (v: boolean) => void;
+    projectEdges: boolean;
+    setProjectEdges: (v: boolean) => void;
     canReset: boolean;
     resetOrder: () => void;
     theme: Theme;
@@ -1136,6 +1139,9 @@ function SettingsPanel(p: PanelProps) {
           </Row>
           <Row label="Show project names in rows" htmlFor="project-names">
             <Switch id="project-names" checked={p.projectNames} onCheckedChange={p.setProjectNames} />
+          </Row>
+          <Row label="Show project color on rows" htmlFor="project-edges">
+            <Switch id="project-edges" checked={p.projectEdges} onCheckedChange={p.setProjectEdges} />
           </Row>
           <Row label="Drag-and-drop order">
             <Button variant="outline" size="sm" disabled={!p.canReset} onClick={p.resetOrder}>
@@ -1262,6 +1268,8 @@ const Matched = createContext<ReadonlySet<string> | undefined>(undefined);
 const matchedThreads = (b: Group, m: ReadonlySet<string> | undefined) => allThreads(b).filter((t) => !m || m.has(t.id));
 /** Whether rows show the project name next to its icon. */
 const ProjectNames = createContext(true);
+/** Whether flat, PR stack and Settled rows show the project-color edge. */
+const ProjectEdges = createContext(true);
 /** The section path that holds the row. Null outside one. */
 const Section = createContext<SectionPath | null>(null);
 /** The subsections of the tree by node id, empty with no Subgroup by, and the fold of one: its key and its header stop. */
@@ -1683,6 +1691,7 @@ const ThreadRow = memo(function ThreadRow({
   const { open, toggle, show } = useContext(Details);
   const section = useContext(Section);
   const projectNames = useContext(ProjectNames);
+  const edge = useContext(ProjectEdges) ? project : undefined;
   const dim = (matched !== undefined && !matched.has(t.id)) || (section !== null && isContext(t, section));
   const linear = useContext(Linear);
   const sendTo = useContext(SendTo);
@@ -1697,9 +1706,9 @@ const ThreadRow = memo(function ThreadRow({
     <Collapsible asChild open={!end && open.has(t.id)} onOpenChange={() => toggle(t.id)}>
       <li
         ref={ref}
-        className={cn("my-px", project && "border-l-[3px] pl-1", corners)}
+        className={cn("my-px", edge && "border-l-[3px] pl-1", corners)}
         data-vt={vtName("t", t.id)}
-        style={{ borderLeftColor: project && projectHex(project.label) }}
+        style={{ borderLeftColor: edge && projectHex(edge.label) }}
       >
         <div
           className="thread-row group/row flex min-h-9 min-w-0 items-center gap-x-2 rounded-[8px] px-2 py-1 text-[13px] leading-5 max-phone:flex-wrap"
@@ -1899,6 +1908,7 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
   const section = useContext(Section);
   const { closed, toggle } = useContext(Folds);
   const { t, sort, inStack, nested, project, corners } = p;
+  const edge = useContext(ProjectEdges) ? project : undefined;
   const matched = useContext(Matched);
   if (t.map)
     return (
@@ -1915,10 +1925,10 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
             Row={NodeRow}
             Rail={MapRail}
             liRef={ref}
-            liClass={cn(project && "border-l-[3px] pl-1", corners)}
+            liClass={cn(edge && "border-l-[3px] pl-1", corners)}
             /** A map thread row names its own transition; two elements with one name abort it. */
             liVt={t.map!.header ? vtName("t", t.id) : undefined}
-            liStyle={{ borderLeftColor: project && projectHex(project.label) }}
+            liStyle={{ borderLeftColor: edge && projectHex(edge.label) }}
             handle={!inStack && !nested && <DragHandle handleRef={handleRef} name={t.map!.name} />}
             pin={p.pin === undefined ? rowPin("lineage", pinIdOf(t), inStack || nested) : p.pin}
           />
@@ -1935,9 +1945,9 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
           dim={matched !== undefined && !matched.has(t.id)}
           Row={NodeRow}
           liRef={ref}
-          liClass={cn(project && "border-l-[3px] pl-1", corners)}
+          liClass={cn(edge && "border-l-[3px] pl-1", corners)}
           liVt={vtName("t", t.id)}
-          liStyle={{ borderLeftColor: project && projectHex(project.label) }}
+          liStyle={{ borderLeftColor: edge && projectHex(edge.label) }}
           handle={!inStack && !nested && <DragHandle handleRef={handleRef} name={t.title || t.id} />}
           pin={p.pin === undefined ? rowPin("run", pinIdOf(t), inStack || nested) : p.pin}
         />
@@ -2475,6 +2485,7 @@ const StackRail = memo(function StackRail({
   const tip = headerTip(groupTime(run, useContext(Matched)));
   const rowProject = useContext(RowProject);
   const projectPath = project?.path ?? rowProject;
+  const edge = useContext(ProjectEdges) ? project : undefined;
   const start = stackPoint(stops.flatMap((s) => s.p ?? []));
   const fit = useFit(start);
   const render = (ref: RefFn, handleRef?: RefFn) => (
@@ -2483,13 +2494,13 @@ const StackRail = memo(function StackRail({
         ref={ref}
         className={cn(
           "relative my-1 rounded-[10px] border border-dashed border-border",
-          project && "border-l-[3px]",
+          edge && "border-l-[3px]",
           className,
         )}
         data-vt={vtName("s", run[0].id)}
         style={{
-          borderLeftColor: project && projectHex(project.label),
-          borderLeftStyle: project && "solid",
+          borderLeftColor: edge && projectHex(edge.label),
+          borderLeftStyle: edge && "solid",
         }}
       >
         <div
@@ -3114,6 +3125,7 @@ function App() {
   const [rules, setRules] = usePref(RULES_KEY, ruleList());
   const rulesQuery = rulesParam(rules);
   const [projectNames, setProjectNames] = usePref(PROJECT_NAMES_KEY, flag(true));
+  const [projectEdges, setProjectEdges] = usePref(PROJECT_EDGES_KEY, flag(true));
   const [statusText, setStatusText] = usePref(STATUS_TEXT_KEY, flag(true));
   const [keyHints, setKeyHints] = usePref(KEY_HINTS_KEY, flag(true));
   const [findEnterShows, setFindEnterShows] = usePref(FIND_ENTER_SHOWS_KEY, flag(false));
@@ -4129,100 +4141,110 @@ function App() {
               <Details value={details}>
                 <Matched value={view.matched}>
                   <ProjectNames value={projectNames}>
-                    <Linear value={linear}>
-                      <Watched value={labels}>
-                        <QuietContext value={quiet}>
-                          <Lists value={sortBy === "updated" ? NO_LISTS : view.lists}>
-                            <div
-                              className={cn(
-                                !connecting && tree.conn !== "up" && "grayscale",
-                                projects?.length === 0 && "flex flex-1 flex-col",
-                              )}
-                              data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
-                              data-status-text={statusText ? undefined : "off"}
-                            >
-                              {projects?.length === 0 && (
-                                <EmptyList
-                                  kind={full.projects.length > 0 ? "match" : "none"}
-                                  view={currentView.name}
-                                  showAll={currentView.id === "all" ? undefined : () => setViewPref(ALL)}
-                                  clearFilter={modified ? clearTweaks : undefined}
-                                />
-                              )}
-                              {projects && projects.length > 0 ? (
-                                <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
-                                  <ul ref={setFlatList} className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}>
-                                    <SendTo value={sendToApi}>
-                                      <OpenGraph value={openGraphFrom}>
-                                        <WorkflowStarter value={workflowStarter}>
-                                          <Folds value={foldApi}>
-                                            <Subs value={subsApi}>
-                                              <Pins value={pinApi}>
-                                                {layout === "flat" ? (
-                                                  <WindowedFlat
-                                                    key="flat"
-                                                    items={view.flat ?? []}
-                                                    list={flatList}
-                                                    scroller={listRef}
-                                                    ref={flatWindow}
-                                                  >
-                                                    {(i) => (
-                                                      <FlatRow
-                                                        i={i}
-                                                        corners={facts.get(i.id)?.corners ?? ""}
-                                                        section={facts.get(i.id)?.section ?? null}
-                                                        closed={closed}
-                                                        toggle={toggle}
-                                                        fold={fold}
-                                                        toggleSection={toggleSection}
-                                                      />
-                                                    )}
-                                                  </WindowedFlat>
-                                                ) : (
-                                                  <Presence key="tree" items={projects} keyOf={(p) => p.id}>
-                                                    {(p) => (
-                                                      <ProjectBlock b={p} closed={closed} toggle={toggle} fold={fold} />
-                                                    )}
-                                                  </Presence>
-                                                )}
-                                              </Pins>
-                                            </Subs>
-                                          </Folds>
-                                        </WorkflowStarter>
-                                      </OpenGraph>
-                                    </SendTo>
-                                  </ul>
-                                </Card>
-                              ) : projects === undefined ? (
-                                <>
-                                  <p className="mb-2 text-sm text-muted-foreground" role="status">
-                                    Connecting to T3…
-                                  </p>
-                                  <Card
-                                    className="gap-0 rounded-[12px] py-0 shadow-none"
-                                    aria-busy="true"
-                                    aria-label="Loading threads"
-                                  >
-                                    <CardContent className="flex flex-col gap-0.5 p-1.5">
-                                      {[0, 1, 2].map((i) => (
-                                        <Skeleton key={i} className="h-9 rounded-[8px] motion-reduce:animate-none" />
-                                      ))}
-                                    </CardContent>
+                    <ProjectEdges value={projectEdges}>
+                      <Linear value={linear}>
+                        <Watched value={labels}>
+                          <QuietContext value={quiet}>
+                            <Lists value={sortBy === "updated" ? NO_LISTS : view.lists}>
+                              <div
+                                className={cn(
+                                  !connecting && tree.conn !== "up" && "grayscale",
+                                  projects?.length === 0 && "flex flex-1 flex-col",
+                                )}
+                                data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
+                                data-status-text={statusText ? undefined : "off"}
+                              >
+                                {projects?.length === 0 && (
+                                  <EmptyList
+                                    kind={full.projects.length > 0 ? "match" : "none"}
+                                    view={currentView.name}
+                                    showAll={currentView.id === "all" ? undefined : () => setViewPref(ALL)}
+                                    clearFilter={modified ? clearTweaks : undefined}
+                                  />
+                                )}
+                                {projects && projects.length > 0 ? (
+                                  <Card className="gap-0 overflow-clip rounded-[12px] px-2 py-0 shadow-none">
+                                    <ul
+                                      ref={setFlatList}
+                                      className={cn("m-0 list-none p-0", layout === "flat" && "p-1")}
+                                    >
+                                      <SendTo value={sendToApi}>
+                                        <OpenGraph value={openGraphFrom}>
+                                          <WorkflowStarter value={workflowStarter}>
+                                            <Folds value={foldApi}>
+                                              <Subs value={subsApi}>
+                                                <Pins value={pinApi}>
+                                                  {layout === "flat" ? (
+                                                    <WindowedFlat
+                                                      key="flat"
+                                                      items={view.flat ?? []}
+                                                      list={flatList}
+                                                      scroller={listRef}
+                                                      ref={flatWindow}
+                                                    >
+                                                      {(i) => (
+                                                        <FlatRow
+                                                          i={i}
+                                                          corners={facts.get(i.id)?.corners ?? ""}
+                                                          section={facts.get(i.id)?.section ?? null}
+                                                          closed={closed}
+                                                          toggle={toggle}
+                                                          fold={fold}
+                                                          toggleSection={toggleSection}
+                                                        />
+                                                      )}
+                                                    </WindowedFlat>
+                                                  ) : (
+                                                    <Presence key="tree" items={projects} keyOf={(p) => p.id}>
+                                                      {(p) => (
+                                                        <ProjectBlock
+                                                          b={p}
+                                                          closed={closed}
+                                                          toggle={toggle}
+                                                          fold={fold}
+                                                        />
+                                                      )}
+                                                    </Presence>
+                                                  )}
+                                                </Pins>
+                                              </Subs>
+                                            </Folds>
+                                          </WorkflowStarter>
+                                        </OpenGraph>
+                                      </SendTo>
+                                    </ul>
                                   </Card>
-                                </>
-                              ) : null}
-                              {settled && projects && (
-                                <SendTo value={sendToApi}>
-                                  <WorkflowStarter value={workflowStarter}>
-                                    <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
-                                  </WorkflowStarter>
-                                </SendTo>
-                              )}
-                            </div>
-                          </Lists>
-                        </QuietContext>
-                      </Watched>
-                    </Linear>
+                                ) : projects === undefined ? (
+                                  <>
+                                    <p className="mb-2 text-sm text-muted-foreground" role="status">
+                                      Connecting to T3…
+                                    </p>
+                                    <Card
+                                      className="gap-0 rounded-[12px] py-0 shadow-none"
+                                      aria-busy="true"
+                                      aria-label="Loading threads"
+                                    >
+                                      <CardContent className="flex flex-col gap-0.5 p-1.5">
+                                        {[0, 1, 2].map((i) => (
+                                          <Skeleton key={i} className="h-9 rounded-[8px] motion-reduce:animate-none" />
+                                        ))}
+                                      </CardContent>
+                                    </Card>
+                                  </>
+                                ) : null}
+                                {settled && projects && (
+                                  <SendTo value={sendToApi}>
+                                    <WorkflowStarter value={workflowStarter}>
+                                      <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
+                                    </WorkflowStarter>
+                                  </SendTo>
+                                )}
+                              </div>
+                            </Lists>
+                          </QuietContext>
+                        </Watched>
+                      </Linear>
+                    </ProjectEdges>
                   </ProjectNames>
                 </Matched>
               </Details>
@@ -4250,6 +4272,8 @@ function App() {
           setFindEnterShows={setFindEnterShows}
           projectNames={projectNames}
           setProjectNames={setProjectNames}
+          projectEdges={projectEdges}
+          setProjectEdges={setProjectEdges}
           canReset={Object.keys(orders).length + Object.keys(linearOrders).length > 0}
           resetOrder={resetOrder}
           theme={theme}
