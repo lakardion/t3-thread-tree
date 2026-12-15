@@ -5,8 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
-import { FIND_KEY, MAC, SAVE_AS_KEY, SAVE_KEY, SEND_KEY, UNDO_KEY } from "./find.tsx";
+import { FIND_KEY, SAVE_AS_KEY, SAVE_KEY, SEND_KEY, UNDO_KEY } from "./find.tsx";
 import type { KeyPlace } from "./keys.ts";
+import { MAC } from "./platform.ts";
 
 /** One key line: the caps, split on spaces, and what they do. */
 export type KeyLine = [keys: string, action: string];
@@ -120,14 +121,14 @@ export const KEY_GROUPS: { place: KeyPlace; label: string; keys: KeyLine[] }[] =
     place: "app",
     label: "Desktop app",
     keys: [
-      [MAC ? "⌥⌘U" : "Ctrl+Alt+U", "Show, focus, hide Up next"],
+      [MAC ? "⌥⌘U" : "Win+Alt+U", "Show, focus, hide Up next"],
       [mod("W"), "Close window"],
       [mod(","), "Settings"],
     ],
   },
 ];
 
-/** The Page keys, for the Alt/Option hold legend. */
+/** The Page keys, for the hold legend. */
 export const PAGE_KEYS = KEY_GROUPS[0].keys;
 
 const DESKTOP: KeyPlace[] = ["upNext", "app"];

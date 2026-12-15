@@ -4,6 +4,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
 import { holdRule } from "./key-hints.ts";
+import { WIN } from "./platform.ts";
 
 /** A key hint: hidden until the hold, floats over its host. */
 export function Hint({
@@ -14,12 +15,12 @@ export function Hint({
   return <Kbd aria-hidden data-hint={surface} size="sm" className={cn("key-hint", className)} {...props} />;
 }
 
-/** Marks the page with `data-key-hints` while the user holds Alt/Option. Does nothing when off or on touch. */
+/** Marks the page with `data-key-hints` while the user holds the hold key: Control on Windows, Alt/Option elsewhere. Does nothing when off or on touch. */
 export function useKeyHints(on: boolean) {
   useEffect(() => {
     if (!on || matchMedia("(hover: none), (pointer: coarse)").matches) return;
     const root = document.documentElement;
-    const rule = holdRule((v) => root.toggleAttribute("data-key-hints", v));
+    const rule = holdRule(WIN ? "Control" : "Alt", (v) => root.toggleAttribute("data-key-hints", v));
     const opts = { capture: true };
     addEventListener("keydown", rule.down, opts);
     addEventListener("keyup", rule.up, opts);

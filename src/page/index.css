@@ -332,7 +332,7 @@
   }
 }
 
-/* Key hints: float over the page, never take space, show only on the Alt/Option hold. Unlayered so `display: none` beats the `Kbd` utilities. */
+/* Key hints: float over the page, never take space, show only while the user holds the hold key. Unlayered so `display: none` beats the `Kbd` utilities. */
 .key-hint {
   display: none;
   position: absolute;
