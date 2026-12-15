@@ -177,6 +177,7 @@ describe("parseRelease", () => {
       version: "0.2.0",
       url,
       zip: null,
+      exe: null,
       notes: "",
     });
   });
@@ -188,12 +189,23 @@ describe("parseRelease", () => {
     ];
     expect(parseRelease({ tag_name: "v0.2.0", html_url: url, assets })?.zip).toBe(zip);
   });
+  test("reads the Windows installer", () => {
+    const exe = "https://github.com/lakardion/t3-thread-tree/releases/download/v0.2.0/app-x64-setup.exe";
+    const assets = [
+      { name: "app-arm64.dmg", browser_download_url: exe.replace(".exe", ".dmg") },
+      { name: "app-arm64-mac.zip", browser_download_url: exe.replace(".exe", ".zip") },
+      { name: "app-x64-setup.exe", browser_download_url: exe },
+    ];
+    expect(parseRelease({ tag_name: "v0.2.0", html_url: url, assets })?.exe).toBe(exe);
+  });
   test("rejects a bad payload", () => {
     expect(parseRelease({ html_url: url })).toBeNull();
     expect(parseRelease({ tag_name: "v0.2.0", html_url: "https://example.com/x" })).toBeNull();
     expect(parseRelease(null)).toBeNull();
     const assets = [{ name: "a.zip", browser_download_url: "https://example.com/a.zip" }];
     expect(parseRelease({ tag_name: "v0.2.0", html_url: url, assets })).toBeNull();
+    const exeAssets = [{ name: "a.exe", browser_download_url: "https://example.com/a.exe" }];
+    expect(parseRelease({ tag_name: "v0.2.0", html_url: url, assets: exeAssets })).toBeNull();
   });
 });
 
@@ -210,6 +222,7 @@ const found = {
   version: "0.2.0",
   url: "https://github.com/a/b/releases/tag/v0.2.0",
   zip: "https://github.com/a/b/x.zip",
+  exe: null as string | null,
   notes: "",
 };
 
@@ -236,24 +249,52 @@ describe("shouldCheck", () => {
 
 describe("afterCheck", () => {
   test("sets a newer release", () => {
-    const next = afterCheck(idle, found, "0.1.5", NOW, true);
+    const next = afterCheck(idle, found, "0.1.5", NOW, true, false);
     expect(next).toMatchObject({ checking: false, checkFailed: false, checkedAt: new Date(NOW).toISOString() });
     expect(next.release).toEqual({ version: "0.2.0", canInstall: true });
   });
   test("cannot install a release with no zip, or from source", () => {
-    expect(afterCheck(idle, { ...found, zip: null }, "0.1.5", NOW, true).release?.canInstall).toBe(false);
-    expect(afterCheck(idle, found, "0.1.5", NOW, false).release?.canInstall).toBe(false);
+    expect(afterCheck(idle, { ...found, zip: null }, "0.1.5", NOW, true, false).release?.canInstall).toBe(false);
+    expect(afterCheck(idle, found, "0.1.5", NOW, false, false).release?.canInstall).toBe(false);
+  });
+  test("on macOS, an installer with no zip cannot install", () => {
+    const exe = "https://github.com/a/b/x.exe";
+    expect(afterCheck(idle, { ...found, zip: null, exe }, "0.1.5", NOW, true, false).release?.canInstall).toBe(false);
+  });
+  describe("on Windows", () => {
+    const exe = "https://github.com/a/b/x.exe";
+    const win = { ...found, zip: null, exe };
+    test("drops a release with no installer, also a known one", () => {
+      const known = { ...idle, release: { version: "0.2.0", canInstall: true } };
+      expect(afterCheck(idle, found, "0.1.5", NOW, true, true).release).toBeNull();
+      expect(afterCheck(known, found, "0.1.5", NOW, true, true).release).toBeNull();
+    });
+    test("clears a failed install when no release is left, keeps a running one", () => {
+      const failed = { ...idle, install: { stage: "failed" as const, error: "x" } };
+      const downloading = { ...idle, install: { stage: "downloading" as const, progress: null } };
+      expect(afterCheck(failed, found, "0.1.5", NOW, true, true).install).toBeNull();
+      expect(afterCheck(downloading, found, "0.1.5", NOW, true, true).install).toEqual(downloading.install);
+      expect(afterCheck(failed, win, "0.1.5", NOW, true, true).install).toEqual(failed.install);
+    });
+    test("installs from the installer alone, but not from source", () => {
+      expect(afterCheck(idle, win, "0.1.5", NOW, true, true).release).toEqual({ version: "0.2.0", canInstall: true });
+      expect(afterCheck(idle, win, "0.1.5", NOW, false, true).release?.canInstall).toBe(false);
+    });
   });
   test("clears the release when it is not newer", () => {
     const known = { ...idle, release: { version: "0.2.0", canInstall: true } };
-    expect(afterCheck(known, found, "0.2.0", NOW, true).release).toBeNull();
+    expect(afterCheck(known, found, "0.2.0", NOW, true, false).release).toBeNull();
   });
   test("a failed check keeps the release and the last good time", () => {
     const known = { ...idle, checking: true, checkedAt: "t", release: { version: "0.2.0", canInstall: true } };
-    expect(afterCheck(known, "failed", "0.1.5", NOW, true)).toEqual({ ...known, checking: false, checkFailed: true });
+    expect(afterCheck(known, "failed", "0.1.5", NOW, true, false)).toEqual({
+      ...known,
+      checking: false,
+      checkFailed: true,
+    });
   });
   test("a later good reply clears checkFailed", () => {
-    expect(afterCheck({ ...idle, checkFailed: true }, found, "0.1.5", NOW, true).checkFailed).toBe(false);
+    expect(afterCheck({ ...idle, checkFailed: true }, found, "0.1.5", NOW, true, false).checkFailed).toBe(false);
   });
 });
 
