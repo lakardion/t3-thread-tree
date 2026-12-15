@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  parseBadgeImage,
   parseBounds,
   parseNeedsYou,
   parseNotify,
@@ -76,6 +77,26 @@ describe("parseOpenNext", () => {
   test("rejects a number and a too-long string", () => {
     expect(parseOpenNext(1)).toBeUndefined();
     expect(parseOpenNext("x".repeat(501))).toBeUndefined();
+  });
+});
+
+describe("parseBadgeImage", () => {
+  const prefix = "data:image/png;base64,";
+  const url = (n: number) => prefix + "A".repeat(n - prefix.length);
+  test("accepts a PNG data URL and null", () => {
+    expect(parseBadgeImage(`${prefix}iVBORw0KGgo=`)).toBe(`${prefix}iVBORw0KGgo=`);
+    expect(parseBadgeImage(null)).toBeNull();
+  });
+  test("accepts 16 384 characters and rejects 16 385", () => {
+    expect(parseBadgeImage(url(16_384))).toBe(url(16_384));
+    expect(parseBadgeImage(url(16_385))).toBeUndefined();
+  });
+  test("rejects another type, another scheme, trailing text and a non-string", () => {
+    expect(parseBadgeImage("data:image/jpeg;base64,AAAA")).toBeUndefined();
+    expect(parseBadgeImage("https://example.com/a.png")).toBeUndefined();
+    expect(parseBadgeImage(`${prefix}AAAA<script>`)).toBeUndefined();
+    expect(parseBadgeImage(1)).toBeUndefined();
+    expect(parseBadgeImage(undefined)).toBeUndefined();
   });
 });
 

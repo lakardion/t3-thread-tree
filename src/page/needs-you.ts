@@ -23,6 +23,9 @@ export const hasCatchUpLine = (t: Pick<ThreadNode, "status" | "catchUp">) => !!t
 export const needsYouTip = (c: Counts): string =>
   c.needYou === 0 ? "" : `${c.needYou} need you${c.yourTurn > 0 ? ` (${c.yourTurn} your turn)` : ""}`;
 
+/** The text of the Taskbar badge: `null` at 0, the count up to 9, `9+` above. */
+export const badgeText = (n: number): string | null => (n === 0 ? null : n > 9 ? "9+" : String(n));
+
 /** The header counts over all threads of the tree, nested threads included. Each run item needs the user. `yourTurn` is a part of `needYou`. */
 export function countHeader(projects: Group[], runs: RunItem[] = []): Counts {
   const c: Counts = { needYou: runs.length, working: 0, yourTurn: 0, stopped: 0 };
@@ -151,9 +154,12 @@ export const remember = <T extends { id: string; since: string | null }>(
 /** The tab title, with the count of threads that need the user when it is not 0. */
 export const tabTitle = (n: number): string => (n > 0 ? `(${n}) Thread tree` : "Thread tree");
 
+/** The colors of the dot on the tab icon and of the Taskbar badge. */
+export const SIGNAL = { fill: "#f59e0b", ink: "#141c1a" };
+
 /** The app icon as a data URL, with an amber dot in the top-right corner when `n` is not 0. */
 export const favicon = (svg: string, n: number): string => {
-  const dot = '<circle cx="800" cy="224" r="200" fill="#f59e0b" stroke="#141c1a" stroke-width="48"/>';
+  const dot = `<circle cx="800" cy="224" r="200" fill="${SIGNAL.fill}" stroke="${SIGNAL.ink}" stroke-width="48"/>`;
   const out = n > 0 ? svg.replace("</svg>", `${dot}</svg>`) : svg;
   return `data:image/svg+xml,${encodeURIComponent(out)}`;
 };

@@ -62,6 +62,11 @@ export type NeedsYouThread = v.InferOutput<typeof NeedsYouList>[number];
 /** The bridge payload of `setOpenNext`: the title of the next thread, or `null` with none. */
 export const OpenNextTitle = v.nullable(v.pipe(v.string(), v.maxLength(500)));
 
+/** The bridge payload of `setBadgeImage`: a PNG data URL of at most 16 384 characters, or `null` to clear. */
+export const BadgeImage = v.nullable(
+  v.pipe(v.string(), v.maxLength(16_384), v.regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/)),
+);
+
 /** The bridge payload of `setUpNext`: the Open next queue, as the Up next window shows it. Unknown keys are dropped. */
 export const UpNextList = v.object({
   rows: v.pipe(
@@ -147,6 +152,8 @@ export type DesktopBridge = {
   installUpdate(): void;
   openRelease(): void;
   setUpNext(list: UpNext): void;
+  /** The Taskbar badge on Windows; `null` clears it. */
+  setBadgeImage(dataUrl: string | null): void;
   /** Returns a function that removes this listener only. */
   onOpenThread(cb: (id: string) => void): () => void;
   /** The app menu "Settings…" item. Returns a function that removes this listener only. */

@@ -67,7 +67,7 @@
     "files": [
       "dist/desktop/*.cjs",
       "assets/trayTemplate*.png",
-      "assets/icon.png",
+      "assets/tray*.ico",
       "!node_modules"
     ],
     "mac": {

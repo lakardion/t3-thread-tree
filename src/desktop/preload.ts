@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   installUpdate: () => ipcRenderer.send("installUpdate"),
   openRelease: () => ipcRenderer.send("openRelease"),
   setUpNext: (list) => ipcRenderer.send("setUpNext", list),
+  setBadgeImage: (dataUrl) => ipcRenderer.send("setBadgeImage", dataUrl),
   onOpenThread: (cb) => {
     const listener = (_event: unknown, id: string) => cb(id);
     ipcRenderer.on("openThread", listener);

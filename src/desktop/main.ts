@@ -17,6 +17,7 @@ import {
   Menu,
   type MenuItemConstructorOptions,
   nativeImage,
+  type NativeImage,
   Notification,
   screen,
   shell,
@@ -42,6 +43,7 @@ import {
   upNextCycle,
 } from "./runtime.ts";
 import {
+  parseBadgeImage,
   parseBounds,
   parseNeedsYou,
   parseNotify,
@@ -73,6 +75,8 @@ let upNextList: UpNext = { rows: [], targetId: null };
 let origin: string | undefined;
 /** Kept referenced so the menu-bar icon is not garbage-collected. */
 let tray: Tray | undefined;
+/** The Taskbar badge on Windows, or `null` with none. */
+let badge: NativeImage | null = null;
 /** What the menus and the page show about updates. */
 let updateState: UpdateState = {
   version: app.getVersion(),
@@ -91,7 +95,12 @@ const UP_NEXT_KEY = WIN ? "Super+Alt+U" : "Alt+CommandOrControl+U";
  * Hides the menu bar of every window on Windows. The menu stays set, so its accelerators work.
  * Not `autoHideMenuBar`: Alt would show the bar.
  */
-if (WIN) app.on("browser-window-created", (_, win) => win.setMenuBarVisibility(false));
+if (WIN)
+  app.on("browser-window-created", (_, win) => {
+    win.setMenuBarVisibility(false);
+    /** At logoff or shutdown, the close handlers must not keep the windows. */
+    win.on("session-end", () => (quitting = true));
+  });
 const LATEST_RELEASE = "https://api.github.com/repos/lakardion/t3-thread-tree/releases/latest";
 
 const dataFile = (name: string) => join(app.getPath("userData"), name);
@@ -239,6 +248,8 @@ function openWindow(base: string) {
     },
   }));
   win.once("ready-to-show", () => win.show());
+  /** Windows makes a new taskbar button for a window that shows again, so the badge goes back on. */
+  if (WIN) win.on("show", setOverlay);
   /** Close hides the window so the tree keeps running. A fullscreen window leaves fullscreen first. */
   win.on("close", (e) => {
     save("window.json", win.getNormalBounds());
@@ -515,6 +526,13 @@ function openSettings() {
   window?.webContents.send("openSettings");
 }
 
+/** Puts the Taskbar badge on the main window; clears it when `badge` is `null`. */
+function setOverlay() {
+  window?.setOverlayIcon(badge, badge ? `${needsYou.length} need you` : "");
+}
+
+const trayIconPath = (name: string) => join(app.getAppPath(), "assets", name);
+
 function setMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -561,7 +579,7 @@ function setMenu() {
 function setTrayMenu() {
   if (!tray) return;
   tray.setTitle(needsYou.length ? String(needsYou.length) : "", { fontType: "monospacedDigit" });
-  /** Windows has no tray title or badge, so the tooltip shows the count. */
+  /** Windows has no tray title, so the tooltip shows the count. */
   if (WIN) tray.setToolTip(needsYou.length ? `${app.name}: ${needsYou.length} need you` : app.name);
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -578,6 +596,7 @@ function setTrayMenu() {
       ...(needsYou.length ? [{ type: "separator" } as const] : []),
       { label: "Open tree", click: showWindow },
       upNextItem(),
+      ...(WIN ? [{ label: "Settings…", click: openSettings }] : []),
       { type: "separator" },
       ...toggles(),
       ...updateItems(),
@@ -597,9 +616,13 @@ async function main() {
   /** Must equal the electron-builder appId (default `com.electron.<package name>`) for Windows notifications. */
   if (WIN) app.setAppUserModelId("com.electron.t3-thread-tree");
   /** A black template image is invisible on a dark Windows taskbar. */
-  tray = new Tray(nativeImage.createFromPath(join(app.getAppPath(), "assets", WIN ? "icon.png" : "trayTemplate.png")));
+  tray = new Tray(nativeImage.createFromPath(trayIconPath(WIN ? "tray.ico" : "trayTemplate.png")));
   tray.setToolTip(app.name);
-  if (WIN) tray.on("click", showWindow);
+  /** The second press of a double click gives the focus back to the taskbar, so `click` alone is not enough. */
+  if (WIN) {
+    tray.on("click", showWindow);
+    tray.on("double-click", showWindow);
+  }
   setMenus();
   if (app.isPackaged) {
     void runCheck(true);
@@ -614,7 +637,20 @@ async function main() {
     }
     needsYou = list;
     app.setBadgeCount(list.length);
+    if (WIN) tray?.setImage(trayIconPath(list.length ? "tray-dot.ico" : "tray.ico"));
     setTrayMenu();
+  });
+  ipcMain.on("setBadgeImage", (event, raw: unknown) => {
+    if (event.sender !== window?.webContents) return;
+    const dataUrl = parseBadgeImage(raw);
+    if (dataUrl === undefined) {
+      log("bad setBadgeImage payload");
+      return;
+    }
+    if (!WIN) return;
+    const image = dataUrl ? nativeImage.createFromDataURL(dataUrl) : null;
+    badge = image && !image.isEmpty() ? image : null;
+    setOverlay();
   });
   ipcMain.on("setOpenNext", (event, raw: unknown) => {
     if (event.sender !== window?.webContents) return;

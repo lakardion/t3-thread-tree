@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import * as v from "valibot";
 
 import {
+  BadgeImage,
   NeedsYouList,
   type NeedsYouThread,
   NotifyList,
@@ -52,6 +53,12 @@ export function parseNotify(raw: unknown): NotifyEvent[] | null {
 /** The "Open next" title: a string, `null` for none, or `undefined` when `raw` is bad. */
 export function parseOpenNext(raw: unknown): string | null | undefined {
   const result = v.safeParse(OpenNextTitle, raw);
+  return result.success ? result.output : undefined;
+}
+
+/** The Taskbar badge image: a PNG data URL, `null` to clear, or `undefined` when `raw` is bad. */
+export function parseBadgeImage(raw: unknown): string | null | undefined {
+  const result = v.safeParse(BadgeImage, raw);
   return result.success ? result.output : undefined;
 }
 

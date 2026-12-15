@@ -3,23 +3,46 @@ import { useEffect, useRef } from "react";
 import type { RunItem } from "../shared/runs.ts";
 import type { Linear, ThreadNode, Tree } from "../shared/tree.ts";
 import {
+  badgeText,
   HOLD_MS,
   holdNew,
   needsYouThreads,
   noMemory,
   notifyEvents,
   releaseHeld,
+  SIGNAL,
   upNextList,
   type Held,
   type NotifyMemory,
 } from "./needs-you.ts";
+import { WIN } from "./platform.ts";
 
 type Item = ThreadNode | RunItem;
 
+/** The Taskbar badge as a PNG data URL: an amber circle with the count in it. `null` at 0 or with no 2D context. */
+function badgeImage(count: number): string | null {
+  const text = badgeText(count);
+  if (!text) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = SIGNAL.fill;
+  ctx.beginPath();
+  ctx.arc(16, 16, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = SIGNAL.ink;
+  ctx.font = `600 ${text.length > 1 ? 21 : 26}px "Segoe UI", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 16, 17);
+  return canvas.toDataURL("image/png");
+}
+
 /**
- * Keeps the Desktop app in step with the page: the menu-bar "Open next" title, the Up next window, the Needs-you list
- * and the notifications. It also runs `openNext`, `openThread` and `openSettings` when the Desktop app asks. In the Browser version it
- * does nothing.
+ * Keeps the Desktop app in step with the page: the menu-bar "Open next" title, the Up next window, the Needs-you list,
+ * the Taskbar badge on Windows and the notifications. It also runs `openNext`, `openThread` and `openSettings` when the
+ * Desktop app asks. In the Browser version it does nothing.
  */
 export function useDesktopSync(o: {
   tree: Tree | null;
@@ -67,6 +90,7 @@ export function useDesktopSync(o: {
     if (key === sentNeedsYou.current) return;
     sentNeedsYou.current = key;
     window.desktopBridge.setNeedsYou(list);
+    if (WIN) window.desktopBridge.setBadgeImage(badgeImage(list.length));
   }, [tree]);
 
   const lastNotified = useRef<NotifyMemory>(noMemory);
