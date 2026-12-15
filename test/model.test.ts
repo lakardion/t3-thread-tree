@@ -310,6 +310,8 @@ describe("appleSchema", () => {
 });
 
 describe("Apple model", () => {
+  /** The fake helper is a `/bin/sh` script, which Windows cannot run. */
+  const WIN = process.platform === "win32";
   const dir = mkdtempSync(join(tmpdir(), "apple-model-"));
   const helper = join(dir, "apple-model");
   const stdinFile = join(dir, "stdin");
@@ -329,7 +331,7 @@ describe("Apple model", () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   describe("offered", () => {
-    test("available gives apple after the CLIs and before local", async () => {
+    test.skipIf(WIN)("available gives apple after the CLIs and before local", async () => {
       fake(check('{"available":true,"contextSize":4096}'));
       const all = await models().offered();
       const i = all.findIndex((o) => o.id === "apple");
@@ -358,7 +360,7 @@ describe("Apple model", () => {
     test("a null helper hides apple", async () => {
       expect(await ids(models(null))).not.toContain("apple");
     });
-    test("the check runs on each call", async () => {
+    test.skipIf(WIN)("the check runs on each call", async () => {
       const m = models();
       fake(check('{"available":false,"reason":"modelNotReady"}'));
       expect(await ids(m)).not.toContain("apple");
@@ -367,7 +369,12 @@ describe("Apple model", () => {
     });
   });
 
-  describe("run", () => {
+  test("a missing helper gives the spawn error", async () => {
+    expect(await run(models(join(dir, "gone")))).toMatchObject({ error: "Cannot start the Apple model helper." });
+    expect(await run(models(null))).toMatchObject({ error: "Cannot start the Apple model helper." });
+  });
+
+  describe.skipIf(WIN)("run", () => {
     test("sends the guide, input and transformed schema on stdin", async () => {
       fake(runs('{"answer":{"did":"d","ask":"a","options":[],"doneLike":false}}'));
       await run();
@@ -424,10 +431,6 @@ describe("Apple model", () => {
     test("a crash gives the exit code and the stderr tail", async () => {
       fake(runs("", 2, "cat > /dev/null; echo boom >&2"));
       expect(await run()).toMatchObject({ error: "The Apple model helper exited with code 2.", detail: "boom\n" });
-    });
-    test("a missing helper gives the spawn error", async () => {
-      expect(await run(models(join(dir, "gone")))).toMatchObject({ error: "Cannot start the Apple model helper." });
-      expect(await run(models(null))).toMatchObject({ error: "Cannot start the Apple model helper." });
     });
     test("timeout", async () => {
       fake("exec sleep 5");

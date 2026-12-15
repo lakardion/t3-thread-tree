@@ -28,13 +28,14 @@ describe("parseToken", () => {
 
 describe("readToken and writeToken", () => {
   const dir = mkdtempSync(join(tmpdir(), "desktop-token-"));
-  test("round trips with mode 0600", () => {
+  /** Windows has no `0600` file mode. */
+  test.skipIf(process.platform === "win32")("round trips with mode 0600", () => {
     const file = join(dir, "token");
     writeToken(file, "abc");
     expect(readToken(file)).toBe("abc");
     expect(statSync(file).mode & 0o777).toBe(0o600);
   });
-  test("tightens an old 0644 file", () => {
+  test.skipIf(process.platform === "win32")("tightens an old 0644 file", () => {
     const file = join(dir, "old");
     writeFileSync(file, "x", { mode: 0o644 });
     writeToken(file, "abc");
