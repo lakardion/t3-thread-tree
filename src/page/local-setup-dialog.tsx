@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-import { WIN } from "./find.tsx";
 import { setupPrompt, windowsSetupPrompt } from "./local-setup.ts";
+import { WIN } from "./platform.ts";
 import { ActionDialog, ActionForm } from "./send-dialog.tsx";
 import { postStart } from "./send.ts";
 
