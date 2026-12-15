@@ -1217,12 +1217,12 @@ A PR label matches a Watched label when the two names are equal, case-insensitiv
 The shell stream has no labels. The server reads them with the T3 RPC `pullRequests.detail` on the open shell socket. The `orchestration:read` token can call it.
 
 - **Decode.** Each PR link keeps `host` and `repository` from the stream (empty when the link has none), and the snapshot `updatedAt` (empty with no snapshot). A label with no string name is dropped from an answer.
-- **Call.** A unary Effect RPC `Request` on the shell socket, with its own request id, tag `pullRequests.detail`, and payload `{ projectId, repository, number, host, allowStale: false }`. `projectId` is the thread's. The answer is an `Exit` frame with that request id; its value holds `labels: { name, color, description? }[]` and `updatedAt`. An `Exit` for a detail request does not close the socket; only the `Exit` of the shell request does.
+- **Call.** A unary Effect RPC `Request` on the shell socket, with its own request id, tag `pullRequests.detail`, and payload `{ projectId, repository, number, host, allowStale: false }`. `projectId` is the thread's. The answer is an `Exit` frame with that request id; its value holds `labels: { name, color, description? }[]`, `updatedAt` and `autoMergeEnabled` (a boolean; absent means the host does not report it). An `Exit` for a detail request does not close the socket; only the `Exit` of the shell request does.
 - **Which PRs.** Open PR links with a source other than `stack` and `stack-dismissed`, on top-level threads that are not settled and not archived. These are the PRs that a row can count.
-- **When.** Only while at least one connection sends a non-empty `labels` list. The server keeps, per PR (`host`, `repository`, `number`), the snapshot `updatedAt` of its last call. It calls `detail` for a PR when that value differs from the snapshot `updatedAt` on the stream, or when it has no value. This covers the first snapshot, a new PR, a label change on GitHub (it moves `updatedAt`), the first client with a list, and a reconnect (a fresh snapshot with the same `updatedAt` makes no call). A link with no snapshot yet has the value "": it gets one call, then the next call comes when its snapshot arrives. The server saves the value when an answer comes, also a failed answer, and not when a call starts. A call dropped by a socket close saves nothing and is not queued again: the PR gets a call when the next stream snapshot arrives after the reconnect, so a down socket makes no call loop.
+- **When.** While at least one `/events` stream is open, as for comments. The server keeps, per PR (`host`, `repository`, `number`), the snapshot `updatedAt` of its last call. It calls `detail` for a PR when that value differs from the snapshot `updatedAt` on the stream, or when it has no value. This covers the first snapshot, a new PR, a label change on GitHub (it moves `updatedAt`), the first client with a list, and a reconnect (a fresh snapshot with the same `updatedAt` makes no call). A link with no snapshot yet has the value "": it gets one call, then the next call comes when its snapshot arrives. The server saves the value when an answer comes, also a failed answer, and not when a call starts. A call dropped by a socket close saves nothing and is not queued again: the PR gets a call when the next stream snapshot arrives after the reconnect, so a down socket makes no call loop.
 - **Push.** An answer that changes the labels of a PR calls the coalesced tree push, as a stream change does. The push comes at most 1 s after the change.
 - **Stale answer.** T3 caches a detail for 60 s. When the answer's `updatedAt` is older than the snapshot `updatedAt`, the server queues one more call after 60 s. It obeys the call limit and the eligibility rules, and it is not repeated.
-- **Rate.** At most 4 calls at a time; the others wait in a queue. With no connection that sends a list, queued calls wait and no new call starts. No polling: the server calls only on a stream change.
+- **Rate.** At most 4 calls at a time; the others wait in a queue. With no stream open, queued calls wait and no new call starts. No polling: the server calls only on a stream change.
 - **Store.** The server keeps all labels of each PR in memory, for all connections. It does not keep them per connection, so a new name or a new tab makes no new call.
 - **Tree.** Each `PrNode` gets `labels: { name: string; color: string | null }[]`: only the labels that match the connection's list. A settled thread's PRs get `[]`. With no list, all PRs get `[]`.
 - **Failure.** When T3 is down, the socket closes, or the call fails, the server keeps the last labels. It calls again on the next `updatedAt` change. A call in flight when the socket closes is dropped.
@@ -1261,6 +1261,23 @@ The server reads them with the T3 RPC `pullRequests.activity` on the open shell 
 - **Row hover.** The ring goes to 0 and the pip grows to 150% in 200 ms. With reduced motion, there is no transition.
 - **Tooltip.** The first line is "#<PR> · <K> unanswered review comment(s)". The second line lists the authors as "<name> ×<count>", or "<name>" for one comment, joined with ", ", most comments first. The pip is a button, so the tooltip opens from the keyboard. Its label is "#<PR>: <K> unanswered review comment(s)".
 - **Before the first answer.** No pip and no placeholder.
+
+## Auto-merge mark
+
+A PR chip shows an **Auto-merge mark** when auto-merge is on for its PR. There is no setting. The mark is always on.
+
+### Auto-merge from T3
+
+The `pullRequests.detail` answer of "Labels from T3" gives `autoMergeEnabled`. The same call, the same PRs and the same freshness rules apply, so the mark adds no call. A PR counts as on only when the value is `true`. An absent value is off.
+
+- **Tree.** Each `PrNode` gets `autoMerge: true` only when auto-merge is on. Otherwise the field is not set. A settled thread's PRs and PRs that are not open get none.
+- **Stack.** The stack has no auto-merge value of its own. The stack number chip shows the mark when at least one open PR of the stack has auto-merge on. Only PRs the server fetches have a value, so a stack PR that no row owns never counts.
+
+### Auto-merge mark look
+
+- **Where.** On the top-left corner of the PR chip, and of the stack number chip. The mark takes no room, so nothing shifts. A chip that a "+N" button hides or that the phone width hides shows no mark.
+- **Look.** An outline `Zap` icon in amber, with a halo in the page color.
+- **Tooltip.** The mark ignores the pointer, so the chip title carries it. The PR chip link title ends with "auto-merge on". The stack number chip title is "Copy stack number · auto-merge on for #<PR>, #<PR>".
 
 ## Model picks
 

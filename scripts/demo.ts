@@ -94,8 +94,8 @@ const LABELS: Record<number, { name: string; color: string }[]> = {
   4202: [RFR],
 };
 
-/** PRs with auto-merge on: 2088 is a lone row PR, 2101 and 2102 sit in the stack rail. */
-const AUTO_MERGE = new Set([2088, 2101, 2102]);
+/** PRs with auto-merge on: 3020 is a lone row PR, 5101 and 5102 sit in a stack rail. */
+const AUTO_MERGE = new Set([3020, 5101, 5102]);
 
 /** Unanswered review comments per PR: several reviewers on 2088 and 5110, a single comment on 3001. */
 const COMMENTS: Record<number, OpenComments> = {

@@ -233,6 +233,10 @@ _Avoid_: open review comment, unresolved comment, pending comment
 A small amber dot on the corner of a PR chip. It shows that the PR has **Unanswered review comments**. Its tooltip lists the people who wait for a reply.
 _Avoid_: comment badge, comment dot
 
+**Auto-merge mark**:
+A small amber outline bolt on the top-left corner of a PR chip. It shows that auto-merge is on for the PR. On a stack number chip, it shows that auto-merge is on for at least one open PR of the stack.
+_Avoid_: lightning badge, auto-merge badge
+
 ### Catch-up and models
 
 **Catch-up**:

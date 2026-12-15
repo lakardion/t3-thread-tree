@@ -30,6 +30,7 @@ import {
   Tag,
   TriangleAlert,
   X,
+  Zap,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import {
@@ -184,7 +185,6 @@ import {
 } from "./prefs.ts";
 import { PhaseContext, Presence, QuietContext, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
-import { PrototypeSlot } from "./prototype/slot.tsx";
 import { PrototypeSwitcher } from "./prototype/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
@@ -1445,12 +1445,19 @@ function CommentPip({ n, comments }: { n: number; comments: OpenComments }) {
   );
 }
 
-/** `className` goes on the wrapper, so a hidden chip hides its pip too. */
+/** A bolt on the top-left corner of its `relative` parent. It takes no room, so the parent never shifts. */
+const AutoMergeMark = ({ className = "-top-1.5 -left-1.5" }: { className?: string }) => (
+  <span className={cn("pointer-events-none absolute", className)} aria-hidden>
+    <Zap className="size-3 fill-none [stroke-width:1.75] text-amber-500 [filter:drop-shadow(0_0_1px_var(--background))_drop-shadow(0_0_1px_var(--background))]" />
+  </span>
+);
+
+/** `className` goes on the wrapper, so a hidden chip hides its pip and mark too. */
 const PrChip = ({ p, className }: { p: PrNode; className?: string }) => (
   <span className={cn("relative inline-flex", className)}>
     <PrBadge p={p} />
     {p.comments && <CommentPip n={p.n} comments={p.comments} />}
-    <PrototypeSlot p={p} />
+    {p.autoMerge && <AutoMergeMark />}
   </span>
 );
 
@@ -1468,7 +1475,12 @@ function PrBadge({ p }: { p: PrNode }) {
       )}
       asChild
     >
-      <a href={p.url} target="_blank" rel="noreferrer" title={p.draft ? `${p.state} · draft` : p.state}>
+      <a
+        href={p.url}
+        target="_blank"
+        rel="noreferrer"
+        title={`${p.state}${p.draft ? " · draft" : ""}${p.autoMerge ? " · auto-merge on" : ""}`}
+      >
         <Swap k={`${p.state}|${p.draft}`}>
           <span className={cn(p.state === "closed" && "line-through")}>#{p.n}</span>
         </Swap>
@@ -2474,6 +2486,7 @@ const StackRail = memo(function StackRail({
     .filter(isMergedStop)
     .reduce((a, s) => ({ v: a.v + (s.tally?.v ?? 0), g: a.g + (s.tally?.g ?? 0) }), { v: 0, g: 0 });
   const openStops = stops.filter((s) => !isMergedStop(s));
+  const autoMerge = openStops.flatMap((s) => (s.p?.autoMerge ? [s.p.n] : []));
   const closedChains = new Set(
     rows.flatMap((r) => (r.t.branch && closed.has(`branch:${id}:${r.t.branch.chain}`) ? [r.t.branch.chain] : [])),
   );
@@ -2611,13 +2624,17 @@ const StackRail = memo(function StackRail({
                 <button
                   type="button"
                   className="inline-flex items-center gap-1 rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-                  title="Copy stack number"
+                  title={
+                    autoMerge.length > 0
+                      ? `Copy stack number · auto-merge on for ${autoMerge.map((n) => `#${n}`).join(", ")}`
+                      : "Copy stack number"
+                  }
                   onClick={copy}
                 >
                   <Layers className="size-3" aria-hidden />
                   {number}
                 </button>
-                <PrototypeSlot stack />
+                {autoMerge.length > 0 && <AutoMergeMark className="-top-[3px] -left-[3px]" />}
               </span>
             )}
             <span className="flex flex-none items-center gap-1.5">
