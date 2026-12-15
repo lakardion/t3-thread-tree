@@ -516,7 +516,7 @@ function LocalModelForm({
         <Label htmlFor="local-model-name">Model</Label>
         <Input
           id="local-model-name"
-          placeholder="qwen3.5:4b-nvfp4"
+          placeholder={WIN ? "qwen3.5:4b-q4_K_M" : "qwen3.5:4b-nvfp4"}
           value={model}
           onChange={(e) => setModel(e.target.value)}
         />
