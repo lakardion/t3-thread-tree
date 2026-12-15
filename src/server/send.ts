@@ -1,33 +1,17 @@
 /** Send a message to a thread and start a thread, by running the T3 CLI. */
-import { access, constants } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
-
 import { type CliStatus, DELIVERIES, type Delivery, type SendError } from "../shared/send.ts";
 import type { SettingType } from "../shared/workflow-start.ts";
+import type { T3Cli } from "./cli.ts";
 import { oldCli } from "./workflow-start.ts";
 
 const TIMEOUT_MS = 30_000;
 const TAIL = 2048;
 
-export const cliPath = (env: Record<string, string | undefined> = process.env) =>
-  env.T3_BIN?.trim() || join(homedir(), ".t3", "bin", "t3");
-
-export async function checkCli(path: string): Promise<CliStatus> {
-  try {
-    await access(path, constants.X_OK);
-    return { available: true, path };
-  } catch {
-    return { available: false, path };
-  }
-}
-
 /** The message goes on stdin, never in argv. */
-export const sendArgs = (bin: string, threadId: string) => [bin, "thread", "send", "--json", threadId, "-"];
+export const sendArgs = (threadId: string) => ["thread", "send", "--json", threadId, "-"];
 
 /** One `--title=` item, so a title that starts with `-` is not read as a flag. */
-export const startArgs = (bin: string, projectId: string, title: string) => [
-  bin,
+export const startArgs = (projectId: string, title: string) => [
   "thread",
   "start",
   "--json",
@@ -37,8 +21,7 @@ export const startArgs = (bin: string, projectId: string, title: string) => [
 ];
 
 /** The input and the key are single argv items, so a value that starts with `-` is not read as a flag. */
-export const workflowStartArgs = (bin: string, name: string, input: object, key: string) => [
-  bin,
+export const workflowStartArgs = (name: string, input: object, key: string) => [
   "workflow",
   "start",
   "--json",
@@ -50,23 +33,29 @@ export const workflowStartArgs = (bin: string, name: string, input: object, key:
 /**
  * A JSON value that starts with `-` (a negative number) gets a leading space, so the CLI does not read it as a flag.
  */
-export const storeSetArgs = (bin: string, key: string, value: string | number | boolean) => {
+export const storeSetArgs = (key: string, value: string | number | boolean) => {
   const json = JSON.stringify(value);
-  return [bin, "workflow", "store", "set", key, json.startsWith("-") ? ` ${json}` : json];
+  return ["workflow", "store", "set", key, json.startsWith("-") ? ` ${json}` : json];
 };
 
-export const storeDeleteArgs = (bin: string, key: string) => [bin, "workflow", "store", "delete", key];
+export const storeDeleteArgs = (key: string) => ["workflow", "store", "delete", key];
 
-export const storeListArgs = (bin: string) => [bin, "workflow", "store", "list", "--json", "settings/"];
+export const storeListArgs = () => ["workflow", "store", "list", "--json", "settings/"];
 
 export type CliRun = (
   argv: string[],
   stdin: string,
+  env?: Record<string, string>,
 ) => Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>;
 
 /** Spawn errors (`ENOENT`, `EACCES`) throw. */
-export const runCli: CliRun = async (argv, stdin) => {
-  const proc = Bun.spawn(argv, { stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
+export const runCli: CliRun = async (argv, stdin, env) => {
+  const proc = Bun.spawn(argv, {
+    stdin: Buffer.from(stdin),
+    stdout: "pipe",
+    stderr: "pipe",
+    env: env && { ...process.env, ...env },
+  });
   let timedOut = false;
   const timer = setTimeout(() => ((timedOut = true), proc.kill("SIGTERM")), TIMEOUT_MS);
   const [stdout, stderr, code] = await Promise.all([
@@ -98,7 +87,8 @@ export const projectChoices = (projects: Map<string, { title: string; path?: str
 
 /** The send routes. `hasThread` and `hasProject` check the live maps. `projectList` feeds `GET /t3/projects`. */
 export function sendService(o: {
-  cli: Promise<CliStatus>;
+  /** Resolved once per request. A `null` command means the CLI is not available. */
+  cli: () => Promise<T3Cli>;
   hasThread: (id: string) => boolean;
   hasProject: (id: string) => boolean;
   projectList?: () => { id: string; label: string }[];
@@ -113,17 +103,17 @@ export function sendService(o: {
    * output and answers `204`. `failText` may replace the stderr line.
    */
   async function exec(
-    argv: (bin: string) => string[],
+    args: string[],
     stdin: string,
     pick: ((out: unknown) => object | null) | null,
     failText?: (stderr: string) => string | undefined,
   ) {
-    const { available, path } = await o.cli;
+    const { command, path } = await o.cli();
     const missing = () => fail(503, `No t3 CLI at ${path}. Set T3_BIN in .env.`);
-    if (!available) return missing();
+    if (!command) return missing();
     let r: Awaited<ReturnType<CliRun>>;
     try {
-      r = await run(argv(path), stdin);
+      r = await run([...command.argv, ...args], stdin, command.env);
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "EACCES") return missing();
@@ -158,7 +148,7 @@ export function sendService(o: {
       has: (id: string) => boolean;
       notFound: string;
       titled: boolean;
-      argv: (bin: string, id: string, title: string) => string[];
+      argv: (id: string, title: string) => string[];
       pick: (out: unknown) => Record<string, string> | null;
     },
   ) {
@@ -174,7 +164,7 @@ export function sendService(o: {
     for (const f of texts) if (!values[f].trim()) return fail(400, `Empty ${f}`);
     const id = values[k.idField];
     if (!k.has(id)) return fail(404, k.notFound);
-    return exec((bin) => k.argv(bin, id, values.title?.trim() ?? ""), values.message, k.pick);
+    return exec(k.argv(id, values.title?.trim() ?? ""), values.message, k.pick);
   }
 
   /** `{ workflow, input, key }`: starts one run. The workflow name is checked by T3, not here. */
@@ -187,7 +177,7 @@ export function sendService(o: {
     if (!input || typeof input !== "object" || Array.isArray(input)) return fail(400, "Missing input");
     if (typeof key !== "string" || !key.trim()) return fail(400, "Missing key");
     return exec(
-      (bin) => workflowStartArgs(bin, workflow, input, key),
+      workflowStartArgs(workflow, input, key),
       "",
       (out) => {
         const runId = field(field(out, "run"), "runId");
@@ -203,17 +193,22 @@ export function sendService(o: {
     if (!body || typeof body !== "object") return fail(400, "Invalid JSON");
     const { key, value } = body;
     if (typeof key !== "string" || !key.startsWith("settings/")) return fail(400, "Missing key");
-    if (value === null) return exec((bin) => storeDeleteArgs(bin, key), "", null);
+    if (value === null) return exec(storeDeleteArgs(key), "", null);
     const type = o.settingType?.(key);
     if (!type || type === "other") return fail(400, "Unknown setting");
     const fits = type === "number" ? typeof value === "number" && Number.isFinite(value) : typeof value === type;
     if (!fits) return fail(400, `The value must be a ${type}`);
-    return exec((bin) => storeSetArgs(bin, key, value as string | number | boolean), "", null);
+    return exec(storeSetArgs(key, value as string | number | boolean), "", null);
   }
 
   return {
     routes: {
-      "/t3/cli": { GET: async () => Response.json(await o.cli) },
+      "/t3/cli": {
+        GET: async () => {
+          const { command, path } = await o.cli();
+          return Response.json({ available: command !== null, path } satisfies CliStatus);
+        },
+      },
       "/t3/projects": { GET: () => Response.json(o.projectList?.() ?? []) },
       "/t3/send": {
         POST: (req: Request) =>
@@ -233,7 +228,7 @@ export function sendService(o: {
       "/t3/workflows/settings": {
         GET: () =>
           exec(
-            storeListArgs,
+            storeListArgs(),
             "",
             (out) => (Array.isArray(out) ? out : null),
             (stderr) => (oldCli(stderr) ? "Update T3 Code to use workflows" : undefined),

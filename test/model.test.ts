@@ -445,3 +445,16 @@ describe("Apple model", () => {
     });
   });
 });
+
+describe("a pick whose command does not resolve", () => {
+  const models = () => createModels({ localConfig: () => null, appleHelper: null, command: () => null });
+
+  test("is not offered", async () => {
+    expect(await models().offered()).toEqual([]);
+  });
+
+  test("a run gives the Cannot start text", async () => {
+    const r = await models().run("codex", { guide: "G", input: "in", schema: { type: "object" } }).done;
+    expect(r).toEqual({ error: 'Cannot start codex: Executable not found in $PATH: "codex"', detail: "" });
+  });
+});

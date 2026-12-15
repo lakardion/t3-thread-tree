@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { homedir } from "node:os";
 
 import {
-  cliPath,
   type CliRun,
   projectChoices,
+  runCli,
   sendArgs,
   sendService,
   startArgs,
@@ -13,21 +12,12 @@ import {
 
 describe("argv", () => {
   test("send and start shapes", () => {
-    expect(sendArgs("t3", "th:1")).toEqual(["t3", "thread", "send", "--json", "th:1", "-"]);
-    expect(startArgs("t3", "p1", "SHOP-1 Fix")).toEqual([
-      "t3",
-      "thread",
-      "start",
-      "--json",
-      "--title=SHOP-1 Fix",
-      "p1",
-      "-",
-    ]);
+    expect(sendArgs("th:1")).toEqual(["thread", "send", "--json", "th:1", "-"]);
+    expect(startArgs("p1", "SHOP-1 Fix")).toEqual(["thread", "start", "--json", "--title=SHOP-1 Fix", "p1", "-"]);
   });
 
   test("workflow start shape: input and key are single items", () => {
-    expect(workflowStartArgs("t3", "review", { text: "-x" }, "review/none/1")).toEqual([
-      "t3",
+    expect(workflowStartArgs("review", { text: "-x" }, "review/none/1")).toEqual([
       "workflow",
       "start",
       "--json",
@@ -38,14 +28,7 @@ describe("argv", () => {
   });
 
   test("a title that starts with a dash stays one --title item", () => {
-    expect(startArgs("t3", "p1", "--x y")).toContain("--title=--x y");
-  });
-});
-
-describe("cliPath", () => {
-  test("T3_BIN wins, else the default", () => {
-    expect(cliPath({ T3_BIN: " /opt/t3 " })).toBe("/opt/t3");
-    expect(cliPath({})).toBe(`${homedir()}/.t3/bin/t3`);
+    expect(startArgs("p1", "--x y")).toContain("--title=--x y");
   });
 });
 
@@ -63,7 +46,7 @@ describe("sendService", () => {
   function setup(result: Result | Error = ok('{"delivery":"queued"}'), available = true) {
     const calls: { argv: string[]; stdin: string }[] = [];
     const svc = sendService({
-      cli: Promise.resolve({ available, path: "/bin/t3" }),
+      cli: async () => ({ path: "/bin/t3", command: available ? { argv: ["/bin/t3"] } : null }),
       hasThread: (id) => id === "T",
       hasProject: (id) => id === "P",
       settingType: (key) => types[key] ?? null,
@@ -148,6 +131,32 @@ describe("sendService", () => {
   test("GET /t3/cli", async () => {
     const res = await setup(undefined, false).svc.routes["/t3/cli"].GET();
     expect(await res.json()).toEqual({ available: false, path: "/bin/t3" });
+  });
+
+  test("the command argv and env reach run, and cli is called again for each request", async () => {
+    const calls: { argv: string[]; env?: Record<string, string> }[] = [];
+    let resolved = 0;
+    const svc = sendService({
+      cli: async () => (resolved++, { path: "x.exe", command: { argv: ["x.exe", "entry"], env: { A: "1" } } }),
+      hasThread: () => true,
+      hasProject: () => true,
+      run: async (argv, _stdin, env) => {
+        calls.push({ argv, env });
+        return ok('{"delivery":"queued"}');
+      },
+    });
+    for (let i = 0; i < 2; i++)
+      await svc.routes["/t3/send"].POST(
+        new Request("http://x/t3/send", { method: "POST", body: JSON.stringify(SEND) }),
+      );
+    expect(resolved).toBe(2);
+    expect(calls[0]).toEqual({ argv: ["x.exe", "entry", "thread", "send", "--json", "T", "-"], env: { A: "1" } });
+  });
+
+  test("runCli adds env to the env of the server", async () => {
+    const script = "process.stdout.write(JSON.stringify([process.env.T3_ADDED, process.env.PATH !== undefined]))";
+    const r = await runCli([process.execPath, "-e", script], "", { T3_ADDED: "1" });
+    expect(JSON.parse(r.stdout)).toEqual(["1", true]);
   });
 
   test("the message reaches stdin and never argv; the title is trimmed", async () => {
@@ -274,7 +283,7 @@ describe("sendService", () => {
       const s = setup(ok('{"run":{"runId":"wr_1"}}'));
       expect(await s.call("/t3/workflows/start", WF)).toEqual({ status: 200, json: { runId: "wr_1" } });
       expect(s.calls).toEqual([
-        { argv: workflowStartArgs("/bin/t3", "review", { text: "go" }, "review/none/1"), stdin: "" },
+        { argv: ["/bin/t3", ...workflowStartArgs("review", { text: "go" }, "review/none/1")], stdin: "" },
       ]);
     });
 
@@ -316,7 +325,7 @@ describe("projects", () => {
   test("GET /t3/projects serves projectList", async () => {
     const list = [{ id: "P", label: "app" }];
     const svc = sendService({
-      cli: Promise.resolve({ available: true, path: "/bin/t3" }),
+      cli: async () => ({ path: "/bin/t3", command: { argv: ["/bin/t3"] } }),
       hasThread: () => false,
       hasProject: () => false,
       projectList: () => list,
