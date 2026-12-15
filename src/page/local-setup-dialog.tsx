@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-import { setupPrompt } from "./local-setup.ts";
+import { WIN } from "./find.tsx";
+import { setupPrompt, windowsSetupPrompt } from "./local-setup.ts";
 import { ActionDialog, ActionForm } from "./send-dialog.tsx";
 import { postStart } from "./send.ts";
 
@@ -14,7 +15,7 @@ type Choice = { id: string; label: string };
 function SetupForm() {
   const [choices, setChoices] = useState<Choice[]>([]);
   const [project, setProject] = useState("");
-  const [draft, setDraft] = useState(() => setupPrompt(location.origin));
+  const [draft, setDraft] = useState(() => (WIN ? windowsSetupPrompt : setupPrompt)(location.origin));
   useEffect(() => {
     let alive = true;
     void fetch("/t3/projects")
