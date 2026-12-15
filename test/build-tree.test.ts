@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 import { pinIdOf } from "../src/page/order.ts";
 import { flatten, folds, sections, sequence, sortFlat } from "../src/page/view.ts";
@@ -822,7 +823,7 @@ describe("details", () => {
       model: "m1",
       planMode: true,
       branch: "b",
-      worktreePath: "~/w",
+      worktreePath: join("~", "w"),
       launchedBy: null,
       origin: null,
       startedBy: "agent via mcp",

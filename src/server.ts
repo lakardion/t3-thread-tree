@@ -517,7 +517,7 @@ const graph = prGraph({
   detail: (ref) => shell.detail(ref),
   archived: () => shell.archived(),
   readMap: (key) =>
-    key.startsWith("/")
+    /^(\/|[A-Z]:)/.test(key)
       ? Bun.file(join(key, "map.md"))
           .text()
           .catch(() => null)

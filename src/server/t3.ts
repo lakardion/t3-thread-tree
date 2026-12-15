@@ -153,10 +153,14 @@ const listOf = <T extends v.GenericSchema>(item: T) =>
     ),
   );
 
-/** Shows the home folder as `~`, only at a path boundary. */
-const tilde = (p: string | null): string | null => {
-  const home = homedir();
-  return p !== null && (p === home || p.startsWith(`${home}/`)) ? `~${p.slice(home.length)}` : p;
+/** Shows the home folder as `~`, only at a path boundary. On Windows the match ignores case and the rest uses `\`. */
+export const tilde = (p: string | null, home = homedir(), windows = process.platform === "win32"): string | null => {
+  if (p === null) return p;
+  if (!windows) return p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p;
+  const rest = p.slice(home.length);
+  return p.slice(0, home.length).toLowerCase() === home.toLowerCase() && /^([\\/]|$)/.test(rest)
+    ? `~${rest.replaceAll("/", "\\")}`
+    : p;
 };
 
 const PrSchema = v.pipe(
