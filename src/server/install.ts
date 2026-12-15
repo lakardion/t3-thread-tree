@@ -11,13 +11,14 @@ export type InstallResult = { written: string[]; kept: string[] } | { error: str
 export const workflowsDir = (env: Record<string, string | undefined>): string =>
   env.T3CODE_WORKFLOWS ?? join(homedir(), ".t3", "workflows");
 
-const BUNDLE_LINK = /\.app\/Contents\/Resources\/workflows$/;
+const BUNDLE_LINK =
+  process.platform === "win32" ? /\\resources\\workflows$/i : /\.app\/Contents\/Resources\/workflows$/;
 
 /** The workflow files at the top of `dir`, by name. Empty when `dir` cannot be read. */
 function topFiles(dir: string): Map<string, string> {
   const files = new Map<string, string>();
   try {
-    for (const f of readdirSync(dir)) {
+    for (const f of readdirSync(dir).toSorted()) {
       const path = join(dir, f);
       if (WORKFLOW_FILE.test(f) && lstatSync(path).isFile()) files.set(f, readFileSync(path, "utf8"));
     }
@@ -64,7 +65,7 @@ export function refusal(state: InstallState): string | null {
   if (state.kind !== "unavailable") return null;
   return state.reason === "translocated"
     ? "Move T3 Thread Tree to Applications, then open it again."
-    : "Install works only in the macOS app.";
+    : "Install works only in the desktop app.";
 }
 
 /**

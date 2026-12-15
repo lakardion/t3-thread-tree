@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { install, installRoutes, type InstallResult, readInstall, startRefresh } from "../src/server/install.ts";
 
+const WIN = process.platform === "win32";
+const CHECKOUT = resolve("/repos/t3-thread-tree/workflows");
+const OLD_BUNDLE = WIN
+  ? "C:\\gone\\T3 Thread Tree\\Resources\\workflows"
+  : "/gone/Old.app/Contents/Resources/workflows";
+
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "install-state-"));
-  const resources = join(root, "X.app", "Contents", "Resources");
+  const resources = WIN ? join(root, "T3 Thread Tree", "resources") : join(root, "X.app", "Contents", "Resources");
   mkdirSync(join(resources, "workflows"), { recursive: true });
   for (const f of ["land.ts", "review.ts"]) writeFileSync(join(resources, "workflows", f), "export default 1;\n");
   const dir = join(root, "t3");
@@ -29,14 +35,14 @@ describe("readInstall", () => {
 
   test("a link into an old bundle path is a bundle that counts 0", () => {
     const { resources, dir, link } = setup();
-    symlinkSync("/gone/Old.app/Contents/Resources/workflows", link);
+    symlinkSync(OLD_BUNDLE, link, "junction");
     expect(readInstall(resources, dir)).toEqual({ kind: "bundle", count: 0, kept: [], updated: null });
   });
 
   test("any other link is a checkout", () => {
     const { resources, dir, link } = setup();
-    symlinkSync("/repos/t3-thread-tree/workflows", link);
-    expect(readInstall(resources, dir)).toEqual({ kind: "checkout", path: "/repos/t3-thread-tree/workflows" });
+    symlinkSync(CHECKOUT, link, "junction");
+    expect(readInstall(resources, dir)).toEqual({ kind: "checkout", path: CHECKOUT });
   });
 
   test("a real folder at the link is none", () => {
@@ -56,11 +62,13 @@ describe("readInstall", () => {
     expect(readInstall(root, dir)).toEqual({ kind: "unavailable", reason: "not-packaged" });
   });
 
-  test("a translocated app is unavailable", () => {
+  test("a translocated app is unavailable, and on Windows the folder name means nothing", () => {
     const { root, dir } = setup();
     const resources = join(root, "AppTranslocation", "id", "X.app", "Contents", "Resources");
     mkdirSync(join(resources, "workflows"), { recursive: true });
-    expect(readInstall(resources, dir)).toEqual({ kind: "unavailable", reason: "translocated" });
+    expect(readInstall(resources, dir)).toEqual(
+      WIN ? { kind: "none" } : { kind: "unavailable", reason: "translocated" },
+    );
   });
 });
 
@@ -74,19 +82,41 @@ describe("install", () => {
 
   test("a checkout link gets the 409 text and stays", () => {
     const { resources, dir, link } = setup();
-    symlinkSync("/repos/t3-thread-tree/workflows", link);
+    symlinkSync(CHECKOUT, link, "junction");
     expect(install(resources, dir)).toEqual({
-      error: "Installed from /repos/t3-thread-tree/workflows. Run `bun run workflows:install` to change it.",
+      error: `Installed from ${CHECKOUT}. Run \`bun run workflows:install\` to change it.`,
     });
-    expect(readlinkSync(link)).toBe("/repos/t3-thread-tree/workflows");
+    expect(resolve(readlinkSync(link))).toBe(CHECKOUT);
   });
 
-  test("not packaged and translocated give their sentences", () => {
+  test("not packaged gives its sentence", () => {
     const { root, dir } = setup();
-    expect(install(root, dir)).toEqual({ error: "Install works only in the macOS app." });
+    expect(install(root, dir)).toEqual({ error: "Install works only in the desktop app." });
+  });
+
+  test("a translocated app gives its sentence, and on Windows it installs", () => {
+    const { root, dir } = setup();
     const resources = join(root, "AppTranslocation", "X.app", "Contents", "Resources");
     mkdirSync(join(resources, "workflows"), { recursive: true });
-    expect(install(resources, dir)).toEqual({ error: "Move T3 Thread Tree to Applications, then open it again." });
+    const r = install(resources, dir);
+    if (WIN) expect(r).toEqual({ written: [], kept: [] });
+    else expect(r).toEqual({ error: "Move T3 Thread Tree to Applications, then open it again." });
+  });
+
+  test.skipIf(!WIN)("installs a directory junction and a second install changes nothing", () => {
+    const { resources, dir, link } = setup();
+    install(resources, dir);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(resolve(readlinkSync(link))).toBe(join(resources, "workflows"));
+    const listing = Bun.spawnSync(["cmd", "/c", "dir", "/AL", dir]).stdout.toString();
+    expect(listing).toContain("<JUNCTION>");
+    expect(listing).not.toContain("<SYMLINKD>");
+    expect(readFileSync(join(link, "land.ts"), "utf8")).toBe("export default 1;\n");
+    expect(readInstall(resources, dir)).toEqual({ kind: "bundle", count: 2, kept: [], updated: null });
+    const before = [link, join(dir, "land.ts")].map((p) => lstatSync(p));
+    expect(install(resources, dir)).toEqual({ written: [], kept: [] });
+    const after = [link, join(dir, "land.ts")].map((p) => lstatSync(p));
+    expect(after.map((s) => [s.ino, s.mtimeMs])).toEqual(before.map((s) => [s.ino, s.mtimeMs]));
   });
 
   test("a link that is not a symlink gives the installWorkflows message", () => {
@@ -115,9 +145,9 @@ describe("startRefresh", () => {
 
   test("a checkout link is not touched", () => {
     const { resources, dir, link, versionFile } = setup();
-    symlinkSync("/repos/t3-thread-tree/workflows", link);
+    symlinkSync(CHECKOUT, link, "junction");
     expect(startRefresh({ resources, dir, versionFile, version: "2" }).updated).toBeNull();
-    expect(readlinkSync(link)).toBe("/repos/t3-thread-tree/workflows");
+    expect(resolve(readlinkSync(link))).toBe(CHECKOUT);
   });
 
   test("a current install gives an empty kept, and a user file still shows", () => {
@@ -145,7 +175,7 @@ describe("startRefresh", () => {
 
   test("an old bundle path is re-pointed", () => {
     const { resources, dir, link, versionFile } = setup();
-    symlinkSync("/gone/Old.app/Contents/Resources/workflows", link);
+    symlinkSync(OLD_BUNDLE, link, "junction");
     startRefresh({ resources, dir, versionFile, version: "2" });
     expect(readlinkSync(link)).toBe(join(resources, "workflows"));
     expect(readInstall(resources, dir)).toMatchObject({ kind: "bundle", count: 2 });

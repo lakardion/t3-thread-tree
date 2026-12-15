@@ -12,7 +12,7 @@ The repo holds general T3 Code workflows in `workflows/`. They need only T3, git
 - **morning-catch-up** runs at 09:00 on weekdays, T3 server time. One Run question lists the threads that look done, the threads that wait and the paused runs. Your answer settles or snoozes them. Its agent steps need the repo checkout to be a T3 project. To turn off the schedule, switch on "Pause schedule" in Settings › Workflows. A start by hand still runs.
 - **wrap-up** works on the threads that you check in the Looks done list. It asks you once, then removes the worktree and local branch of each thread whose PR merged, and settles all the threads. A thread with uncommitted changes, an open or closed PR, or new commits keeps its worktree and branch.
 
-Start a workflow from the Row menu of a row or a PR stack, from the Looks done list, or type `>` in Cmd+K.
+Start a workflow from the Row menu of a row or a PR stack, from the Looks done list, or type `>` in Cmd+K (Ctrl+K on Windows).
 
 Settings › Workflows lists every workflow. Click the eye of a workflow to see what it does, its start input, its trigger, its settings and what it needs. A workflow that reads settings from the T3 store also has a fold. Edit the values, then click Save. "Use default" clears a value.
 
@@ -31,11 +31,13 @@ export default workflow("digest", options, body);
 ## Install in the app
 
 1. In T3 Code, turn on Settings › Labs › Workflows.
-2. In T3 Thread Tree, open Settings › Workflows and click Install. You can also click Install in Cmd+K, after you type `>`, when no workflow shows.
+2. In T3 Thread Tree, open Settings › Workflows and click Install. You can also click Install in Cmd+K (Ctrl+K on Windows), after you type `>`, when no workflow shows.
 
 The app links its own copy of the workflows into `~/.t3/workflows/` (or `T3CODE_WORKFLOWS`). T3 lists them in a moment.
 
 The app never changes a link to a checkout. Settings shows the path of that checkout. To switch to the app copy, remove the link `t3-thread-tree` yourself, then click Install.
+
+On Windows the link is a directory junction. Remove it in PowerShell with `cmd /c rmdir "$env:USERPROFILE\.t3\workflows\t3-thread-tree"`. This removes the link, not the checkout. If `T3CODE_WORKFLOWS` is set, use that folder in place of `$env:USERPROFILE\.t3\workflows`.
 
 After an app update, the app updates the install at its start. Restart T3 Code to load the updated workflows.
 
