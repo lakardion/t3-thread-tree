@@ -17,15 +17,12 @@ import { IconState } from "./icon-state.tsx";
 import { InstallFind } from "./install-offer.tsx";
 import { findEnter } from "./keys.ts";
 import { needsYou } from "./needs-you.ts";
+import { MAC } from "./platform.ts";
 import { StatusIcon } from "./status-icon.tsx";
 import { byNewest, lastRunOf } from "./view.ts";
 import { noWorkflowsText } from "./workflow-settings.tsx";
 import { fits } from "./workflow-start.ts";
 
-/** True on macOS, where Find is Cmd+K. */
-export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-/** True on Windows. */
-export const WIN = /Win/.test(navigator.platform);
 export const FIND_KEY = MAC ? "⌘K" : "Ctrl+K";
 export const SEND_KEY = MAC ? "⌘↵" : "Ctrl+↵";
 export const UNDO_KEY = MAC ? "⌘Z" : "Ctrl+Z";

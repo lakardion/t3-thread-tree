@@ -86,7 +86,12 @@ let updateState: UpdateState = {
 let release: ReturnType<typeof parseRelease> = null;
 
 const WIN = process.platform === "win32";
-const UP_NEXT_KEY = "Alt+CommandOrControl+U";
+const UP_NEXT_KEY = WIN ? "Super+Alt+U" : "Alt+CommandOrControl+U";
+/**
+ * Hides the menu bar of every window on Windows. The menu stays set, so its accelerators work.
+ * Not `autoHideMenuBar`: Alt would show the bar.
+ */
+if (WIN) app.on("browser-window-created", (_, win) => win.setMenuBarVisibility(false));
 const LATEST_RELEASE = "https://api.github.com/repos/lakardion/t3-thread-tree/releases/latest";
 
 const dataFile = (name: string) => join(app.getPath("userData"), name);

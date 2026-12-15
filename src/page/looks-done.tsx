@@ -15,10 +15,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 import type { SendError } from "../shared/send.ts";
-import { MAC, UNDO_KEY } from "./find.tsx";
+import { UNDO_KEY } from "./find.tsx";
 import { Hint } from "./key-hints.tsx";
 import { reasonText, type Offer, type Skip } from "./looks-done.ts";
 import { Markdown } from "./markdown.tsx";
+import { MAC } from "./platform.ts";
 import { ProjectIcon } from "./project-icon.tsx";
 import { useLastMessage } from "./send-dialog.tsx";
 import { postSettle } from "./send.ts";

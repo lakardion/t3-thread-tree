@@ -103,7 +103,7 @@ import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
 import { ChipRow, FilterMenu, type FilterModel } from "./filter-menu.tsx";
 import { linearParams, setCondition } from "./filter.ts";
-import { FindDialog, FIND_KEY, MAC, SAVE_AS_KEY, SAVE_KEY, WIN } from "./find.tsx";
+import { FindDialog, FIND_KEY, SAVE_AS_KEY, SAVE_KEY } from "./find.tsx";
 import {
   ago,
   agoAt,
@@ -167,6 +167,7 @@ import {
   type Freeze,
 } from "./order.ts";
 import { PinnedMark, Pins } from "./pin-button.tsx";
+import { MAC, WIN } from "./platform.ts";
 import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
 import {
   flag,
@@ -2948,7 +2949,7 @@ const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b
   );
 }, sameProps);
 
-/** The page keys as one bar over the page while the user holds Alt/Option. */
+/** The page keys as one bar over the page while the user holds the hold key. */
 const HoldLegend = () => (
   <div
     aria-hidden
