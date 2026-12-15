@@ -171,6 +171,7 @@ function scanIfNeeded(settledView = false) {
     scan.terminate();
     scanning = false;
     lineage.seed(e.data);
+    placement++;
     log(`launch lineage scanned in ${Math.round(performance.now() - started)} ms`);
     for (const id of ids) {
       setSpawner(id, lineage.spawner(id));
@@ -263,7 +264,7 @@ const treeFor = (
     {
       threads: threads.values(),
       projects,
-      spawnerOf: (id) => spawners.get(id),
+      spawnerOf,
       environmentId,
       settled,
       now: Date.now(),
