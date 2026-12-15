@@ -463,8 +463,13 @@ One line when the title fits, `min-height: 36px`, radius 8 px, 13 px text with a
 | Text in `--pr-merged`        | `state` is `merged`                     |
 | Text struck through, muted   | `state` is `closed`                     |
 | Comment pip                  | The PR has unanswered review comments   |
+| Auto-merge mark              | Auto-merge is on for the PR             |
 
 The Comment pip is an 8 px circle in `--status-needs-input` on the top-right corner of the chip. A 2 px ring in the page color cuts it from the chip border. On row hover the ring goes to 0 and the pip scales to 150% in 200 ms. With reduced motion, there is no transition. The tooltip has two lines: "#2102 · 2 unanswered review comments", then the reviewers as "name ×count", most comments first.
+
+The Auto-merge mark is an outline `Zap` icon, 12 px (`size-3`), in `amber-500` with no fill, on the top-left corner of the chip. Its stroke is 1.75 and a halo of two 1 px shadows in the page color cuts it from the chip border. The mark takes no room and ignores the pointer. The chip link title ends with "auto-merge on".
+
+The stack number chip in the stack rail header is the `Layers` icon (12 px) and the number, for example "87", in a pill. It shows the same mark when an open PR of the stack has auto-merge on, 3 px out from the top-left corner so the bolt sits on the round border. The chip title becomes "Copy stack number · auto-merge on for #2101, #2102".
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 

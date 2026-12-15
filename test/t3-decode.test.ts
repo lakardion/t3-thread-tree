@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 
 import {
   decodeActivity,
+  decodeDetail,
   decodeDefinitionFiles,
   decodeItem,
   decodeListResult,
@@ -462,6 +463,14 @@ describe("decodeRunSteps", () => {
     expect(decodeRunSteps({ steps: [{ name: "" }, null, { name: "a", status: 1, threadId: "t" }] })).toEqual([
       { name: "a", status: "", threadId: "t" },
     ]);
+  });
+});
+
+describe("decodeDetail", () => {
+  test("autoMerge is true only when the host reports it on", () => {
+    expect(decodeDetail({ labels: [], autoMergeEnabled: true }).autoMerge).toBe(true);
+    expect(decodeDetail({ labels: [], autoMergeEnabled: false }).autoMerge).toBe(false);
+    expect(decodeDetail({ labels: [] }).autoMerge).toBe(false);
   });
 });
 

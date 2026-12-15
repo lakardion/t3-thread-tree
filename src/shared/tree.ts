@@ -44,6 +44,8 @@ export type PrNode = {
   labels: Label[];
   /** Unset: none known, or the PR gets none. */
   comments?: OpenComments;
+  /** Set only when auto-merge is on. */
+  autoMerge?: true;
 };
 
 export type Detail = {

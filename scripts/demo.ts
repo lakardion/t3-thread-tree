@@ -94,6 +94,9 @@ const LABELS: Record<number, { name: string; color: string }[]> = {
   4202: [RFR],
 };
 
+/** PRs with auto-merge on: 3020 is a lone row PR, 5101 and 5102 sit in a stack rail. */
+const AUTO_MERGE = new Set([3020, 5101, 5102]);
+
 /** Unanswered review comments per PR: several reviewers on 2088 and 5110, a single comment on 3001. */
 const COMMENTS: Record<number, OpenComments> = {
   2088: {
@@ -531,6 +534,7 @@ const projectsFor = (
       labels,
       labelsOf: (p) => LABELS[p.n],
       commentsOf: (p) => COMMENTS[p.n],
+      autoMergeOf: (p) => AUTO_MERGE.has(p.n),
       catchUpOf: (id) => CATCH_UP[id],
       lastMessagesOf: (ids) => new Map(ids.map((id) => [id, lastMessage(id)])),
       linearOf: wantsLinear ? (key) => LINEAR[key] : undefined,
