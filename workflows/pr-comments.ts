@@ -1,15 +1,12 @@
 import { execFile } from "node:child_process";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { choicesOf, decisionsOf, itemsMarkdown, labelOf, openItems } from "./lib/pr-comments.ts";
+import { t3 } from "./lib/t3.ts";
 
 const { workflow, step, agent, ask, title, subject, stop, store } = T3;
 
 const run = promisify(execFile);
-
-const T3_CLI = join(homedir(), ".t3", "bin", "t3");
 
 type CmdError = { stderr?: string; message?: string };
 
@@ -105,7 +102,6 @@ const Diff = Schema.Struct({ path: Schema.String, stat: Schema.String });
  *
  * Needs:
  * - gh with access to the repo
- * - the t3 CLI at ~/.t3/bin/t3
  * - push access to the PR branch, which is not in a fork
  * - the project is a T3 project of the repo
  */
@@ -226,7 +222,11 @@ export default workflow(
       "diff",
       { returns: Diff },
       Effect.gen(function* () {
-        const shown = JSON.parse(yield* sh(T3_CLI, ["thread", "show", fix.thread, "--json"]));
+        const out = yield* Effect.tryPromise({
+          try: async () => (await t3(["thread", "show", fix.thread, "--json"])).stdout,
+          catch: (e) => new Error(reasonOf(e)),
+        });
+        const shown = JSON.parse(out);
         const path = shown.thread?.worktreePath;
         if (!path) return yield* Effect.fail(new Error("The fix thread has no worktree"));
         const stat = yield* sh("git", ["diff", "--stat", "--", ...files], path);
