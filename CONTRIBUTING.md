@@ -14,16 +14,16 @@
 bun install
 ```
 
-Start the app with `bun start`, and paste a T3 token in Settings › T3 token, as in [Connect to T3](README.md#connect-to-t3). The server keeps the token in `~/.config/t3-thread-tree/token`. The desktop app keeps its data in `~/Library/Application Support/T3 Thread Tree/`.
+Start the app with `bun start`, and paste a T3 token in Settings › T3 token, as in [Connect to T3](README.md#connect-to-t3). The server keeps the token in `~/.config/t3-thread-tree/token`. The desktop app keeps its data in `~/Library/Application Support/T3 Thread Tree/`, or `%APPDATA%\T3 Thread Tree\` on Windows.
 
 A `.env` file in the repo gives fallback values. A value saved in Settings wins.
 
-| Variable                                             | Use                                                            |
-| ---------------------------------------------------- | -------------------------------------------------------------- |
-| `T3_TOKEN`                                           | The T3 token, when no token is saved.                          |
-| `T3_BIN`                                             | The path of the `t3` CLI. The default is `~/.t3/bin/t3`.       |
-| `LINEAR_WORKSPACE`, `LINEAR_TEAMS`, `LINEAR_API_KEY` | Linear links and grouping. See [Linear setup](docs/linear.md). |
-| `PORT`                                               | The server port. The default is `4773`.                        |
+| Variable                                             | Use                                                                                                                                |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `T3_TOKEN`                                           | The T3 token, when no token is saved.                                                                                              |
+| `T3_BIN`                                             | The path of the `t3` CLI. The default is `~/.t3/bin/t3`. On Windows, it must name an `.exe`; the default reads `~/.t3/bin/t3.cmd`. |
+| `LINEAR_WORKSPACE`, `LINEAR_TEAMS`, `LINEAR_API_KEY` | Linear links and grouping. See [Linear setup](docs/linear.md).                                                                     |
+| `PORT`                                               | The server port. The default is `4773`.                                                                                            |
 
 ## Run
 
@@ -69,7 +69,7 @@ bun run screenshots      # writes the framed README screenshots in docs/ from th
 
 `bun run desktop:install` replaces the app in `/Applications`. Quit the app first.
 
-CI runs `bun run check`, `bun run build:sidecar` and `bun run build:sidecar windows` on every pull request. A pull request merges only when it passes.
+CI runs `bun run check`, `bun run build:sidecar` and `bun run build:sidecar windows` on every pull request. A second job runs `bun run check` on Windows. A pull request merges only when both pass.
 
 ## Rules for a change
 

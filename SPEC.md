@@ -7,8 +7,9 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md). Each section links the ticket t
 ## Scope
 
 - In scope: the threads of the local T3 environment (`~/.t3/userdata`), live updates, "open in T3", and a send of a message to one thread and a start of a thread in a project, through the `t3` CLI.
-- In scope, desktop: a macOS (Apple Silicon) app with its own window, a Dock badge, notifications and a menu-bar entry. Also a Windows x64 app with its own window, notifications and a tray icon (see "Desktop app").
-- Out of scope: settle, snooze, interrupt, approve or deny a request, archive; a send to several threads at once; threads from linked T3 environments on other machines; any change to T3 Code itself; launch at login; Linux, Windows arm64 and Intel Mac builds; Developer ID signing and notarization.
+- In scope, desktop: a macOS (Apple Silicon) app with its own window, a Dock badge, notifications and a menu-bar entry. Also a Windows x64 app at parity with macOS: its own window, a taskbar badge, notifications and a tray icon (see "Desktop app" › Windows differences).
+- Out of scope: settle, snooze, interrupt, approve or deny a request, archive; a send to several threads at once; threads from linked T3 environments on other machines; any change to T3 Code itself; launch at login; Linux, Windows arm64 and Intel Mac builds; T3 Code inside WSL; Developer ID signing, notarization and Windows code signing.
+- `~` is the home folder on each OS: `%USERPROFILE%` on Windows. The default paths in this spec are the same on both.
 
 ## Runtime and stack
 
@@ -40,8 +41,9 @@ Source: [How can a local process read T3 thread data live?](https://github.com/l
 ### Token
 
 - The user issues the token once with `~/.t3/bin/t3 auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | pbcopy`. `pbcopy` puts the token on the macOS clipboard. On Windows, the user runs the same command in PowerShell with `~/.t3/bin/t3.cmd` and `clip` in place of `~/.t3/bin/t3` and `pbcopy`. `~` does not expand in cmd.exe.
-- The user pastes it in the "T3 token" password field of the Settings panel. The page sends `POST /token` with `{"token": "…"}` (JSON only, so a cross-site form cannot send it). The server checks it (one line, at most 4096 bytes), writes it to the token file (mode `0600`), drops the open socket and connects again. The user can replace it at any time.
+- The user pastes it in the "T3 token" password field of the Settings panel. The page sends `POST /token` with `{"token": "…"}` (JSON only, so a cross-site form cannot send it). The server checks it (one line, at most 4096 bytes), writes it to the token file (mode `0600` on macOS), drops the open socket and connects again. The user can replace it at any time.
 - **Token file:** `T3_TOKEN_FILE`, else `~/.config/t3-thread-tree/token`. When the file holds no token, `T3_TOKEN` from the env is the fallback.
+- **File modes.** Each `0600` in this spec applies on macOS only. Windows has no such mode. The access list of the user profile folder protects the secret files there, as in T3 Code. The app sets no access list and does not encrypt.
 - With no token, the tree `conn` is `no-token`. If T3 rejects the token (HTTP 401), it is `unauthorized`. Both banners link to the token field.
 
 ### T3 not running, or restarted
@@ -149,6 +151,7 @@ Every spawn tree shows as one **Lineage group** under its **Lineage root**. Only
 - **Map key.** Take the first whitespace-separated token after the skill name (after `with arguments:`, inside `<command-args>`). The token can come after a newline. Strip a trailing `</command-args>`.
   - An `http(s)` URL: the key is the URL with no query and no fragment. This covers GitHub and Linear issue URLs.
   - A token that ends in `map.md`: replace a leading `~` with the home folder, keep an absolute path, join `.wayfinder/…` to the `workspace_root` of the thread's project, and join any other relative path to `~/repos/wiki`. Normalize the path. The key is the folder that holds `map.md`.
+  - A path key uses `/` on every OS. Change each `\` to `/` in the token, the home folder and the `workspace_root`, then apply POSIX rules. A path is absolute when it starts with `/`, a drive letter (`C:/` or `C:\`) or a UNC prefix (`\\server\share`). The drive letter is upper case, so `c:\…` and `C:\…` give one key. The code that reads the map file takes a drive key or a UNC key as a path.
   - Any other token gives no key, so `$wayfinder-implement <folder>` gives a plain Lineage group with no label. There is no rule for a bare issue key such as `ENG-5432`.
   - The key is internal and never shows. A moved map with two path spellings gives two keys and two maps.
 - **Map thread.** In one Lineage group, for each key, the topmost keyed threads are the members with that key and no ancestor with the same key. The spawner of the earliest of them (by `createdAt`) is the **Map thread**. It is usually the charting thread, and it gets the `/t3-handoff` callbacks. It is always in the same group, because it is a spawner. It is not always the root: a program root that charts several maps, a sub-map and a relay chain each put it lower.
@@ -521,12 +524,14 @@ Settings has a group "Workflows", after the Setup group. It edits the **Workflow
 
 The app installs the **Repo workflows** into the T3 workflows folder. The folder is `$T3CODE_WORKFLOWS` or `~/.t3/workflows`. The link is `<folder>/t3-thread-tree`. The code is in `src/server/install.ts`. It uses `installWorkflows` of `scripts/install-workflows.ts`. `bun run workflows:install` uses it too.
 
+The link is a symlink on macOS and a directory junction on Windows. A junction needs no admin rights and no Developer Mode. Its target is absolute. The rules below call both of them the link.
+
 ### State
 
 The tree has `workflowsInstall`, read on each workflows snapshot and after a click. It is null until the server has read it.
 
-- `none`: no link, or the link is not a symlink, or the folder is a file.
-- `bundle` + `count`, `kept`, `updated`: the link points into a path that ends in `.app/Contents/Resources/workflows`. `count` is the number of repo workflows that a top-level file of the folder loads. A dead link of an old bundle counts 0. The server reads the link text. It never follows the link.
+- `none`: no link, or a real folder or file at the place of the link, or the workflows folder is a file.
+- `bundle` + `count`, `kept`, `updated`: the link points into a path that ends in `.app/Contents/Resources/workflows`, or on Windows in `\resources\workflows` (case ignored). `count` is the number of repo workflows that a top-level file of the folder loads. A dead link of an old bundle counts 0. The server reads the link text. It never follows the link.
 - `checkout` + `path`: the link points anywhere else. The app never changes it.
 - `unavailable` + `reason`: `not-packaged` when `workflows/` is not next to the server binary (the dev server and the demo), or `translocated` when that path contains `/AppTranslocation/`.
 
@@ -535,13 +540,13 @@ The tree has `workflowsInstall`, read on each workflows snapshot and after a cli
 ### Install
 
 - `POST /workflows/install`. JSON only: another content type gets `415`. The page sends `{}`. It answers `200 { written, kept }` or `409 { error }`, then pushes a new tree. `written` names the entry files that did not exist before. `kept` is the filtered list above. It holds only the user's own files and importer lines.
-- A `409` has one sentence. `unavailable` gives "Install works only in the macOS app." or "Move T3 Thread Tree to Applications, then open it again.". A `checkout` link gives "Installed from <path>. Run `bun run workflows:install` to change it.". A link that is not a symlink, or a folder that is a file, gives the message of `installWorkflows`.
+- A `409` has one sentence. `unavailable` gives "Install works only in the desktop app." or "Move T3 Thread Tree to Applications, then open it again." (macOS only). A `checkout` link gives "Installed from <path>. Run `bun run workflows:install` to change it.". A real folder or file at the place of the link, or a workflows folder that is a file, gives the message of `installWorkflows`.
 - A click may create the first install. It stores the app version. A failed store is logged and the answer stays `200`.
 
 ### Start refresh
 
 - The desktop app gives the server `APP_VERSION` and `WORKFLOWS_VERSION_FILE` (`workflows-version` in the user data folder). Without them, nothing runs.
-- At each start, the server installs again, but only when the state is `bundle`. It adds new entry files and removes old ones. It points the link at the running bundle. It never creates a first install. It never changes a `checkout` link. A failure is logged and does not stop the server.
+- At each start, the server installs again, but only when the state is `bundle`. It adds new entry files and removes old ones. It points the link at the running bundle. It never creates a first install. It never changes a `checkout` link. A failure is logged and does not stop the server. On Windows, an update writes into the same install folder, so the link stays valid.
 - When the stored version differs from `APP_VERSION`, the state has `updated`, and the server stores the new version.
 
 ### Look
@@ -991,7 +996,7 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 - **`?`.** Opens the Key list, and closes it while it is open. It is the `?` character, so Shift is allowed; Cmd, Ctrl or Alt is not. It works on the page, in Triage, in Find and in the PR graph modal, and also over the Settings panel to close the list. In Find it works only while the query is empty, and then types nothing. It does nothing in another field, on key repeat, and with another dialog or a menu open. The Triage keys and the PR graph keys take no Shift, so they let it through.
 - **`/`.** Not a page key.
 
-**Key list.** A dialog (`KeyListDialog` in `src/page/key-list.tsx`) titled "Keys", with the line "Every key, by place. Where you are comes first." `KEY_GROUPS` in the same file is the one list of every key, by place: Page, Focused row, Focused header, Triage, Find, PR graph, Up next window and Desktop app. The modifier keys follow the Cmd/Ctrl rule (⌘K or Ctrl+K, as `FIND_KEY`).
+**Key list.** A dialog (`KeyListDialog` in `src/page/key-list.tsx`) titled "Keys", with the line "Every key, by place. Where you are comes first." `KEY_GROUPS` in the same file is the one list of every key, by place: Page, Focused row, Focused header, Triage, Find, PR graph, Up next window and Desktop app. The modifier keys follow the Cmd/Ctrl rule (⌘K or Ctrl+K, as `FIND_KEY`). The Up next shortcut shows as ⌥⌘U, or Win+Alt+U on Windows. Text that names the hold of the key hints says "Hold Ctrl" on Windows.
 
 - **Current place.** `keyPlace` (`src/page/keys.ts`) reads it when `?` opens the list: Find or the PR graph modal when open, else Triage when open, else Focused row for a focused thread stop, Focused header for a focused header stop, else Page. "Show all keys" in Settings opens it at Page. That group comes first, with a "Here" badge and a tinted box. The other groups keep the list order.
 - **Desktop groups.** "Up next window" and "Desktop app" show only when `window.desktopBridge` exists.
@@ -1005,7 +1010,7 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 - **Pointer close.** When a click closes the overlay and puts focus on an element, focus stays there.
 - **Own targets.** Find › Show in tree focuses the revealed stop. See also Triage › Focus, Looks done › Dialog and the Settings panel.
 
-**Key hints.** No key hint shows at first. `useKeyHints` (`src/page/key-hints.tsx`) and `holdRule` (`src/page/key-hints.ts`) set `data-key-hints` on `<html>` after the user holds Alt/Option alone for 300 ms. The hold hides on Alt key up, on any other keydown, on pointerdown and on window blur. A shorter tap shows nothing. A repeated Alt keydown does not hide. Alt with Cmd, Ctrl or Shift starts no hold. The hold calls no `preventDefault` and changes no key. Every key hint floats (`position: absolute`, `pointer-events: none`) and takes no space, so no element moves.
+**Key hints.** No key hint shows at first. `useKeyHints` (`src/page/key-hints.tsx`) and `holdRule` (`src/page/key-hints.ts`) set `data-key-hints` on `<html>` after the user holds the **hold key** alone for 300 ms. The hold key is Ctrl on Windows and Alt/Option on any other OS. On Windows, an Alt release can move focus to the browser menu, and Ctrl alone does nothing. The hold hides on hold key up, on any other keydown, on pointerdown and on window blur, so Ctrl+C shows no hints. A shorter tap shows nothing. A repeated keydown of the hold key does not hide. The hold key with another modifier starts no hold. The hold calls no `preventDefault` and changes no key. Every key hint floats (`position: absolute`, `pointer-events: none`) and takes no space, so no element moves.
 
 The hints are:
 
@@ -1156,7 +1161,7 @@ Pin comes first. Then the thread items, then the group items.
 
 The server knows the Linear project and milestone of each issue key in the tree. The grouping in the page uses this data.
 
-- **API key.** The user pastes a personal API key in the API key field of the "Linear links" fold. The page sends `POST /linear-key` with `{"key": "…"}`. The request is JSON only, like `/token`. The server answers 415 without JSON and 400 for a bad key (one line, at most 4096 bytes). Else it writes the key to the key file (mode `0600`), uses it at once and answers 204. The server never sends the key back.
+- **API key.** The user pastes a personal API key in the API key field of the "Linear links" fold. The page sends `POST /linear-key` with `{"key": "…"}`. The request is JSON only, like `/token`. The server answers 415 without JSON and 400 for a bad key (one line, at most 4096 bytes). Else it writes the key to the key file (mode `0600` on macOS), uses it at once and answers 204. The server never sends the key back.
 - **Key file:** `LINEAR_KEY_FILE`, else `~/.config/t3-thread-tree/linear-key`. When the file holds no key, `LINEAR_API_KEY` from the env is the fallback. The desktop app sets `LINEAR_KEY_FILE` to its data folder.
 - **Key state.** The tree carries `linearKey`: `no-key` with no key, `rejected` after Linear refuses the key, else `ok`. The fold shows the workspace text, only when a workspace is set, then "Key set" (green), "Key not set" (yellow) or "Key rejected" (yellow), joined with " · ".
 - **Request.** `POST https://api.linear.app/graphql` with the header `Authorization: <key>` and no `Bearer`. One batch asks `issues(filter: { id: { in: $keys } }, first: 250, includeArchived: true)` for `identifier`, `previousIdentifiers`, `project { id name url }` and `projectMilestone { id name targetDate }`. A key matches a node by `identifier` or by `previousIdentifiers`. More than 250 keys go in pages. A key that the batch misses gets one `issue(id:)` call, for an issue that moved to another team. A key whose number has a leading zero, like `AB-00012`, always gets an `issue(id:)` call, because Linear refuses a whole batch with such a key. A batch that Linear refuses with `INVALID_INPUT` or `INPUT_ERROR` sends its keys to `issue(id:)` calls. A key that Linear does not know has no project.
@@ -1290,13 +1295,19 @@ One shared module, `src/server/model.ts`, runs every Model pick: a feature gives
 | `local`  | Local · <model> | `model` from the config      | `reasoning_effort: "none"`         |
 | `apple`  | Apple model     | Apple's on-device model      | none                               |
 
-- **Detection:** at start, run `claude auth status` and `codex login status`. Exit 0 means logged in. A CLI that is not on `PATH` (spawn gives `ENOENT`) or not logged in is not offered.
+- **Detection:** at start, run `claude auth status` and `codex login status`. Exit 0 means logged in. A CLI that is not on `PATH` (spawn gives `ENOENT`) or not logged in is not offered. On Windows, "CLIs on Windows" finds the command, and a CLI that does not resolve is not offered.
 - **Run:** use the tested command lines in ticket 01 (research file on branch `research/headless-cli`), with the prompt on stdin. Do not use `claude --bare`: it ignores the OAuth login. Codex runs with `-C` set to an empty temp folder and reads the schema from a temp file.
 - **Answer:** Claude: `structured_output` of the last JSON object on stdout; a failure is `is_error: true` or a non-zero exit. Codex: `JSON.parse` of the text of the last `item.completed` event with `item.type == "agent_message"`; a failure is `turn.failed` or a non-zero exit.
 - **Timeout:** 60 s, then SIGTERM. **Cancel:** SIGTERM to the process.
 - **Local model config:** `{ baseUrl, model }` as JSON in `~/.config/t3-thread-tree/local-model`, the same folder as the Linear key (`LOCAL_MODEL_FILE` sets another path). No file means no Local model. `baseUrl` is an `http` or `https` URL, with no trailing `/`. `model` is one non-empty line. The server reads the file on each call.
 - **Local model offered:** `local` is the last pick, with the label `Local · <model>`, whenever a config is saved, whatever the runtime state. A down runtime or a missing model shows as the run error. The page never picks it on its own: its fallback pick is the first offered pick that is not `local` or `apple`.
-- **Local model fold:** Settings › Setup, after "Catch-up", before "Watched labels". It loads `GET /local-model` each time the panel opens, and shows its form after the first answer. The form has a help line ("Runs the Catch-up on a model on this machine. An agent thread can install and set it up for you."), a button "Set up with an agent", "Base URL" (default `http://localhost:11434/v1`), "Model" and "Save". "Save" sends `PUT /local-model` with the JSON config. On success the fold takes the answer, shows "Saved." and the page reloads `GET /models`, so the Local pick shows in the Catch-up fold. On failure the response text shows in the destructive colour. The button sits in `CliGate` and is disabled with no t3 CLI. It opens a dialog "Set up the Local model" with a project select (from `GET /t3/projects`, the project of this repo first, preselected), an editable prompt and "Start thread". The prompt tells the agent to install the Ollama app build (`brew install --cask ollama-app`), pull `qwen3.5:4b-nvfp4`, check the model with one strict `json_schema` call, and save the config with `PUT /local-model` on the app origin. "Start thread" sends `POST /t3/start` with the title "Set up the Local model", then closes the dialog. The fold shows the new config when Settings opens again. apfel (`brew install apfel`) also works in this fold: base URL `http://localhost:11434/v1`, model `apple-foundationmodel`. The app has no code and no detection for it.
+- **Local model fold:** Settings › Setup, after "Catch-up", before "Watched labels". It loads `GET /local-model` each time the panel opens, and shows its form after the first answer. The form has a help line ("Runs the Catch-up on a model on this machine. An agent thread can install and set it up for you."), a button "Set up with an agent", "Base URL" (default `http://localhost:11434/v1`), "Model" and "Save". "Save" sends `PUT /local-model` with the JSON config. On success the fold takes the answer, shows "Saved." and the page reloads `GET /models`, so the Local pick shows in the Catch-up fold. On failure the response text shows in the destructive colour. The button sits in `CliGate` and is disabled with no t3 CLI. It opens a dialog "Set up the Local model" with a project select (from `GET /t3/projects`, the project of this repo first, preselected), an editable prompt and "Start thread". On macOS, the prompt tells the agent to install the Ollama app build (`brew install --cask ollama-app`), pull `qwen3.5:4b-nvfp4`, check the model with one strict `json_schema` call, and save the config with `PUT /local-model` on the app origin. "Start thread" sends `POST /t3/start` with the title "Set up the Local model", then closes the dialog. The fold shows the new config when Settings opens again. On macOS, apfel (`brew install apfel`) also works in this fold: base URL `http://localhost:11434/v1`, model `apple-foundationmodel`. The app has no code and no detection for it.
+- **Local model setup on Windows:** the same button, dialog, `CliGate` and title, with a Windows prompt. The page picks the prompt with its `WIN` flag. The exact text is in the wiki ticket `012-local-model-setup` of the map `windows` (`t3-thread-tree/issues/windows/`). It tells the agent to:
+  1. Stop when the machine is not Windows x64.
+  2. Use an Ollama that answers or is installed. Else download `OllamaSetup.exe` from the latest GitHub release of Ollama and run it with `/VERYSILENT /NORESTART /SUPPRESSMSGBOXES`. It needs no admin rights. Wait up to 60 s for an answer.
+  3. Pull `qwen3.5:4b-q4_K_M`. The `nvfp4` tag is an MLX build, and a normal Windows install cannot run it.
+  4. Check the model with one strict `json_schema` call, and save the config with `PUT /local-model`, as on macOS.
+- **Model placeholder:** the Model field shows `qwen3.5:4b-nvfp4`, or `qwen3.5:4b-q4_K_M` on Windows.
 - **Local model detection:** `GET /local-model` returns `{ config, state }`. It calls `GET <baseUrl>/models` with a 2 s timeout each time. `state` is `ok` when the list holds `model`, `missing` when the runtime answers but the list does not hold it, `down` when the call fails or is not 2xx, and `unset` with no config. `PUT /local-model` takes the JSON config (415 for other content, 400 for a bad config), saves it, then answers like `GET`.
 - **Local model call:** `POST <baseUrl>/chat/completions` with `model`, the guide as the system message, the input as the user message, `response_format` `{ type: "json_schema", json_schema: { name: "answer", strict: true, schema } }`, `reasoning_effort: "none"`, `keep_alive: "30m"` and `max_tokens: 2000`. The answer is `JSON.parse` of `choices[0].message.content`. Cancel and the 60 s timeout abort the request.
 - **Offered:** `GET /models` answers the offered Model picks as `{ id, label }[]`.
@@ -1307,7 +1318,7 @@ One shared module, `src/server/model.ts`, runs every Model pick: a feature gives
 
 Source: wayfinder map `apple-model` in the wiki (`t3-thread-tree/issues/apple-model/`). Tickets 01, 03 and 04 fix the route, ticket 06 measures the Catch-up, ticket 07 sets its rules. The bench helper, `brief.swift`, is on branch `prototype/apple-model-bench`.
 
-The **Apple model** runs through a small Swift helper, `apple-model`, on `FoundationModels` guided generation. The desktop build compiles it and ships it next to `server` in the `.app`. It is an opt-in **Model pick** with the same rules as the Local model: the page never picks it on its own, and never falls back from it.
+The **Apple model** runs through a small Swift helper, `apple-model`, on `FoundationModels` guided generation. The desktop build compiles it and ships it next to `server` in the `.app`. It is an opt-in **Model pick** with the same rules as the Local model: the page never picks it on its own, and never falls back from it. The Windows app has no helper, so it never offers the pick.
 
 - **Helper path:** the first file that exists of `dirname(process.execPath)/apple-model` (the `.app`: `Contents/Resources/apple-model`) and `dist/sidecar/apple-model` (a dev runs `bun run build:apple-helper` by hand, then `bun start`). No env override. In a compiled Bun binary, `process.execPath` is the real absolute path of the binary, whatever the cwd.
 - **Detection:** on each `GET /models`, when the helper exists, the server runs `apple-model check`. `available: true` offers `apple` with the label "Apple model", after `codex` and before `local`. Any other answer, a non-zero exit or a spawn error hides the pick, and the server logs the reason. No helper means no spawn and no pick.
@@ -1350,7 +1361,7 @@ A **Catch-up** is one line from the Model pick about a waiting thread: what the 
 - **File:** `{ pick, catchUp }` as JSON in `~/.config/t3-thread-tree/model-pick`, beside the Local model config (`MODEL_PICK_FILE` sets another path). The server reads it on each call. A missing or invalid file means no pick.
 - **Switch default:** when the file holds no `catchUp`, the switch is on for `claude` and `codex`, and off for `local` and `apple`. A saved `catchUp` applies to every pick. With no pick the switch is off. A `PUT` of `pick: "local"` or `pick: "apple"` with no saved `catchUp` therefore turns the switch off and clears the cache.
 - **`GET /model-pick`:** answers `{ pick, catchUp }` with the switch resolved.
-- **`PUT /model-pick`:** takes JSON `{ pick?, catchUp? }` (415 for other content, 400 for a bad body). It merges the fields into the saved file, writes it with mode `0600`, and answers like `GET`. A resolved switch that is off cancels the running calls and clears the cache.
+- **`PUT /model-pick`:** takes JSON `{ pick?, catchUp? }` (415 for other content, 400 for a bad body). It merges the fields into the saved file, writes it (mode `0600` on macOS), and answers like `GET`. A resolved switch that is off cancels the running calls and clears the cache.
 - **No saved pick:** no Catch-up runs. The page saves the pick when the user picks a model in the Catch-up fold, or turns the switch on (see "Catch-up fold").
 
 ### Trigger
@@ -1409,10 +1420,38 @@ The server runs the T3 CLI as a child process (`Bun.spawn`), like the model runn
 - **Message:** it goes on stdin only, never in argv. The title goes in argv as one `--title=<title>` item, so a title that starts with `-` is not read as a flag.
 - **Output:** each command prints one JSON value on stdout. The server parses all of stdout as one JSON value. From `send`, it reads `delivery`; from `start`, it reads `threadId`. It ignores the other fields.
 - **Flags:** no `--wait`, no `--worktree`, no `--provider` and no `--model`. The project defaults apply.
-- **Find the CLI:** `T3_BIN` from `.env`, else `~/.t3/bin/t3` (`os.homedir()`). At server start, the server checks that the file exists and is executable (`fs.access` with `X_OK`). The result holds until a restart.
+- **Find the CLI:** `T3_BIN` from `.env`, else `~/.t3/bin/t3` (`os.homedir()`). At server start, the server checks that the file exists and is executable (`fs.access` with `X_OK`). The result holds until a restart. Windows has its own rule (see "CLIs on Windows").
 - **Timeout:** 30 s, then SIGTERM. The request fails with "timed out".
 - **No lock:** sends and starts can run at the same time.
 - **Started thread placement:** the CLI starts the thread with `t3_thread_launch`, so it is a **Launched thread**. Its first message has no `senderThreadId`, and no launch tool call names it, so it has no spawner. The Linear layout places it by the issue key in its title. The title default carries the key for that reason.
+
+### CLIs on Windows
+
+Source: wayfinder map `windows` in the wiki (`t3-thread-tree/issues/windows/`), tickets 002, 004 and 007.
+
+On Windows, T3 Code and npm install their CLIs as `.cmd` files. Windows runs a `.cmd` through cmd.exe, which parses the arguments again. Free text in an argument could then run a command. So the server **never spawns a `.cmd`, `.bat` or `.ps1` file, and never uses a shell**. Each CLI resolves to a real `.exe`, else it is not available. The rule holds for the Desktop app and the Browser version. macOS does not change.
+
+| CLI      | Command                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `t3`     | `<exe> <entry> …args`. Both paths come from `~/.t3/bin/t3.cmd`.                                                                                  |
+| `claude` | `claude.exe` from `PATH`. When `PATH` gives `claude.cmd`, `node_modules\@anthropic-ai\claude-code\bin\claude.exe` beside it.                     |
+| `codex`  | `codex.exe` from `PATH`. When `PATH` gives `codex.cmd`, `node.exe` from `PATH` with `node_modules\@openai\codex\bin\codex.js` beside the `.cmd`. |
+
+- **Read `t3.cmd`.** Take the line after `:run`. It has the form `"<exe>" "<entry>" %*`. Change each `%%` to `%` in both paths. When the file is missing, the line has another form, or the exe does not exist, the CLI is not available. T3 Code does not document this format, so the read must fail closed.
+- **Env of `t3`.** The same as `t3.cmd` sets: `ELECTRON_RUN_AS_NODE=1`, `T3CODE_CLI_PATH` (the path of `t3.cmd`), `T3CODE_HOME` (only when the env has none) and `T3CODE_DESKTOP_CLI_LAUNCHER=1`. Without `ELECTRON_RUN_AS_NODE`, the exe opens the T3 Code window.
+- **`T3_BIN`.** It must name an `.exe`. The server runs it with the arguments only: no entry and no added env. Any other file type is not available.
+- **Status path.** `path` in `GET /t3/cli` and in the `503` text is `T3_BIN`, else the path of `t3.cmd`.
+- **Other layouts.** A `claude` or `codex` in another layout is not detected. The server does not search the WinGet folders.
+- **When.** The server resolves a CLI at each detection, each `GET /t3/cli` and each call. It keeps no result.
+- **`PATH`.** The server uses the `PATH` that it got at launch. It does not read the registry. A CLI that adds a new `PATH` folder needs an app restart.
+- **Stop.** SIGTERM ends the process at once on Windows. It reaches the CLI because no cmd.exe is in between.
+- **No new UI.** A failed resolve shows as a missing CLI does today.
+
+Three tests prove that no text reaches cmd.exe:
+
+1. Resolver unit tests, on every OS: the `t3.cmd` read, the refusal of `.cmd`, `.bat` and `.ps1`, and the files beside an npm `.cmd`.
+2. A test on every OS that no command from the resolver starts with a `.cmd` or `.bat` file.
+3. A test on Windows only: the server's spawn code runs a real `.exe` with arguments that hold `" % & | < > ^` and a line break. The child must get them byte for byte.
 
 ### HTTP contract
 
@@ -1433,7 +1472,7 @@ Every failure has the body `{ error: string, exitCode: number | null, stderrTail
 
 - `400`: the body is not JSON, a field is missing, or `message` or `title` is empty after trim. `error` names the field.
 - `404`: `threadId` is not in the live thread map, or `projectId` is not in the project map. Archived threads are not in the thread map. The CLI does not run. `error` is "Unknown thread" or "Unknown project".
-- `503`: the CLI is missing. `available` was false at start, or spawn gives `ENOENT` or `EACCES`. `error` is "No t3 CLI at <path>. Set T3_BIN in .env."
+- `503`: the CLI is missing. `available` was false at start (on Windows, the CLI does not resolve at the call), or spawn gives `ENOENT` or `EACCES`. `error` is "No t3 CLI at <path>. Set T3_BIN in .env."
 - `502`: the CLI ran and failed. This covers a non-zero exit, a timeout, and stdout that is not the expected JSON.
   - `exitCode`: the exit code, or `null` on a timeout or a parse error.
   - `error`: the last non-empty stderr line, "timed out", or the parse error.
@@ -1554,17 +1593,11 @@ The server sets the field only when all of these are true. Else the field is abs
 
 Source: map [desktop](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/map.md), tickets [What does the Bun app use, and how does T3 Code ship its desktop app?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/01-port-inventory.md) (research in [01-port-inventory.md](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/research/01-port-inventory.md)), [Which shell and runtime?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/02-shell-and-runtime.md), [What do the badge, the notifications and the menu-bar entry do?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/03-desktop-features.md), [How is the app built, run in dev and installed?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/04-build-and-install.md).
 
-The **Desktop app** runs the tree in its own window, on macOS or Windows. On macOS it has a Dock icon, a Dock badge, notifications and a menu-bar entry. On Windows it has notifications and a tray icon. It changes where the app runs, not what it does to T3. The browser version (`bun start`) stays as it is.
+The **Desktop app** runs the tree in its own window, on macOS or Windows. On macOS it has a Dock icon, a Dock badge, notifications and a menu-bar entry. On Windows it has a taskbar badge, notifications and a tray icon. It changes where the app runs, not what it does to T3. The browser version (`bun start`) stays as it is.
 
 ### Shape
 
 - **Shell:** Electron, a dev dependency. macOS on Apple Silicon (arm64) and Windows x64.
-- **Windows differences:**
-  - The T3 CLI actions (Send, New thread, Start workflow) are off. The app looks for the CLI at `~/.t3/bin/t3`. T3 Code installs `t3.cmd` on Windows, and cmd.exe would parse the free-text arguments again.
-  - Workflow install is off. The Windows build has no `workflows` resource.
-  - There is no in-place update. "Update available" opens the release page.
-  - The Apple model is absent. The Windows build has no helper.
-  - The badge is the tray tooltip: it shows the Needs-you count.
 - **Main process:** `src/desktop/main.ts`, plain Electron, no Effect. **Preload:** `src/desktop/preload.ts`. Pure logic (port choice, PATH parsing, restart backoff, notification rules, the menu list) lives in modules with no Electron import, so `bun test` covers it.
 - **Server:** the current Bun server, unchanged in role, runs as a child process of main. It is not ported to Node.
   - Packaged: the compiled sidecar at `process.resourcesPath/server`, or `server.exe` on Windows.
@@ -1573,25 +1606,43 @@ The **Desktop app** runs the tree in its own window, on macOS or Windows. On mac
 - **Port:** main tries `127.0.0.1:4773`, then each next port, and takes the first one it can listen on. It passes the port to the child as `PORT`. The demo uses the same choice.
 - **Ready:** main polls `GET http://127.0.0.1:<port>/t3/cli` every 100 ms until it answers, for up to 30 s. Then it loads the window.
 - **Restart:** when the child exits and the app is not quitting, main starts it again after `500 ms × 2^attempt`, capped at 10 s. A child that ran for 60 s resets the attempt count. Main stops the child (SIGTERM, then SIGKILL after 5 s) when the app quits.
-- **Working folder:** the child runs in the app data folder, `~/Library/Application Support/T3 Thread Tree/` (Electron `userData`). Bun loads a `.env` from there, so `LINEAR_WORKSPACE`, `LINEAR_TEAMS` and `T3_BIN` work in the packaged app. In dev, the child runs in the repo and reads the repo `.env`.
+- **Working folder:** the child runs in the app data folder, `~/Library/Application Support/T3 Thread Tree/`, or `%APPDATA%\T3 Thread Tree\` on Windows (Electron `userData`). Bun loads a `.env` from there, so `LINEAR_WORKSPACE`, `LINEAR_TEAMS` and `T3_BIN` work in the packaged app. In dev, the child runs in the repo and reads the repo `.env`.
 - **Single instance:** `app.requestSingleInstanceLock()`. A second start shows the first window and quits.
+
+### Windows differences
+
+Source: wayfinder map `windows` in the wiki (`t3-thread-tree/issues/windows/`). The Windows app has the features of the macOS app. These differences stay:
+
+| Difference                                                                                      | Reason                                                                                         |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The Apple model is absent.                                                                      | It runs only on macOS.                                                                         |
+| The Needs-you count is a taskbar overlay icon and a dot on the tray icon (see "Windows badge"). | Windows has no Dock badge. A hidden window has no taskbar button.                              |
+| The window has no menu bar. The tray menu holds the items (see "Window" › App menu).            | On Windows, the app menu is a bar inside the window.                                           |
+| The hold key of the key hints is Ctrl, and the Up next shortcut is Win+Alt+U.                   | Alt moves focus to a menu. Ctrl+Alt is AltGr, so Ctrl+Alt+U takes a character on some layouts. |
+| The app runs the `.exe` behind each CLI (see "CLIs on Windows").                                | cmd.exe parses the arguments of a `.cmd` again.                                                |
+| The app reads no shell `PATH` (see "Shell PATH").                                               | An app started from the Start menu gets the user `PATH`.                                       |
+| The workflows link is a directory junction (see "Repo workflows install").                      | A symlink needs admin rights or Developer Mode.                                                |
+| An update runs the installer, with no `unpacking` stage (see "Release and updates").            | The release file is an installer, not a zip.                                                   |
+| The installer is not signed, so SmartScreen warns at the first install.                         | Code signing is out of scope.                                                                  |
 
 ### Shell PATH
 
 An app started from the Dock or Spotlight does not get the shell PATH, so the Catch-up would not find `claude` or `codex`.
 
-- At start, main runs `$SHELL -l -c env` once, with a 5 s timeout. It takes the `PATH=` line and passes it to the child env.
+- At start on macOS, main runs `$SHELL -l -c env` once, with a 5 s timeout. It takes the `PATH=` line and passes it to the child env.
 - On failure (timeout, non-zero exit, no `PATH=` line), main keeps its own PATH and appends `/opt/homebrew/bin`, `~/.local/bin` and `~/.bun/bin`.
+- On Windows, main runs no shell and passes its own PATH (see "CLIs on Windows").
 
 ### Window
 
 - One main window, and the Up next window (see "Up next window"). The main window loads `http://127.0.0.1:<port>`. No custom scheme. When the port is not 4773, that run has its own `localStorage`, so the theme and fold state are the defaults. This is a known cost.
-- `show: false`, then show on `ready-to-show`. `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `backgroundThrottling: false`. The standard macOS title bar.
+- `show: false`, then show on `ready-to-show`. `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `backgroundThrottling: false`. The standard title bar of the OS.
 - The app saves the window size and place in `window.json` in the app data folder, and restores them at start. A saved place that is off all screens is dropped.
 - **Minimum width:** 480 px (`minWidth`). The user cannot drag the window narrower. A saved width below 480 px opens at 480 px.
-- **Close:** the close button hides the window. The page keeps running and drives the badge, the menu-bar entry and the notifications. A Dock click or "Open tree" shows the window again.
-- **Quit:** Cmd-Q, or "Quit" in the menu-bar menu. Launch at login is not offered.
+- **Close:** the close button hides the window. The page keeps running and drives the badge, the menu-bar entry and the notifications. A Dock click or "Open tree" shows the window again. On Windows, the close button and Alt+F4 hide the window to the tray, and no message says that the app still runs.
+- **Quit:** Cmd-Q, or "Quit" in the menu-bar menu. On Windows, only "Quit" in the tray menu. When the Windows session ends, main marks the app as quitting, so a hidden window does not block the logoff. Launch at login is not offered.
 - **App menu:** the role menus (app, edit, view, window). The Window menu keeps Minimize, Zoom and Bring All to Front, and adds Close Window (⌘W, it hides the main window) and the "Up next" check item. The app menu also holds "Settings…" (⌘,), "Mute Notifications" and, when one exists, "Update available: vX.Y.Z…". "Settings…" shows the main window and sends `openSettings` to the page, which opens the Settings panel.
+- **App menu on Windows:** the window never shows the menu bar, and Alt does not show it. The menu still exists, so its keys work (Ctrl+W, Ctrl+,). A menu that main builds again must stay hidden. The tray menu holds Settings, Mute, the update item, Up next and Quit. There is no About item.
 - External links (`t3code://`, PRs, Linear) open with `shell.openExternal`, not in the app window.
 
 ### Preload bridge
@@ -1624,11 +1675,12 @@ type DesktopBridge = {
   openExternal(url: string): void;
   setUpNext(list: UpNext): void /** the Up next window */;
   onOpenThread(cb: (id: string) => void): () => void /** a row click in the Up next window */;
-  onOpenSettings(cb: () => void): () => void /** the app menu "Settings…" item */;
+  onOpenSettings(cb: () => void): () => void /** the "Settings…" menu item */;
+  setBadgeImage(dataUrl: string | null): void /** the Windows taskbar overlay */;
 };
 ```
 
-Main checks each payload by hand (types, sizes, a `t3code:`, `https:` or `http:` URL) before it acts. It accepts IPC only from the main window, except the calls of the Up next window (see "Up next window").
+Main checks each payload by hand (types, sizes, a `t3code:`, `https:` or `http:` URL, a `data:image/png;base64,` URL of at most 16 KiB for the badge image) before it acts. It accepts IPC only from the main window, except the calls of the Up next window (see "Up next window").
 
 ### Needs you
 
@@ -1645,18 +1697,25 @@ The **Up next window** is a small always-on-top window with the **Open next queu
 - **Row click:** main sends `openThread(id)` to the main page. The page adds the thread to the skip memory and opens it, so Open next then goes to the next row. The main window does not come forward. Tree rows and menu-bar rows do not change.
 - **Key click:** a linked issue key opens Linear with `shell.openExternal`, only for an `https://linear.app/` URL. It does not touch the skip memory.
 - **Toggle:** the check item "Up next" in the Window menu and after "Open tree" in the menu-bar menu shows the window without focus, or hides it.
-- **⌥⌘U:** a `globalShortcut`, so it works in any app. It cycles (`upNextCycle`): a hidden window shows and takes focus, a shown window without focus takes focus, a window with focus hides. When it cannot register, main logs it and the menu items still work. The window is created at its first show, hidden at start and not restored at restart.
+- **⌥⌘U:** a `globalShortcut`, so it works in any app. On Windows it is Win+Alt+U (`Super+Alt+U`), and each ⌥⌘U in this section means that key. It cycles (`upNextCycle`): a hidden window shows and takes focus, a shown window without focus takes focus, a window with focus hides. When it cannot register, main logs it and the menu items still work. The window is created at its first show, hidden at start and not restored at restart.
 - **Keys** (while the window has focus, `upNextKey` in `src/page/up-next-keys.ts`): `j`/`↓` and `k`/`↑` move focus to the next or previous row, with no wrap. Enter and Space open the row in focus, as a click. `n` does Open next, and nothing with no target. Esc hides the window. Keys with Cmd, Ctrl or Alt held do nothing. In the issue key link, only Enter acts, and it opens Linear.
 - **Focus row:** when ⌥⌘U gives the window focus, the target row takes focus, else the first row, else the Open next button. When a new list drops the row in focus, the row now at the same index takes focus, else the last row, else Open next. A row that stays keeps focus.
-- **On top:** `type: "panel"`, the floating level, on all Spaces and over full-screen apps. It has no Dock or Cmd-Tab entry. It takes focus only from ⌥⌘U.
+- **On top:** `type: "panel"`, the floating level, on all Spaces and over full-screen apps. It has no Dock or Cmd-Tab entry. The panel type and Spaces exist on macOS only; on Windows it is an always-on-top window. It takes focus only from ⌥⌘U.
 - **Size and place:** 360×480 at first, resizable, at least 280×160. Main saves them in `up-next.json` and restores them with the same off-screen check as `window.json`. With no saved place, the window sits at the top right of the work area of the screen that holds the cursor.
-- **Close:** the close button, Esc and ⌥⌘U hide the window and clear the check in both menus. Cmd-Q quits the app.
+- **Close:** the close button, Esc and ⌥⌘U hide the window and clear the check in both menus. Cmd-Q quits the app on macOS.
 - **Look:** a top bar with "Up next", the count and an "Open next" button (disabled with no target), then one row for each thread: a 28 px top line with the status icon, project icon, issue key, title and Wait. A row with a Catch-up has a second line: "Asks: <ask>", else what the thread did; a skeleton while the call runs; a dashed tag and the raw question when there is no clear ask or the call failed (see DESIGN-SPEC.md › "Up next second line"). A row of a Run question or a Paused run shows a `Workflow` icon (plan color) or a `CirclePause` icon (failed color) in place of the status icon, the workflow name in place of the project icon, the title and the Wait. Its second line is the question title with "Asks: ", or the first line of the failure. A click opens the run page. The target row has an amber left mark and a tint. The row in focus has the 2 px `--ring` outline on `:focus-visible`. With no thread, the list shows "Nothing waits" and "Threads that need you show here." The theme follows the app theme.
 
 ### Dock badge
 
 - `app.setBadgeCount(count)` with the Needs-you count. 0 hides the badge.
 - It always shows. It does not clear on window focus.
+
+### Windows badge
+
+`app.setBadgeCount` does nothing on Windows. Two signals replace the Dock badge. Where this spec says Dock badge, the same count drives them.
+
+- **Taskbar overlay.** The page draws the Needs-you count on a 32×32 px canvas and sends it as a PNG data URL with `setBadgeImage`. Above 9 it draws `9+`. At 0 it sends `null`, which clears the overlay. Main sets it on the main window with `setOverlayIcon`, with the text "N need you" for screen readers. The overlay stays when the window has focus, as the Dock badge does. Main keeps the last image and sets it again when the window shows.
+- **Tray dot.** A hidden window has no taskbar button. So the tray icon changes to a variant with a dot while the count is above 0. The tooltip has the number: "T3 Thread Tree: N need you".
 
 ### Notifications
 
@@ -1669,8 +1728,9 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 - **Text:** with no Catch-up, title "Needs input", "Plan ready" or "Failed"; body the thread title. With a `done` Catch-up that has an ask, title "<status> · <thread title>"; body "Asks: <ask>" (options as "A or B?"), then what the thread did on a second line. With no clear ask or a `failed` call, the body is the raw question, else what the thread did, else the thread title. The body is plain text.
 - **Run text:** title "Run question" or "Run paused"; body the question title or the run title. No Catch-up hold. A click opens the run page.
 - **Replace:** a new notification for a thread closes the earlier one for that thread. A run item has the same rule by its id.
-- **Click:** a thread notification opens `t3code://threads/<environmentId>/<threadId>`. The summary shows and focuses the window.
+- **Click:** a thread notification opens `t3code://threads/<environmentId>/<threadId>`. The summary shows and focuses the window. On Windows, a click works while the app runs, also from the tray. It does not start a closed app.
 - **Mute:** "Mute Notifications" in the app menu and in the menu-bar menu. Off by default, saved in `settings.json`. It stops notifications only, not the badge or the menu. macOS Focus covers Do Not Disturb.
+- **Windows app id:** Windows shows notifications only when the app id of the process is the one of the Start menu shortcut. Both are `com.electron.t3-thread-tree`, the default of electron-builder. Never change it.
 - Main uses Electron `Notification`, silent off. No per-status or per-project rules.
 
 ### Menu-bar entry
@@ -1682,10 +1742,11 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
   3. "+N more… (open tree)" when more than 10, which shows the window.
   4. "Open tree", "Up next" (a check item), "Mute Notifications", "Update available: vX.Y.Z…" when one exists, "Quit".
 - Main builds the menu again on each `setNeedsYou` and each `setOpenNext`.
+- **Windows tray.** The entry is a tray icon: an `.ico` file with 16, 20, 24 and 32 px, and its dot variant. It has no title. A left click or a double click shows and focuses the window. A right click opens the menu. The menu has the same order, with "Settings…" after "Up next".
 
 ### Token
 
-- The packaged app keeps the T3 token in `token` in the app data folder, mode `0600`. No Keychain: an ad-hoc signature changes with each build, so the Keychain would ask after each update.
+- The packaged app keeps the T3 token in `token` in the app data folder, mode `0600` on macOS. No Keychain: an ad-hoc signature changes with each build, so the Keychain would ask after each update.
 - Main passes the file path to the child as `T3_TOKEN_FILE`. The server reads and writes it (see "Token" above), so the desktop app and the browser use the same field. With no file, the child env keeps any `T3_TOKEN` it already has (dev uses `.env`).
 
 ### Build and dev
@@ -1702,11 +1763,12 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 - **electron-builder** packages the app into `release/`. Product name "T3 Thread Tree".
   - macOS: `arm64`, with the sidecar and the Apple model helper through `mac.extraResources` (`dist/sidecar/server` → `server`, `dist/sidecar/apple-model` → `apple-model`, `workflows` → `workflows` without test files). `desktop:dmg` and `desktop:install` run `build:apple-helper` after `build:sidecar`.
-  - Windows: `desktop:win` builds an unsigned x64 NSIS installer. `win.extraResources` holds only `dist/sidecar/server.exe` → `server.exe`. `desktop:win` does not run `build:apple-helper`.
-- **Signing:** on macOS, ad-hoc (`codesign -s -`), with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` for the sidecar. No Developer ID, no notarization. The Windows installer is not signed, so SmartScreen warns on the first run.
+  - Windows: `desktop:win` builds an unsigned x64 NSIS installer. `win.extraResources` holds `dist/sidecar/server.exe` → `server.exe` and `workflows` → `workflows` without test files. The app files hold the two tray `.ico` files. `desktop:win` does not run `build:apple-helper`. Never set `publisherName` while the build is unsigned.
+- **Signing:** on macOS, ad-hoc (`codesign -s -`), with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` for the sidecar. No Developer ID, no notarization. The Windows installer is not signed, so SmartScreen warns at the first install.
 - **Install paths:**
   - `.dmg` from GitHub Releases. The first open needs System Settings › Privacy & Security › "Open Anyway", or `xattr -dr com.apple.quarantine "/Applications/T3 Thread Tree.app"`.
-  - From source: `bun run desktop:install` builds the sidecar, bundles main and preload, runs electron-builder `--dir`, signs ad-hoc and copies the `.app` to `/Applications`.
+  - Windows: the `.exe` from GitHub Releases. When SmartScreen blocks it, click "More info", then "Run anyway". It installs for the current user and needs no admin rights.
+  - From source (macOS): `bun run desktop:install` builds the sidecar, bundles main and preload, runs electron-builder `--dir`, signs ad-hoc and copies the `.app` to `/Applications`.
   - Browser: `bun start`, as today.
 
 ### Release and updates
@@ -1715,21 +1777,33 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 - The main process keeps one update state (`UpdateState` in `src/shared/desktop.ts`). The app menu, the menu-bar menu and the Settings panel read it. The page gets it through `updateState` and `onUpdateState` on the bridge, and sends no URL or path.
 - The packaged app reads the GitHub latest-release API at start and every 6 h. The panel also checks when it opens. A check never runs during another check or an install, and a check that is not forced is skipped within 60 s of the last good reply. A reply that does not parse counts as a failed check. A failed check keeps a known release.
 - When the latest tag is newer than `app.getVersion()`, the menus show "Update available: vX.Y.Z…" and the Settings cog shows a dot. No notification.
-- "Update and Restart" (menu) and "Update and restart" (panel) download the release zip to disk, unpack it with `ditto`, start the swap script and quit. The state has the stages `downloading` (with a percent when `content-length` is known), `unpacking` and `restarting`. The menus, the panel, the Settings cog ring and the Dock progress bar (download only) show them. A failed install sets the stage `failed` with the message. A run from source, or a release with no zip, can only open the release page.
+- "Update and Restart" (menu) and "Update and restart" (panel) download the release zip to disk, unpack it with `ditto`, start the swap script and quit. The state has the stages `downloading` (with a percent when `content-length` is known), `unpacking` and `restarting`. The menus, the panel, the Settings cog ring and the Dock progress bar (download only) show them. A failed install sets the stage `failed` with the message. A run from source, or on macOS a release with no zip, can only open the release page.
+- **Update on Windows.** The app uses the same check, menu text, panel and "Updated to" notice. It does not use electron-updater. The install differs:
+  1. Download the `.exe` of the release to a new folder in the temp folder, and save `updated.json`.
+  2. Set the stage `restarting` and quit. There is no `unpacking` stage.
+  3. After `server.exe` exits, start the installer detached with `/S --updated --force-run`. A `server.exe` that still runs locks its file, and the install fails. The installer opens the app again.
+  - The taskbar progress bar and the tray menu item show the download. The tooltip does not.
+  - A release with no `.exe` counts as no update: no menu item and no cog dot. The release can exist some minutes before the `windows` job attaches the file. The next check finds it.
+  - The app checks no hash and no size. HTTPS protects the download, and the installer checks its own CRC.
+  - **Known limit:** when the silent install fails, no error shows and the app does not open again. The user starts it from the Start menu.
 
 ### CI
 
 - `bun run check` keeps its name. It also formats, lints, typechecks and tests `src/desktop/`.
 - CI also runs `bun run build:sidecar` and `bun run build:sidecar windows` on ubuntu (cross-compile to `bun-darwin-arm64` and `bun-windows-x64`). CI does not package the app.
+- **Windows job.** A job on `windows-latest` runs `bun install --frozen-lockfile` and `bun run check` on each pull request. It builds nothing: ubuntu cross-compiles the sidecar, and the tag job packages the app. It becomes a required check when it is green on main.
+- **Line endings.** `.gitattributes` sets `* text=auto eol=lf`, and `eol=crlf` for `*.cmd` and `*.bat`. Without it, a Windows checkout has CRLF and `oxfmt --check` fails.
+- **Skips on Windows.** Only the Apple model tests (their helper is a `/bin/sh` script) and the tests of the `0600` mode. The path tests do not skip: the code passes them. A test with a POSIX-only fixture gets a Windows twin.
+- **Junction test.** A test on Windows installs the workflows, reads the link back as `bundle`, and installs again with no change.
 
 ## Workflows
 
 - The repo folder `workflows/` holds general workflows: they need only T3, git and `gh`. Each file has one workflow, as `export default workflow(...)`.
 - `bun run workflows:install` installs them in the T3 workflows folder: `T3CODE_WORKFLOWS`, else `~/.t3/workflows/`. It stops when that path is a file.
-  - It links `workflows/` as the subfolder `t3-thread-tree`. T3 does not load a subfolder by itself. A link to another checkout moves to this one. A real folder with that name stops the command.
+  - It links `workflows/` as the subfolder `t3-thread-tree` (a junction on Windows). T3 does not load a subfolder by itself. A link to another checkout moves to this one. A real folder with that name stops the command.
   - For each repo file with a name that T3 loads (`/^[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)$/`), it writes a top-level entry file with the same name: one marker comment and `export { default } from "./t3-thread-tree/<name>";`.
   - It writes no entry when a top-level file with that name exists and is not an exact entry file, or when another top-level file imports `./t3-thread-tree/<name>`. The same workflow in two top-level files is a clash that T3 holds back.
-  - It removes an entry file whose repo file is gone, and a top-level symlink that points into the repo.
+  - It removes an entry file whose repo file is gone, and a top-level symlink or junction that points into the repo.
   - A second run changes nothing.
 - T3 reloads only top-level files. After an edit to a repo workflow, the user restarts the T3 server. This holds for `workflows/lib/` too.
 - T3 registers every `workflow(...)` call made while a file loads, imports included. So a top-level file holds only the `workflow(...)` call. Shared code, options and bodies are in `workflows/lib/`. The install command writes no entry for a folder.
@@ -1806,6 +1880,13 @@ These facts are not confirmed against a real stream. The research used the MCP t
 - `toolName` for callers that are not Claude (for example Codex) in the lineage lookup.
 - Whether `codex exec --ignore-user-config` skips a global `~/.codex/AGENTS.md`. If not, a model run sees it.
 - Whether a `bun-darwin-arm64` cross-compile on ubuntu runs on a Mac, and whether Bun's compiled binary loads `.env` from its working folder.
+- Windows: nobody has run the app on Windows. The user of the first release tries these facts:
+  - the T3 Code exe gives its stdout and exit code through pipes;
+  - the menu bar stays hidden when main builds the menu again;
+  - the overlay shows again after a hidden window shows;
+  - the silent installer replaces the app and opens it again, with no SmartScreen prompt;
+  - `OllamaSetup.exe` starts Ollama after a silent install, and `qwen3.5:4b-q4_K_M` answers inside the 60 s timeout on a machine with no GPU.
+- Windows, on the CI runner: Bun 1.3.14 makes a directory junction, and `lstat` and `readlink` read it back as a link. If not, the install always fails with the message of `installWorkflows`.
 - Comment pips: that the token scope `orchestration:read` covers `pullRequests.activity`. Check at build.
 - Label pills: that the token scope `orchestration:read` covers `pullRequests.detail`. The research saw `Success` but read the scope from T3 source only.
 - Label pills: whether a GitLab label change moves the merge request `updated_at`. If not, a GitLab pill changes only on the next other change.

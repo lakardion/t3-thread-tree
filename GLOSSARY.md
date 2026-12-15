@@ -186,7 +186,7 @@ The control that finds any thread by title, issue key, project, branch or PR num
 _Avoid_: search, quick open, command palette
 
 **Key hint**:
-A small key cap beside a control or a row that names the key that does the same thing. It shows only while the user holds Alt/Option. Tooltips and the Keys fold in Settings are not key hints. The legend bar that shows during the hold is.
+A small key cap beside a control or a row that names the key that does the same thing. It shows only while the user holds Alt/Option (Ctrl on Windows). Tooltips and the Keys fold in Settings are not key hints. The legend bar that shows during the hold is.
 _Avoid_: shortcut hint, keyboard hint, keycap badge
 
 **Row menu**:
@@ -256,7 +256,7 @@ A model that runs in a runtime the user starts on their machine. Thread text doe
 _Avoid_: offline model, on-device AI
 
 **Apple model**:
-Apple's on-device model, which macOS runs when Apple Intelligence is on. It has the same rules as the **Local model**, needs no setup, and is offered only in the **Desktop app**.
+Apple's on-device model, which macOS runs when Apple Intelligence is on. It has the same rules as the **Local model**, needs no setup, and is offered only in the **Desktop app** on macOS.
 _Avoid_: Apple Intelligence, FoundationModels, on-device AI, local model
 
 ### Workflows
@@ -370,12 +370,16 @@ _Avoid_: warning, error, problem
 ### The app
 
 **Desktop app**:
-The tree in its own window, on macOS or Windows. On macOS it has a Dock icon, a Dock badge, notifications and a menu-bar entry. On Windows it has notifications and a tray icon whose tooltip shows the Needs-you count. It shows the same page as the **Browser version**.
+The tree in its own window, on macOS or Windows. On macOS it has a Dock icon, a Dock badge, notifications and a menu-bar entry. On Windows it has a taskbar badge, notifications and a tray icon. The **Taskbar badge** and a dot on the tray icon replace the Dock badge. It shows the same page as the **Browser version**.
 _Avoid_: native app, Electron app
 
 **Browser version**:
-The tree opened in a browser tab, with no Dock badge, notifications, menu-bar entry or tray icon.
+The tree opened in a browser tab, with no Dock badge, **Taskbar badge**, notifications, menu-bar entry or tray icon.
 _Avoid_: web app, web version
+
+**Taskbar badge**:
+The Needs-you count as a small icon over the taskbar button of the **Desktop app** on Windows. It is the Windows form of the Dock badge.
+_Avoid_: overlay, notification badge
 
 **Up next window**:
 A small always-on-top window of the **Desktop app** that lists the **Open next queue**. It only opens threads.
