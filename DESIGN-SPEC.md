@@ -579,7 +579,7 @@ The block is a two-column list of label and value, 12 px. It shows a line only w
 | Run          | "Stop requested" when `latestRunStopRequested` is true.                                                                                                       |
 | Model        | `modelSelection.model`, and "plan mode" when `interactionMode` is `plan`.                                                                                     |
 | Branch       | `branch`.                                                                                                                                                     |
-| Worktree     | `worktreePath`, with the home folder as `~`.                                                                                                                  |
+| Worktree     | `worktreePath`, with the home folder as `~`. On Windows: `~\…`, and the home folder matches with case ignored.                                                |
 | Launched by  | The title of the spawner, as a link to that thread in T3. Only when the thread has a spawner and does not nest under it.                                      |
 | Origin       | "Fork of `<title>`" from `forkedFrom` when the source thread is known, "Delegated from `<title>`" from `delegatedFrom`, or "via `<label>`" from `linkOrigin`. |
 | Started by   | `createdBy` and `creationSource`: "agent via mcp".                                                                                                            |
@@ -610,7 +610,7 @@ The card sits at the top of the list, inside the list scroller, before the tree.
 - **Catch-up:** as in the row line, without the options. A skeleton shows while it runs.
 - **Chips:** outline `xs` buttons. Their number key is a key hint.
 - **Reply:** a textarea with the Send button at its end.
-- **Action row:** ghost `xs` buttons. Their keys are key hints: they show only while the user holds Alt/Option. "Skip" sits at the end.
+- **Action row:** ghost `xs` buttons. Their keys are key hints: they show only while the user holds Alt/Option (Ctrl on Windows). "Skip" sits at the end.
 - **Next line:** one truncated line under a top border.
 - **End:** a centered check icon, "Nothing waits", the counts, and the buttons.
 - **Below 720 px (`max-narrow:`):** the card is a bottom drawer (shadcn `Drawer`, vaul), not a sticky card. It floats `inset-x-2 bottom-2`, with `rounded-xl border bg-card` and a soft upward shadow. A grab handle sits at the top. It is non-modal: no overlay, no focus trap, and the tree still scrolls and takes clicks. From 720 px up the card stays as above.

@@ -6,7 +6,7 @@ A live map of your [T3 Code](https://github.com/pingdotgg/t3code) threads.
 
 T3 Code shows threads as a flat list. When agents launch threads, review PRs and work through PR stacks, a flat list does not show how the work fits together. This app shows the active threads as one tree, **Project › group › thread**, with a status and PR marks on each row. Click a thread to open it in T3 Code.
 
-Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notifications, a menu-bar entry and a small Up next window.
+Use it as a Mac app, a Windows app or in a browser. The apps add a Dock or taskbar badge, notifications, a menu-bar or tray entry and a small Up next window.
 
 ![The thread tree: projects, groups and threads, with status, PR marks and a PR stack](docs/hero.png)
 
@@ -16,12 +16,12 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 - **Status and PR marks.** Each row shows its status, its wait time, and its PRs with checks, review and conflict marks.
 - **PR stacks and the PR graph.** Threads of one PR stack sit in one block. The PR graph (`G`) shows all PRs from the root branch, with the problems marked.
 - **Lineage and workflow runs.** Threads that an agent launched sit under the thread that started them. A workflow run shows its steps.
-- **Needs you.** The "Needs you" view keeps only the threads that wait for you. The Dock badge and the tab title show the count. `n` opens the thread that waited longest.
+- **Needs you.** The "Needs you" view keeps only the threads that wait for you. The Dock or taskbar badge and the tab title show the count. `n` opens the thread that waited longest.
 - **Catch-up line.** A model writes one line under each waiting thread: what it did and what it asks.
 - **Triage mode.** `t` shows one card at a time. Reply, pick an answer, settle or snooze with one key.
 - **Looks done.** Find the threads that look finished and settle them in one step, with undo.
 - **Your own order.** Pin rows, drag rows, and pick the grouping rules in Settings.
-- **Keyboard first.** Cmd+K finds any thread. Press `?` to see every key.
+- **Keyboard first.** Cmd+K (Ctrl+K on Windows) finds any thread. Press `?` to see every key.
 - **Workflows (experimental).** Land a PR stack, review a PR, address PR comments and run a morning catch-up. Settings tells what each workflow does and what it needs. See [Workflows setup](docs/workflows.md).
 
 ![The Needs you filter in dark mode, with Catch-up lines under the waiting rows](docs/needs-you.png)
@@ -31,6 +31,8 @@ Use it as a Mac app or in a browser. The Mac app adds a Dock badge, notification
 [SPEC.md](SPEC.md) gives the full rules for each feature.
 
 ## Install
+
+### Mac
 
 You need a Mac with Apple Silicon, and [T3 Code](https://github.com/pingdotgg/t3code) installed and running on the same Mac.
 
@@ -51,7 +53,7 @@ You need Windows x64, and T3 Code installed and running on the same PC.
 1. Download `T3 Thread Tree Setup <version>.exe` from the [latest release](https://github.com/lakardion/t3-thread-tree/releases/latest) and run it.
 2. If SmartScreen blocks it, click **More info**, then **Run anyway**. The installer is not signed.
 
-On Windows, the actions that use the T3 CLI (Send, New thread, Start workflow) and the workflow install are off. The app does not update itself: **Update available** opens the release page. The tray tooltip shows the Needs-you count.
+The app has the same features as on a Mac, without the Apple model. The close button hides the window to the tray. To quit, right-click the tray icon and click **Quit**.
 
 ## Connect to T3
 
@@ -71,12 +73,12 @@ In the app, open Settings (the cog), open **T3 token**, paste the token and save
 
 ## Optional setup
 
-- **Catch-up:** log in to the `claude` or `codex` CLI, or set up a [local model](docs/local-model.md) or the [Apple model](docs/apple-model.md). Then turn it on in Settings › Catch-up.
+- **Catch-up:** log in to the `claude` or `codex` CLI, or set up a [local model](docs/local-model.md) or the [Apple model](docs/apple-model.md) (Mac only). Then turn it on in Settings › Catch-up.
 - **Linear:** link issue keys and group by Linear project. See [Linear setup](docs/linear.md).
 - **Workflows:** install the repo workflows from the app and add your own steps. See [Workflows setup](docs/workflows.md).
 
 > [!NOTE]
-> The Apple model and a local model keep thread text on your Mac. Claude and Codex send it to their provider.
+> The Apple model and a local model keep thread text on your machine. Claude and Codex send it to their provider.
 
 ## Run from source
 
