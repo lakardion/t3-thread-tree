@@ -36,3 +36,21 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" release/*.dmg release/*.zip --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+  windows:
+    needs: [check, release]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.release.result != 'failure' }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+      - run: bun install --frozen-lockfile
+      - run: bun run desktop:win --publish never
+      - run: gh release upload "$GITHUB_REF_NAME" release/*.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

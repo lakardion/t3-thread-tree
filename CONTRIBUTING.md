@@ -4,7 +4,7 @@
 
 - [Bun](https://bun.sh) 1.3 or later.
 - T3 Code running on the same machine.
-- For the desktop app: macOS on Apple Silicon.
+- For the desktop app: macOS on Apple Silicon, or Windows x64.
 - To build the Apple model helper: Command Line Tools with the macOS 26.4 SDK or later.
 - To run `bun run screenshots`: Google Chrome.
 
@@ -57,10 +57,11 @@ bun run typecheck        # types
 bun run lint             # oxlint
 bun run fmt              # oxfmt, writes fixes
 bun run check            # all of the above, as CI runs it
-bun run build:sidecar    # compiles the server (macOS arm64)
+bun run build:sidecar    # compiles the server (macOS arm64); add "windows" for Windows x64
 bun run build:apple-helper  # compiles the Apple model helper (macOS 26.4 SDK)
 bun run desktop:install  # builds and installs the app in /Applications
 bun run desktop:dmg      # builds the .dmg in release/
+bun run desktop:win      # builds the Windows installer in release/
 bun run release          # builds the .dmg and .zip and creates the GitHub release
 bun run workflows:install  # installs the repo workflows in ~/.t3/workflows/
 bun run screenshots      # writes the framed README screenshots in docs/ from the demo data (needs Google Chrome)
@@ -68,7 +69,7 @@ bun run screenshots      # writes the framed README screenshots in docs/ from th
 
 `bun run desktop:install` replaces the app in `/Applications`. Quit the app first.
 
-CI runs `bun run check` and `bun run build:sidecar` on every pull request. A pull request merges only when it passes.
+CI runs `bun run check`, `bun run build:sidecar` and `bun run build:sidecar windows` on every pull request. A pull request merges only when it passes.
 
 ## Rules for a change
 

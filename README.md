@@ -44,12 +44,27 @@ You need a Mac with Apple Silicon, and [T3 Code](https://github.com/pingdotgg/t3
 > [!WARNING]
 > The app is not notarized. Without step 2, macOS blocks the first open. You can also click **Open Anyway** in System Settings › Privacy & Security. Updates from the app menu do not need this step again.
 
+### Windows
+
+You need Windows x64, and T3 Code installed and running on the same PC.
+
+1. Download `T3 Thread Tree Setup <version>.exe` from the [latest release](https://github.com/lakardion/t3-thread-tree/releases/latest) and run it.
+2. If SmartScreen blocks it, click **More info**, then **Run anyway**. The installer is not signed.
+
+On Windows, the actions that use the T3 CLI (Send, New thread, Start workflow) and the workflow install are off. The app does not update itself: **Update available** opens the release page. The tray tooltip shows the Needs-you count.
+
 ## Connect to T3
 
 Copy a new T3 token to the clipboard:
 
 ```sh
 ~/.t3/bin/t3 auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | pbcopy
+```
+
+On Windows, run this in PowerShell:
+
+```powershell
+~/.t3/bin/t3.cmd auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | clip
 ```
 
 In the app, open Settings (the cog), open **T3 token**, paste the token and save. The tree shows at once. The token is valid for 52 weeks.

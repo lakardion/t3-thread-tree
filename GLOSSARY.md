@@ -370,11 +370,11 @@ _Avoid_: warning, error, problem
 ### The app
 
 **Desktop app**:
-The tree in its own macOS window, with a Dock icon, a Dock badge, notifications and a menu-bar entry. It shows the same page as the **Browser version**.
+The tree in its own window, on macOS or Windows. On macOS it has a Dock icon, a Dock badge, notifications and a menu-bar entry. On Windows it has notifications and a tray icon whose tooltip shows the Needs-you count. It shows the same page as the **Browser version**.
 _Avoid_: native app, Electron app
 
 **Browser version**:
-The tree opened in a browser tab, with no Dock badge, notifications or menu-bar entry.
+The tree opened in a browser tab, with no Dock badge, notifications, menu-bar entry or tray icon.
 _Avoid_: web app, web version
 
 **Up next window**:

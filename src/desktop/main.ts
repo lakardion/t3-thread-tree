@@ -85,6 +85,7 @@ let updateState: UpdateState = {
 /** The newer release found on GitHub. `updateState.release` holds the part the page may see. */
 let release: ReturnType<typeof parseRelease> = null;
 
+const WIN = process.platform === "win32";
 const UP_NEXT_KEY = "Alt+CommandOrControl+U";
 const LATEST_RELEASE = "https://api.github.com/repos/lakardion/t3-thread-tree/releases/latest";
 
@@ -99,6 +100,7 @@ const save = (name: string, value: unknown) => {
 
 const loginPath = () =>
   new Promise<string>((resolve) => {
+    if (WIN) return resolve(process.env.PATH ?? "");
     execFile(process.env.SHELL ?? "/bin/zsh", ["-l", "-c", "env"], { timeout: 5000 }, (err, out) => {
       resolve((!err && shellPath(out)) || fallbackPath(process.env.PATH, homedir()));
     });
@@ -118,7 +120,11 @@ function startServer(port: number, PATH: string, attempt: number) {
     WORKFLOWS_VERSION_FILE: dataFile("workflows-version"),
   };
   child = app.isPackaged
-    ? spawn(join(process.resourcesPath, "server"), { cwd: app.getPath("userData"), env, stdio: "inherit" })
+    ? spawn(join(process.resourcesPath, WIN ? "server.exe" : "server"), {
+        cwd: app.getPath("userData"),
+        env,
+        stdio: "inherit",
+      })
     : spawn("bun", [process.env.DESKTOP_DEMO ? "scripts/demo.ts" : "src/server.ts"], {
         cwd: app.getAppPath(),
         env,
@@ -357,7 +363,7 @@ async function checkUpdate() {
   } catch (e) {
     log(`update check failed: ${String(e)}`);
   }
-  const next = afterCheck(updateState, reply, app.getVersion(), Date.now(), app.isPackaged);
+  const next = afterCheck(updateState, reply, app.getVersion(), Date.now(), app.isPackaged && !WIN);
   if (reply !== "failed") release = next.release ? reply : null;
   setUpdate(next);
   return reply !== "failed";
@@ -517,12 +523,16 @@ function setMenu() {
           ...toggles(),
           ...updateItems(),
           { type: "separator" },
-          { role: "services" },
-          { type: "separator" },
-          { role: "hide" },
-          { role: "hideOthers" },
-          { role: "unhide" },
-          { type: "separator" },
+          ...(WIN
+            ? []
+            : [
+                { role: "services" } as const,
+                { type: "separator" } as const,
+                { role: "hide" } as const,
+                { role: "hideOthers" } as const,
+                { role: "unhide" } as const,
+                { type: "separator" } as const,
+              ]),
           { role: "quit" },
         ],
       },
@@ -532,12 +542,11 @@ function setMenu() {
         role: "window",
         submenu: [
           { role: "minimize" },
-          { role: "zoom" },
+          ...(WIN ? [] : [{ role: "zoom" } as const]),
           { role: "close" },
           { type: "separator" },
           upNextItem(),
-          { type: "separator" },
-          { role: "front" },
+          ...(WIN ? [] : [{ type: "separator" } as const, { role: "front" } as const]),
         ],
       },
     ]),
@@ -547,6 +556,8 @@ function setMenu() {
 function setTrayMenu() {
   if (!tray) return;
   tray.setTitle(needsYou.length ? String(needsYou.length) : "", { fontType: "monospacedDigit" });
+  /** Windows has no tray title or badge, so the tooltip shows the count. */
+  if (WIN) tray.setToolTip(needsYou.length ? `${app.name}: ${needsYou.length} need you` : app.name);
   tray.setContextMenu(
     Menu.buildFromTemplate([
       ...(openNext
@@ -578,8 +589,12 @@ function setMenus() {
 
 async function main() {
   settings = parseSettings(readJson(dataFile("settings.json")));
-  tray = new Tray(nativeImage.createFromPath(join(app.getAppPath(), "assets", "trayTemplate.png")));
+  /** Must equal the electron-builder appId (default `com.electron.<package name>`) for Windows notifications. */
+  if (WIN) app.setAppUserModelId("com.electron.t3-thread-tree");
+  /** A black template image is invisible on a dark Windows taskbar. */
+  tray = new Tray(nativeImage.createFromPath(join(app.getAppPath(), "assets", WIN ? "icon.png" : "trayTemplate.png")));
   tray.setToolTip(app.name);
+  if (WIN) tray.on("click", showWindow);
   setMenus();
   if (app.isPackaged) {
     void runCheck(true);

@@ -103,7 +103,7 @@ import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
 import { ChipRow, FilterMenu, type FilterModel } from "./filter-menu.tsx";
 import { linearParams, setCondition } from "./filter.ts";
-import { FindDialog, FIND_KEY, MAC, SAVE_AS_KEY, SAVE_KEY } from "./find.tsx";
+import { FindDialog, FIND_KEY, MAC, SAVE_AS_KEY, SAVE_KEY, WIN } from "./find.tsx";
 import {
   ago,
   agoAt,
@@ -255,8 +255,8 @@ const iconLink = document.head.appendChild(
   Object.assign(document.createElement("link"), { rel: "icon", type: "image/svg+xml", href: "data:," }),
 );
 
-const TOKEN_CMD =
-  "~/.t3/bin/t3 auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | pbcopy";
+/** The Windows command runs in PowerShell, where `~` expands. */
+const TOKEN_CMD = `~/.t3/bin/${WIN ? "t3.cmd" : "t3"} auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | ${WIN ? "clip" : "pbcopy"}`;
 const CLOSED_KEY = "thread-tree:closed";
 const PINS_KEY = "thread-tree:pins";
 const SETTLED_KEY = "thread-tree:settled";
