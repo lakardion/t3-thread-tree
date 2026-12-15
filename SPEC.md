@@ -1887,7 +1887,6 @@ These facts are not confirmed against a real stream. The research used the MCP t
   - the Up next window floats over other windows, and whether it has a taskbar button and an Alt+Tab entry;
   - the silent installer replaces the app and opens it again, with no SmartScreen prompt;
   - `OllamaSetup.exe` starts Ollama after a silent install, and `qwen3.5:4b-q4_K_M` answers inside the 60 s timeout on a machine with no GPU.
-- Windows, on the CI runner: Bun 1.3.14 makes a directory junction, and `lstat` and `readlink` read it back as a link. If not, the install always fails with the message of `installWorkflows`.
 - Comment pips: that the token scope `orchestration:read` covers `pullRequests.activity`. Check at build.
 - Label pills: that the token scope `orchestration:read` covers `pullRequests.detail`. The research saw `Success` but read the scope from T3 source only.
 - Label pills: whether a GitLab label change moves the merge request `updated_at`. If not, a GitLab pill changes only on the next other change.

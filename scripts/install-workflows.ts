@@ -36,7 +36,8 @@ export function installWorkflows(repo: string, dir: string): string[] {
   const linkStat = lstatSync(link, { throwIfNoEntry: false });
   if (linkStat && !linkStat.isSymbolicLink()) throw new Error(`${link} is not a symlink. Move it, then run again.`);
   if (linkStat?.isSymbolicLink() && resolve(dir, readlinkSync(link)) !== target) unlinkSync(link);
-  if (!existsSync(link)) symlinkSync(target, link);
+  /** A junction needs no admin rights on Windows. Elsewhere the type is ignored. */
+  if (!existsSync(link)) symlinkSync(target, link, "junction");
 
   const names = readdirSync(target).filter((f) => WORKFLOW_FILE.test(f));
   const others = new Map<string, string>();

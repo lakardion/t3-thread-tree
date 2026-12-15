@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { entryFile, installWorkflows } from "../scripts/install-workflows.ts";
 
@@ -53,16 +53,20 @@ describe("installWorkflows", () => {
     writeFileSync(join(dir, "gone.ts"), entryFile("gone.ts"));
     symlinkSync(join(repo, "workflows", "old.ts"), join(dir, "old.ts"));
     symlinkSync("/elsewhere/x.ts", join(dir, "x.ts"));
+    mkdirSync(join(repo, "keep"));
+    symlinkSync(join(repo, "keep"), join(dir, "linked"), "junction");
     installWorkflows(repo, dir);
     expect(existsSync(join(dir, "gone.ts"))).toBe(false);
     expect(existsSync(join(dir, "old.ts"))).toBe(false);
-    expect(readlinkSync(join(dir, "x.ts"))).toBe("/elsewhere/x.ts");
+    expect(resolve(readlinkSync(join(dir, "x.ts")))).toBe(resolve("/elsewhere/x.ts"));
+    expect(existsSync(join(dir, "linked"))).toBe(false);
+    expect(existsSync(join(repo, "keep"))).toBe(true);
   });
 
   test("moves the folder link to this checkout", () => {
     const { repo, dir } = setup();
     mkdirSync(dir);
-    symlinkSync("/old/checkout/workflows", join(dir, "t3-thread-tree"));
+    symlinkSync(resolve("/old/checkout/workflows"), join(dir, "t3-thread-tree"), "junction");
     installWorkflows(repo, dir);
     expect(readlinkSync(join(dir, "t3-thread-tree"))).toBe(join(repo, "workflows"));
   });
