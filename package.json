@@ -11,6 +11,7 @@
     "desktop": "bun run desktop:bundle && electron .",
     "desktop:install": "bun run build:sidecar && bun run build:apple-helper && bun run desktop:bundle && electron-builder --dir && rm -rf '/Applications/T3 Thread Tree.app' && ditto 'release/mac-arm64/T3 Thread Tree.app' '/Applications/T3 Thread Tree.app'",
     "desktop:dmg": "bun run build:sidecar && bun run build:apple-helper && bun run desktop:bundle && electron-builder",
+    "desktop:win": "bun run build:sidecar windows && bun run desktop:bundle && electron-builder --win --x64",
     "desktop:demo": "DESKTOP_DEMO=1 bun run desktop",
     "build:sidecar": "bun run scripts/build-sidecar.ts",
     "build:apple-helper": "mkdir -p dist/sidecar && swiftc -O -target arm64-apple-macos26.4 src/apple-model/main.swift -o dist/sidecar/apple-model",
@@ -66,25 +67,8 @@
     "files": [
       "dist/desktop/*.cjs",
       "assets/trayTemplate*.png",
+      "assets/icon.png",
       "!node_modules"
-    ],
-    "extraResources": [
-      {
-        "from": "dist/sidecar/server",
-        "to": "server"
-      },
-      {
-        "from": "dist/sidecar/apple-model",
-        "to": "apple-model"
-      },
-      {
-        "from": "workflows",
-        "to": "workflows",
-        "filter": [
-          "**/*.ts",
-          "!**/*.test.ts"
-        ]
-      }
     ],
     "mac": {
       "target": [
@@ -104,7 +88,42 @@
       "icon": "assets/icon.icns",
       "identity": "-",
       "entitlements": "assets/entitlements.mac.plist",
-      "entitlementsInherit": "assets/entitlements.mac.plist"
+      "entitlementsInherit": "assets/entitlements.mac.plist",
+      "extraResources": [
+        {
+          "from": "dist/sidecar/server",
+          "to": "server"
+        },
+        {
+          "from": "dist/sidecar/apple-model",
+          "to": "apple-model"
+        },
+        {
+          "from": "workflows",
+          "to": "workflows",
+          "filter": [
+            "**/*.ts",
+            "!**/*.test.ts"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "extraResources": [
+        {
+          "from": "dist/sidecar/server.exe",
+          "to": "server.exe"
+        }
+      ]
     }
   },
   "productName": "T3 Thread Tree"

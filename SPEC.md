@@ -1,14 +1,14 @@
 # T3 thread tree: build spec
 
-A local webapp, also packaged as a macOS desktop app. It shows the active T3 Code threads as one live tree: Project › group › thread. Each node shows its status and its PR stack. A click on a node opens the thread in T3 Code. The app writes to T3 only through a send or a start that the user confirms.
+A local webapp, also packaged as a macOS desktop app and as a Windows desktop app. It shows the active T3 Code threads as one live tree: Project › group › thread. Each node shows its status and its PR stack. A click on a node opens the thread in T3 Code. The app writes to T3 only through a send or a start that the user confirms.
 
 Terms are defined in [GLOSSARY.md](GLOSSARY.md). Each section links the ticket that holds the full decision and its reasons. When this spec and a ticket do not agree, this spec wins: it includes the later changes.
 
 ## Scope
 
 - In scope: the threads of the local T3 environment (`~/.t3/userdata`), live updates, "open in T3", and a send of a message to one thread and a start of a thread in a project, through the `t3` CLI.
-- In scope, desktop: a macOS (Apple Silicon) app with its own window, a Dock badge, notifications and a menu-bar entry (see "Desktop app").
-- Out of scope: settle, snooze, interrupt, approve or deny a request, archive; a send to several threads at once; threads from linked T3 environments on other machines; any change to T3 Code itself; launch at login; Windows, Linux and Intel Mac builds; Developer ID signing and notarization.
+- In scope, desktop: a macOS (Apple Silicon) app with its own window, a Dock badge, notifications and a menu-bar entry. Also a Windows x64 app with its own window, notifications and a tray icon (see "Desktop app").
+- Out of scope: settle, snooze, interrupt, approve or deny a request, archive; a send to several threads at once; threads from linked T3 environments on other machines; any change to T3 Code itself; launch at login; Linux, Windows arm64 and Intel Mac builds; Developer ID signing and notarization.
 
 ## Runtime and stack
 
@@ -39,7 +39,7 @@ Source: [How can a local process read T3 thread data live?](https://github.com/l
 
 ### Token
 
-- The user issues the token once with `~/.t3/bin/t3 auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | pbcopy`. `pbcopy` puts the token on the macOS clipboard.
+- The user issues the token once with `~/.t3/bin/t3 auth session issue --scope orchestration:read --scope orchestration:operate --scope filesystem:read --label thread-tree --ttl 52w --token-only | pbcopy`. `pbcopy` puts the token on the macOS clipboard. On Windows, the user runs the same command in PowerShell with `~/.t3/bin/t3.cmd` and `clip` in place of `~/.t3/bin/t3` and `pbcopy`. `~` does not expand in cmd.exe.
 - The user pastes it in the "T3 token" password field of the Settings panel. The page sends `POST /token` with `{"token": "…"}` (JSON only, so a cross-site form cannot send it). The server checks it (one line, at most 4096 bytes), writes it to the token file (mode `0600`), drops the open socket and connects again. The user can replace it at any time.
 - **Token file:** `T3_TOKEN_FILE`, else `~/.config/t3-thread-tree/token`. When the file holds no token, `T3_TOKEN` from the env is the fallback.
 - With no token, the tree `conn` is `no-token`. If T3 rejects the token (HTTP 401), it is `unauthorized`. Both banners link to the token field.
@@ -1554,14 +1554,20 @@ The server sets the field only when all of these are true. Else the field is abs
 
 Source: map [desktop](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/map.md), tickets [What does the Bun app use, and how does T3 Code ship its desktop app?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/01-port-inventory.md) (research in [01-port-inventory.md](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/research/01-port-inventory.md)), [Which shell and runtime?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/02-shell-and-runtime.md), [What do the badge, the notifications and the menu-bar entry do?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/03-desktop-features.md), [How is the app built, run in dev and installed?](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/desktop/tickets/04-build-and-install.md).
 
-The **Desktop app** runs the tree in its own macOS window, with a Dock icon, a Dock badge, notifications and a menu-bar entry. It changes where the app runs, not what it does to T3. The browser version (`bun start`) stays as it is.
+The **Desktop app** runs the tree in its own window, on macOS or Windows. On macOS it has a Dock icon, a Dock badge, notifications and a menu-bar entry. On Windows it has notifications and a tray icon. It changes where the app runs, not what it does to T3. The browser version (`bun start`) stays as it is.
 
 ### Shape
 
-- **Shell:** Electron, a dev dependency. macOS on Apple Silicon (arm64) only.
+- **Shell:** Electron, a dev dependency. macOS on Apple Silicon (arm64) and Windows x64.
+- **Windows differences:**
+  - The T3 CLI actions (Send, New thread, Start workflow) are off. The app looks for the CLI at `~/.t3/bin/t3`. T3 Code installs `t3.cmd` on Windows, and cmd.exe would parse the free-text arguments again.
+  - Workflow install is off. The Windows build has no `workflows` resource.
+  - There is no in-place update. "Update available" opens the release page.
+  - The Apple model is absent. The Windows build has no helper.
+  - The badge is the tray tooltip: it shows the Needs-you count.
 - **Main process:** `src/desktop/main.ts`, plain Electron, no Effect. **Preload:** `src/desktop/preload.ts`. Pure logic (port choice, PATH parsing, restart backoff, notification rules, the menu list) lives in modules with no Electron import, so `bun test` covers it.
 - **Server:** the current Bun server, unchanged in role, runs as a child process of main. It is not ported to Node.
-  - Packaged: the compiled sidecar at `process.resourcesPath/server`.
+  - Packaged: the compiled sidecar at `process.resourcesPath/server`, or `server.exe` on Windows.
   - Dev: `bun src/server.ts`, so Bun's HMR stays. With `DESKTOP_DEMO=1`, `bun scripts/demo.ts`.
   - `app.isPackaged` selects the packaged or the dev command.
 - **Port:** main tries `127.0.0.1:4773`, then each next port, and takes the first one it can listen on. It passes the port to the child as `PORT`. The demo uses the same choice.
@@ -1686,7 +1692,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 - `bun run desktop`: bundles main and preload with `Bun.build({ target: "node", format: "cjs", external: ["electron"] })` into `dist/desktop/`, then starts Electron. No watch for main: restart after a main change. The page keeps HMR.
 - `bun run desktop:demo`: the same, with `DESKTOP_DEMO=1`.
-- `bun run build:sidecar`: `scripts/build-sidecar.ts` calls `Bun.build({ compile: { target: "bun-darwin-arm64" } })` on `src/server.ts` with the Tailwind plugin, into `dist/sidecar/server`. The CLI is not enough: the Tailwind plugin works only through the JS API.
+- `bun run build:sidecar`: `scripts/build-sidecar.ts` calls `Bun.build({ compile: { target: "bun-darwin-arm64" } })` on `src/server.ts` with the Tailwind plugin, into `dist/sidecar/server`. With the `windows` argument, the target is `bun-windows-x64` and the output is `dist/sidecar/server.exe`. The CLI is not enough: the Tailwind plugin works only through the JS API.
   - The lineage worker is passed as a string path, so the compiler bundles it as an extra entry point.
   - `catch-up-prompt.md` is imported as text (`with { type: "text" }`), so it is in the binary.
 - `bun run build:apple-helper`: compiles `src/apple-model/main.swift` into `dist/sidecar/apple-model` (see "Apple model").
@@ -1694,8 +1700,10 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 ### Package, sign and install
 
-- **electron-builder** packages the app into `release/`, `arm64`, with the sidecar and the Apple model helper through `extraResources` (`dist/sidecar/server` → `server`, `dist/sidecar/apple-model` → `apple-model`, `workflows` → `workflows` without test files). `desktop:dmg` and `desktop:install` run `build:apple-helper` after `build:sidecar`. Product name "T3 Thread Tree".
-- **Signing:** ad-hoc (`codesign -s -`), with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` for the sidecar. No Developer ID, no notarization.
+- **electron-builder** packages the app into `release/`. Product name "T3 Thread Tree".
+  - macOS: `arm64`, with the sidecar and the Apple model helper through `mac.extraResources` (`dist/sidecar/server` → `server`, `dist/sidecar/apple-model` → `apple-model`, `workflows` → `workflows` without test files). `desktop:dmg` and `desktop:install` run `build:apple-helper` after `build:sidecar`.
+  - Windows: `desktop:win` builds an unsigned x64 NSIS installer. `win.extraResources` holds only `dist/sidecar/server.exe` → `server.exe`. `desktop:win` does not run `build:apple-helper`.
+- **Signing:** on macOS, ad-hoc (`codesign -s -`), with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory` for the sidecar. No Developer ID, no notarization. The Windows installer is not signed, so SmartScreen warns on the first run.
 - **Install paths:**
   - `.dmg` from GitHub Releases. The first open needs System Settings › Privacy & Security › "Open Anyway", or `xattr -dr com.apple.quarantine "/Applications/T3 Thread Tree.app"`.
   - From source: `bun run desktop:install` builds the sidecar, bundles main and preload, runs electron-builder `--dir`, signs ad-hoc and copies the `.app` to `/Applications`.
@@ -1703,7 +1711,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 ### Release and updates
 
-- A push of a `v*` tag runs `.github/workflows/release.yml` on `macos-14`. It builds the ad-hoc signed `.dmg` and attaches it to the GitHub Release of that tag. `package.json` holds the version.
+- A push of a `v*` tag runs `.github/workflows/release.yml` on `macos-26`. It builds the ad-hoc signed `.dmg` and attaches it to the GitHub Release of that tag. The `windows` job runs on `windows-latest` after the release exists. It builds the `.exe` and attaches it to the same release. `package.json` holds the version.
 - The main process keeps one update state (`UpdateState` in `src/shared/desktop.ts`). The app menu, the menu-bar menu and the Settings panel read it. The page gets it through `updateState` and `onUpdateState` on the bridge, and sends no URL or path.
 - The packaged app reads the GitHub latest-release API at start and every 6 h. The panel also checks when it opens. A check never runs during another check or an install, and a check that is not forced is skipped within 60 s of the last good reply. A reply that does not parse counts as a failed check. A failed check keeps a known release.
 - When the latest tag is newer than `app.getVersion()`, the menus show "Update available: vX.Y.Z…" and the Settings cog shows a dot. No notification.
@@ -1712,7 +1720,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 ### CI
 
 - `bun run check` keeps its name. It also formats, lints, typechecks and tests `src/desktop/`.
-- CI also runs `bun run build:sidecar` on ubuntu (cross-compile to `bun-darwin-arm64`). CI does not package the app.
+- CI also runs `bun run build:sidecar` and `bun run build:sidecar windows` on ubuntu (cross-compile to `bun-darwin-arm64` and `bun-windows-x64`). CI does not package the app.
 
 ## Workflows
 

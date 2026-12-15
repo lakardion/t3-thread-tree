@@ -65,6 +65,8 @@ These lines are expected noise: ad-hoc signing (`identityName=-`), the `disable-
 gh release view vX.Y.Z --json isDraft,tagName,targetCommitish,url,assets --jq '{url, isDraft, tagName, assets: [.assets[].name]}'
 ```
 
+The `windows` job of the tag workflow attaches one `T3 Thread Tree Setup X.Y.Z.exe` some minutes after the release. Do not wait for it.
+
 **Done when** `isDraft` is false and the assets hold one `.dmg` and one `.zip` for `X.Y.Z`.
 
 ## 7. Restore and report
