@@ -4,6 +4,8 @@
  */
 import type { ReactNode } from "react";
 
+import { variants as claude } from "./claude.tsx";
+
 /** `P` defaults to `never`, so a variant with any props fits in `ALL`. */
 export type Variant<P = never> = {
   key: string;
@@ -17,7 +19,7 @@ export type Variant<P = never> = {
 
 const CURRENT: Variant = { key: "current", name: "Today", model: "", idea: "The app as it is.", Component: () => null };
 
-export const ALL: Variant[] = [CURRENT];
+export const ALL: Variant[] = [CURRENT, ...(claude as Variant[])];
 
 const param = new URLSearchParams(location.search).get("variant");
 /** The switcher shows only when the page loaded with `?variant=`. */

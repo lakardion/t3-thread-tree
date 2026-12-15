@@ -269,7 +269,8 @@ const treeFor = (
       settled,
       now: Date.now(),
       labels,
-      labelsOf: store.of,
+      labelsOf: (p) => store.of(p)?.labels,
+      autoMergeOf: (p) => store.of(p)?.autoMerge,
       commentsOf: commentStore.of,
       linearOf: wantsLinear ? linearSource.of : undefined,
       catchUpOf: (id) => catchUp.of(id),
@@ -293,11 +294,13 @@ const settledRows = settledProjection({
   threads: () => threads,
 });
 
-const active = () => [...views].some((c) => c.labels.length > 0);
 const dropIfOffline = (e: Error) => (e.message === "T3 is not connected" ? "dropped" : Promise.reject(e));
-const store = prStore<Label[]>({
-  fetch: (r) => shell.detail(r).then((d) => ({ value: d.labels, updatedAt: d.updatedAt }), dropIfOffline),
-  empty: [],
+const store = prStore<{ labels: Label[]; autoMerge: boolean }>({
+  fetch: (r) =>
+    shell
+      .detail(r)
+      .then((d) => ({ value: { labels: d.labels, autoMerge: d.autoMerge }, updatedAt: d.updatedAt }), dropIfOffline),
+  empty: { labels: [], autoMerge: false },
   onChange: () => changed(),
 });
 const commentStore = prStore<OpenComments | null>({
@@ -430,7 +433,7 @@ const pub = publisher<Cfg, Topology, Tree>({
   keyOf: (c) => `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}|${c.linearTree}`,
   prepare: () => {
     resolveSpawners();
-    store.sync(threads.values(), active());
+    store.sync(threads.values(), views.size > 0);
     commentStore.sync(threads.values(), views.size > 0);
     syncLinear();
     if (gotSnapshot) syncLinks();
@@ -738,7 +741,7 @@ const server = Bun.serve({
               ctrl.enqueue(enc.encode(`${event ? `event: ${event}\n` : ""}data: ${d}\n\n`));
             views.add(cfg);
             resolveSpawners();
-            if (labels.length) store.sync(threads.values(), true);
+            store.sync(threads.values(), true);
             commentStore.sync(threads.values(), true);
             syncLinear();
             unsubscribe = pub.subscribe(cfg, emit);
@@ -746,7 +749,7 @@ const server = Bun.serve({
           cancel() {
             unsubscribe?.();
             views.delete(cfg);
-            store.sync(threads.values(), active());
+            store.sync(threads.values(), views.size > 0);
             commentStore.sync(threads.values(), views.size > 0);
             syncLinear();
           },

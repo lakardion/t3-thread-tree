@@ -184,6 +184,7 @@ import {
 } from "./prefs.ts";
 import { PhaseContext, Presence, QuietContext, useMotion, usePhase, usePresence } from "./presence.tsx";
 import { ProjectIcon, projectHex } from "./project-icon.tsx";
+import { PrototypeSlot } from "./prototype/slot.tsx";
 import { PrototypeSwitcher } from "./prototype/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
@@ -1449,6 +1450,7 @@ const PrChip = ({ p, className }: { p: PrNode; className?: string }) => (
   <span className={cn("relative inline-flex", className)}>
     <PrBadge p={p} />
     {p.comments && <CommentPip n={p.n} comments={p.comments} />}
+    <PrototypeSlot p={p} />
   </span>
 );
 
@@ -2605,14 +2607,18 @@ const StackRail = memo(function StackRail({
               </button>
             )}
             {number && (
-              <button
-                type="button"
-                className="rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-                title="Copy stack number"
-                onClick={copy}
-              >
-                #{number}
-              </button>
+              <span className="relative inline-flex">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+                  title="Copy stack number"
+                  onClick={copy}
+                >
+                  <Layers className="size-3" aria-hidden />
+                  {number}
+                </button>
+                <PrototypeSlot stack />
+              </span>
             )}
             <span className="flex flex-none items-center gap-1.5">
               <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)}>

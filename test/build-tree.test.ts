@@ -974,6 +974,30 @@ describe("commentsOf", () => {
   });
 });
 
+describe("autoMergeOf", () => {
+  const linked = { ...pr(7, "created"), repository: "org/repo" };
+  const prsOf = (over: Over, raw: Record<string, unknown> = {}, settled = false) =>
+    build([shell("a", "SHOP-1 x", { pullRequests: [linked], ...raw })], {}, { settled, ...over })[0].threads[0].prs;
+
+  test("a PR with auto-merge on gets the mark", () => {
+    expect(prsOf({ autoMergeOf: () => true })[0].autoMerge).toBe(true);
+  });
+
+  test("off, no option, or a settled thread gives no field", () => {
+    expect(prsOf({})[0]).not.toHaveProperty("autoMerge");
+    expect(prsOf({ autoMergeOf: () => false })[0]).not.toHaveProperty("autoMerge");
+    const raw = { settledAt: "2026-11-12T09:00:00.000Z" };
+    expect(prsOf({ autoMergeOf: () => true }, raw, true)[0]).not.toHaveProperty("autoMerge");
+  });
+
+  test("a merged PR gives no field", () => {
+    const merged = { ...linked, snapshot: { ...linked.snapshot, state: "merged" } };
+    const [p] = build([shell("a", "SHOP-1 x", { pullRequests: [merged] })], {}, { autoMergeOf: () => true })[0]
+      .threads[0].prs;
+    expect(p).not.toHaveProperty("autoMerge");
+  });
+});
+
 describe("linearOf", () => {
   const ISSUE = {
     project: { id: "p", name: "Checkout", url: "https://linear.app/w/project/checkout" },

@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import * as v from "valibot";
 
-import type { Conn, Label, OpenComments, PrNode } from "../shared/tree.ts";
+import type { Conn, OpenComments, PrNode } from "../shared/tree.ts";
 
 export const USERDATA = process.env.T3_USERDATA ?? join(homedir(), ".t3", "userdata");
 
@@ -548,7 +548,26 @@ const DetailSchema = obj({
   mergeability: S,
   headBranch: S,
   baseBranch: S,
+  autoMergeEnabled: B,
 });
+
+/** The fields of one PR the tree reads. `autoMerge` is true only when the host reports it on. */
+export function decodeDetail(raw: unknown) {
+  const d = v.parse(DetailSchema, raw);
+  return {
+    labels: d.labels,
+    updatedAt: d.updatedAt ?? "",
+    behindBy: d.behindBy,
+    url: d.url ?? "",
+    title: d.title,
+    state: d.state ?? "open",
+    draft: d.isDraft === true,
+    mergeability: d.mergeability,
+    head: d.headBranch,
+    base: d.baseBranch,
+    autoMerge: d.autoMergeEnabled === true,
+  };
+}
 
 const ActivityThread = obj({
   isResolved: B,
@@ -743,31 +762,8 @@ export function connectShell(opts: {
     dispatch: (command: Record<string, unknown>): Promise<void> =>
       request("orchestration.dispatchCommand", { ...command, commandId: crypto.randomUUID() }).then(() => {}),
     /** The labels, `updatedAt` and PR fields of one PR, fresh from the host. */
-    async detail(ref: { projectId: string; host: string; repository: string; number: number }): Promise<{
-      labels: Label[];
-      updatedAt: string;
-      behindBy: number | null;
-      url: string;
-      title: string | null;
-      state: string;
-      draft: boolean;
-      mergeability: string | null;
-      head: string | null;
-      base: string | null;
-    }> {
-      const d = v.parse(DetailSchema, await request("pullRequests.detail", { ...ref, allowStale: false }));
-      return {
-        labels: d.labels,
-        updatedAt: d.updatedAt ?? "",
-        behindBy: d.behindBy,
-        url: d.url ?? "",
-        title: d.title,
-        state: d.state ?? "open",
-        draft: d.isDraft === true,
-        mergeability: d.mergeability,
-        head: d.headBranch,
-        base: d.baseBranch,
-      };
+    async detail(ref: { projectId: string; host: string; repository: string; number: number }) {
+      return decodeDetail(await request("pullRequests.detail", { ...ref, allowStale: false }));
     },
     /** The open review comments of one PR, fresh from the host. */
     async activity(ref: { projectId: string; host: string; repository: string; number: number }) {
