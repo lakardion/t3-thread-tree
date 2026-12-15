@@ -38,6 +38,32 @@ describe("mapKey", () => {
     expect(mapKey("/wayfinder .wayfinder/map.md", undefined, HOME)).toBeNull();
   });
 
+  test("Windows paths give the same key as their POSIX form", () => {
+    const WH = "C:\\Users\\u";
+    const w = (text: string) => mapKey(text, "C:\\work\\app", WH);
+    expect(w("/wayfinder C:\\a\\x\\map.md")).toBe("C:/a/x");
+    expect(w("/wayfinder C:/a/x/map.md")).toBe("C:/a/x");
+    expect(w("/wayfinder c:\\a\\x\\map.md")).toBe("C:/a/x");
+    expect(w("/wayfinder ~\\x\\map.md")).toBe("C:/Users/u/x");
+    expect(w("/wayfinder .wayfinder\\map.md")).toBe("C:/work/app/.wayfinder");
+    expect(w("/wayfinder .\\.wayfinder\\map.md")).toBe("C:/work/app/.wayfinder");
+    expect(w("/wayfinder t3\\issues\\m\\map.md")).toBe("C:/Users/u/repos/wiki/t3/issues/m");
+    expect(w("/wayfinder C:\\map.md")).toBe("C:");
+    expect(mapKey("/wayfinder ~\\x\\map.md", "C:\\work\\app", "c:\\Users\\u")).toBe("C:/Users/u/x");
+    expect(mapKey("/wayfinder .wayfinder\\map.md", "c:\\work\\app", WH)).toBe("C:/work/app/.wayfinder");
+    expect(w("/wayfinder C:\\a\\..\\b\\map.md")).toBe("C:/b");
+  });
+
+  test("UNC paths keep their leading double slash", () => {
+    expect(key("/wayfinder \\\\srv\\share\\x\\map.md")).toBe("//srv/share/x");
+    expect(mapKey("/wayfinder ~\\x\\map.md", WS, "\\\\srv\\share\\u")).toBe("//srv/share/u/x");
+    expect(mapKey("/wayfinder .wayfinder\\map.md", "\\\\srv\\share\\app", HOME)).toBe("//srv/share/app/.wayfinder");
+  });
+
+  test("a path typed with // folds to one slash", () => {
+    expect(key("/wayfinder //srv/share/x/map.md")).toBe("/srv/share/x");
+  });
+
   test("no key", () => {
     expect(key("/wayfinder continue with the next ticket")).toBeNull();
     expect(key("/wayfinder ENG-5432")).toBeNull();
@@ -62,6 +88,10 @@ describe("mapName", () => {
   test("same folder name adds the parent folder", () => {
     const keys = ["/w/TIB-3860/wayfinder", "/w/MOR-1/wayfinder"];
     expect(mapName(keys[0], null, keys)).toBe("TIB-3860/wayfinder");
+  });
+
+  test("a drive key uses its last folder", () => {
+    expect(mapName("C:/a/workflow-runs-tree", null, ["C:/a/workflow-runs-tree"])).toBe("Workflow runs tree");
   });
 
   test("URL key uses its last path part", () => {

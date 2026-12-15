@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 import {
   decodeActivity,
@@ -10,6 +11,7 @@ import {
   decodeRunSteps,
   decodeRunsSnapshot,
   decodeThread,
+  tilde,
   type StreamEvent,
   type Thread,
 } from "../src/server/t3.ts";
@@ -192,7 +194,7 @@ describe("decodeThread", () => {
       stopRequested: true,
       model: "opus",
       branch: "feat/x",
-      worktreePath: "~/w/x",
+      worktreePath: join("~", "w", "x"),
       forkedFromThreadId: "f",
       delegatedFromTitle: "Parent",
       linkLabel: "Linear",
@@ -323,6 +325,31 @@ describe("decodeThread", () => {
   test("worktreePath is shortened only at a path boundary", () => {
     expect(decodeThread({ id: "a", worktreePath: homedir() })!.worktreePath).toBe("~");
     expect(decodeThread({ id: "a", worktreePath: `${homedir()}x` })!.worktreePath).toBe(`${homedir()}x`);
+  });
+});
+
+describe("tilde", () => {
+  const home = "C:\\Users\\xu";
+  const win = (p: string | null) => tilde(p, home, true);
+
+  test("Windows: the home folder shows as ~ with backslashes", () => {
+    expect(win(home)).toBe("~");
+    expect(win(`${home}\\w\\x`)).toBe("~\\w\\x");
+    expect(win("c:\\users\\XU\\w")).toBe("~\\w");
+    expect(win(`${home}/w/x`)).toBe("~\\w\\x");
+  });
+
+  test("Windows: only a path boundary counts, anything else stays byte for byte", () => {
+    expect(win(`${home}y`)).toBe(`${home}y`);
+    expect(win(`${home}y\\w`)).toBe(`${home}y\\w`);
+    expect(win("D:\\a/b\\c")).toBe("D:\\a/b\\c");
+    expect(win(null)).toBeNull();
+  });
+
+  test("elsewhere: case matters and a backslash is no boundary", () => {
+    expect(tilde("/home/u/w", "/home/u", false)).toBe("~/w");
+    expect(tilde("/Home/u/w", "/home/u", false)).toBe("/Home/u/w");
+    expect(tilde("/home/u\\w", "/home/u", false)).toBe("/home/u\\w");
   });
 });
 

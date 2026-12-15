@@ -1,5 +1,5 @@
 /** Wayfinder maps: the map key of a thread, which threads belong to a map, and the name of a map. Pure, so `bun test` covers it. */
-import { dirname, join, normalize } from "node:path";
+import { posix } from "node:path";
 
 const SKILL = "wayfinder(?:-implement)?";
 /** The text after the skill name, for each of the four call forms. */
@@ -8,6 +8,15 @@ const CALLS = [
   new RegExp(`^Invoke the ${SKILL} skill with arguments:([\\s\\S]*)`),
   new RegExp(`<command-name>/${SKILL}</command-name>[\\s\\S]*?<command-args>([\\s\\S]*)`),
 ];
+
+/**
+ * The folder of a path with `/` separators and an upper-case drive letter. Takes the raw path: `normalize` folds a
+ * leading `//`, so a `\\` start is put back as `//`.
+ */
+const folder = (raw: string): string => {
+  const dir = posix.dirname(posix.normalize(raw.replaceAll("\\", "/")));
+  return (raw.startsWith("\\\\") ? `/${dir}` : dir).replace(/^[a-z]:/, (d) => d.toUpperCase());
+};
 
 /**
  * The map key in the first message of a thread: the folder of a `map.md`, or an issue URL. Null when the message is
@@ -22,9 +31,10 @@ export function mapKey(text: string, projectPath: string | undefined, home: stri
   if (!token) return null;
   if (/^https?:\/\//.test(token)) return token.split(/[?#]/)[0];
   if (!token.endsWith("map.md")) return null;
-  if (/^(\.\/)?\.wayfinder\//.test(token)) return projectPath ? dirname(join(projectPath, token)) : null;
-  if (token.startsWith("~")) return dirname(normalize(home + token.slice(1)));
-  return dirname(normalize(token.startsWith("/") ? token : join(home, "repos", "wiki", token)));
+  const slashed = token.replaceAll("\\", "/");
+  if (/^(\.\/)?\.wayfinder\//.test(slashed)) return projectPath ? folder(`${projectPath}/${token}`) : null;
+  if (token.startsWith("~")) return folder(home + token.slice(1));
+  return folder(/^(\/|[A-Za-z]:\/)/.test(slashed) ? token : `${home}/repos/wiki/${token}`);
 }
 
 export type MapsInput = {
