@@ -5,10 +5,11 @@ import { dirname, join } from "node:path";
 import index from "../src/page/index.html";
 import upNext from "../src/page/up-next.html";
 import { buildLinearTree, buildTree, defaultRules, parseRules, prNode } from "../src/server/build-tree.ts";
+import { cliPath } from "../src/server/cli.ts";
 import { findRoutes } from "../src/server/find.ts";
 import { lastMessageRoutes } from "../src/server/last-message.ts";
 import { runItems } from "../src/server/runs.ts";
-import { cliPath, type CliRun, projectChoices, sendService } from "../src/server/send.ts";
+import { type CliRun, projectChoices, sendService } from "../src/server/send.ts";
 import { settleRoutes } from "../src/server/settle.ts";
 import { settledProjection, settledRevision, settledRoutes, settledSignature } from "../src/server/settled.ts";
 import type { Pr, Project, RunsSnapshot, Thread } from "../src/server/t3.ts";
@@ -814,7 +815,7 @@ const stubCli: CliRun = async (argv) => {
   return { code: 0, stdout, stderr: "", timedOut: false };
 };
 const sender = sendService({
-  cli: Promise.resolve({ available: process.env.T3CLI !== "0", path: cliPath() }),
+  cli: async () => ({ path: cliPath(), command: process.env.T3CLI === "0" ? null : { argv: [cliPath()] } }),
   hasThread: (id) => threads.some((th) => th.id === id && !th.gone),
   hasProject: (id) => projects.has(id),
   projectList: () => projectChoices(projects, dirname(import.meta.dir)),

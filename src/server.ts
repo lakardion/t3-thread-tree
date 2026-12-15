@@ -19,6 +19,7 @@ import {
   type Topology,
 } from "./server/build-tree.ts";
 import { catchUpService } from "./server/catch-up.ts";
+import { t3Cli } from "./server/cli.ts";
 import { findRoutes } from "./server/find.ts";
 import { install, installRoutes, readInstall, startRefresh, workflowsDir } from "./server/install.ts";
 import { lastMessageRoutes } from "./server/last-message.ts";
@@ -38,7 +39,7 @@ import { gitRoot, lineageMembers, memberLink, prGraph, prGraphRoutes, type Graph
 import { prStore } from "./server/pr-store.ts";
 import { publisher } from "./server/publisher.ts";
 import { runItems } from "./server/runs.ts";
-import { checkCli, cliPath, projectChoices, sendService } from "./server/send.ts";
+import { projectChoices, sendService } from "./server/send.ts";
 import { settleRoutes } from "./server/settle.ts";
 import { settledProjection, settledRevision, settledRoutes, settledSignature } from "./server/settled.ts";
 import {
@@ -635,10 +636,10 @@ const catchUp = catchUpService({
   settings: () => readPickFile(pickFile),
   onChange: () => changed(),
 });
-const t3Cli = checkCli(cliPath());
-void t3Cli.then((c) => c.available || log(`no t3 CLI at ${c.path}, sending is off`));
+const resolveT3 = t3Cli();
+void resolveT3().then((c) => c.command || log(`no t3 CLI at ${c.path}, sending is off`));
 const send = sendService({
-  cli: t3Cli,
+  cli: resolveT3,
   hasThread: (id) => threads.get(id)?.gone === false,
   hasProject: (id) => projects.has(id),
   projectList: () => projectChoices(projects, dirname(import.meta.dir)),

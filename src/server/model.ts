@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import * as v from "valibot";
 
 import type { LocalConfig, LocalState, ModelPick } from "../shared/model.ts";
+import { modelCommand } from "./cli.ts";
 import { writeToken } from "./token.ts";
 
 export type ModelResult = { answer: unknown } | { error: string; detail: string };
@@ -110,16 +111,18 @@ export function pickRoutes(file: string, onSave: () => void) {
 }
 
 const CLIS: Record<CliPick, { label: string; status: string[] }> = {
-  claude: { label: "Claude Haiku", status: ["claude", "auth", "status"] },
-  codex: { label: "Codex Luna", status: ["codex", "login", "status"] },
+  claude: { label: "Claude Haiku", status: ["auth", "status"] },
+  codex: { label: "Codex Luna", status: ["login", "status"] },
 };
 
 /** Model picks on `PATH` and logged in. Free and local: no model call. */
-async function detect(): Promise<{ id: CliPick; label: string }[]> {
+async function detect(command: typeof modelCommand): Promise<{ id: CliPick; label: string }[]> {
   const ok = await Promise.all(
     (Object.keys(CLIS) as CliPick[]).map(async (id) => {
       try {
-        return (await Bun.spawn(CLIS[id].status, { stdout: "ignore", stderr: "ignore" }).exited) === 0;
+        const cmd = command(id);
+        if (!cmd) return false;
+        return (await Bun.spawn([...cmd, ...CLIS[id].status], { stdout: "ignore", stderr: "ignore" }).exited) === 0;
       } catch {
         return false;
       }
@@ -131,7 +134,6 @@ async function detect(): Promise<{ id: CliPick; label: string }[]> {
 function cliArgs(pick: CliPick, guide: string, schema: object, schemaFile: string, cwd: string): string[] {
   if (pick === "claude")
     return [
-      "claude",
       "-p",
       "--model",
       "haiku",
@@ -152,7 +154,6 @@ function cliArgs(pick: CliPick, guide: string, schema: object, schemaFile: strin
       "--disable-slash-commands",
     ];
   return [
-    "codex",
     "exec",
     "--model",
     "gpt-6-luna",
@@ -448,8 +449,11 @@ export function createModels(o: {
   localConfig: () => LocalConfig | null;
   appleHelper: string | null;
   timeoutMs?: number;
+  /** Resolves a pick to the start of its command. */
+  command?: typeof modelCommand;
 }) {
-  const detected = detect();
+  const command = o.command ?? modelCommand;
+  const detected = detect(command);
   return {
     offered: async (): Promise<{ id: ModelPick; label: string }[]> => {
       const c = o.localConfig();
@@ -470,7 +474,9 @@ export function createModels(o: {
       const done = (async (): Promise<ModelResult | null> => {
         const { cwd, schemaFile } = workDirs(job.schema);
         try {
-          proc = Bun.spawn(cliArgs(pick, job.guide, job.schema, schemaFile, cwd), {
+          const cmd = command(pick);
+          if (!cmd) throw new Error(`Executable not found in $PATH: "${pick}"`);
+          proc = Bun.spawn([...cmd, ...cliArgs(pick, job.guide, job.schema, schemaFile, cwd)], {
             cwd,
             stdin: Buffer.from(stdinFor(pick, job.guide, job.input)),
             stdout: "pipe",
