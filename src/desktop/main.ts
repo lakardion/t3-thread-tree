@@ -88,6 +88,8 @@ let updateState: UpdateState = {
 };
 /** The newer release found on GitHub. `updateState.release` holds the part the page may see. */
 let release: ReturnType<typeof parseRelease> = null;
+/** The downloaded Windows installer. The `will-quit` handler starts it. */
+let installer: string | null = null;
 
 const WIN = process.platform === "win32";
 const UP_NEXT_KEY = WIN ? "Super+Alt+U" : "Alt+CommandOrControl+U";
@@ -379,7 +381,7 @@ async function checkUpdate() {
   } catch (e) {
     log(`update check failed: ${String(e)}`);
   }
-  const next = afterCheck(updateState, reply, app.getVersion(), Date.now(), app.isPackaged && !WIN);
+  const next = afterCheck(updateState, reply, app.getVersion(), Date.now(), app.isPackaged, WIN);
   if (reply !== "failed") release = next.release ? reply : null;
   setUpdate(next);
   return reply !== "failed";
@@ -393,14 +395,9 @@ const SWAP = `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
 rm -rf "$2.old" && mv "$2" "$2.old" && if mv "$3" "$2"; then rm -rf "$2.old"; else mv "$2.old" "$2"; fi
 open "$2"`;
 
-/** Downloads and unpacks the release zip, then quits so the swap script puts the new app in place and opens it. */
-async function installUpdate(u: NonNullable<typeof release>, zipUrl: string) {
-  /** The executable is `X.app/Contents/MacOS/X`. */
-  const bundle = dirname(dirname(dirname(app.getPath("exe"))));
-  if (bundle.includes("/AppTranslocation/")) throw new Error("Move the app to the Applications folder first.");
-  await access(dirname(bundle), constants.W_OK);
-  const dir = await mkdtemp(join(app.getPath("temp"), "t3-thread-tree-update-"));
-  const res = await fetch(zipUrl, { signal: AbortSignal.timeout(10 * 60_000) });
+/** Streams `url` to `file` and reports the progress. */
+async function download(url: string, file: string) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
   if (!res.ok || !res.body) throw new Error(`Download failed with HTTP ${res.status}.`);
   const total = Number(res.headers.get("content-length")) || 0;
   let received = 0;
@@ -417,17 +414,38 @@ async function installUpdate(u: NonNullable<typeof release>, zipUrl: string) {
         yield chunk;
       }
     },
-    createWriteStream(join(dir, "update.zip")),
+    createWriteStream(file),
   );
-  setUpdate({ install: { stage: "unpacking" } });
-  await promisify(execFile)("ditto", ["-x", "-k", join(dir, "update.zip"), dir]);
-  const name = (await readdir(dir)).find((n) => n.endsWith(".app"));
-  if (!name) throw new Error("The download has no app in it.");
-  save("updated.json", { version: u.version, notes: u.notes, url: u.url });
-  spawn("/bin/sh", ["-c", SWAP, "sh", String(process.pid), bundle, join(dir, name)], {
-    detached: true,
-    stdio: "ignore",
-  }).unref();
+}
+
+/**
+ * On macOS, downloads and unpacks the release zip, then quits so the swap script puts the new app in place and
+ * opens it. On Windows, downloads the installer, then quits so the `will-quit` handler runs it.
+ */
+async function installUpdate(u: NonNullable<typeof release>, assetUrl: string) {
+  if (WIN) {
+    const dir = await mkdtemp(join(app.getPath("temp"), "t3-thread-tree-update-"));
+    const setup = join(dir, "setup.exe");
+    await download(assetUrl, setup);
+    save("updated.json", { version: u.version, notes: u.notes, url: u.url });
+    installer = setup;
+  } else {
+    /** The executable is `X.app/Contents/MacOS/X`. */
+    const bundle = dirname(dirname(dirname(app.getPath("exe"))));
+    if (bundle.includes("/AppTranslocation/")) throw new Error("Move the app to the Applications folder first.");
+    await access(dirname(bundle), constants.W_OK);
+    const dir = await mkdtemp(join(app.getPath("temp"), "t3-thread-tree-update-"));
+    await download(assetUrl, join(dir, "update.zip"));
+    setUpdate({ install: { stage: "unpacking" } });
+    await promisify(execFile)("ditto", ["-x", "-k", join(dir, "update.zip"), dir]);
+    const name = (await readdir(dir)).find((n) => n.endsWith(".app"));
+    if (!name) throw new Error("The download has no app in it.");
+    save("updated.json", { version: u.version, notes: u.notes, url: u.url });
+    spawn("/bin/sh", ["-c", SWAP, "sh", String(process.pid), bundle, join(dir, name)], {
+      detached: true,
+      stdio: "ignore",
+    }).unref();
+  }
   setUpdate({ install: { stage: "restarting" } });
   await sleep(400);
   app.quit();
@@ -436,10 +454,11 @@ async function installUpdate(u: NonNullable<typeof release>, zipUrl: string) {
 /** Installs the known release in place. `fromMenu` shows a dialog when it fails. */
 async function applyUpdate(fromMenu = false) {
   const u = release;
-  if (!u?.zip || installing(updateState)) return;
+  const asset = WIN ? u?.exe : u?.zip;
+  if (!u || !asset || installing(updateState)) return;
   setUpdate({ install: { stage: "downloading", progress: null } });
   try {
-    await installUpdate(u, u.zip);
+    await installUpdate(u, asset);
   } catch (e) {
     log(`update install failed: ${String(e)}`);
     const error = e instanceof Error ? e.message : String(e);
@@ -736,7 +755,21 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", showWindow);
   app.on("activate", showWindow);
-  app.on("will-quit", () => globalShortcut.unregisterAll());
+  /**
+   * Starts the Windows installer. It runs here, not in `before-quit`: `before-quit` waits for the server to exit,
+   * and a running `server.exe` locks its file.
+   */
+  app.on("will-quit", () => {
+    globalShortcut.unregisterAll();
+    if (!installer) return;
+    try {
+      spawn(installer, ["/S", "--updated", "--force-run"], { detached: true, stdio: "ignore" })
+        .on("error", (e) => log(`update installer failed: ${String(e)}`))
+        .unref();
+    } catch (e) {
+      log(`update installer failed: ${String(e)}`);
+    }
+  });
   app.on("before-quit", (event) => {
     quitting = true;
     if (!child) return;

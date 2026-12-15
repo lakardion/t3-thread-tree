@@ -112,17 +112,20 @@ const Release = v.object({
 });
 
 /**
- * The version, page, app zip and notes of a GitHub latest-release payload, or null when it has another shape.
- * `zip` is null when the release has no `.zip` asset.
+ * The version, page, app zip, Windows installer and notes of a GitHub latest-release payload, or null when it has
+ * another shape. `zip` and `exe` are null when the release has no `.zip` or `.exe` asset.
  */
-export function parseRelease(raw: unknown): { version: string; url: string; zip: string | null; notes: string } | null {
+export function parseRelease(
+  raw: unknown,
+): { version: string; url: string; zip: string | null; exe: string | null; notes: string } | null {
   const r = v.safeParse(Release, raw);
   if (!r.success) return null;
-  const zip = r.output.assets?.find((a) => a.name.endsWith(".zip"))?.browser_download_url ?? null;
+  const asset = (ext: string) => r.output.assets?.find((a) => a.name.endsWith(ext))?.browser_download_url ?? null;
   return {
     version: r.output.tag_name.replace(/^v/, ""),
     url: r.output.html_url,
-    zip,
+    zip: asset(".zip"),
+    exe: asset(".exe"),
     notes: releaseNotes(r.output.body ?? ""),
   };
 }
@@ -150,7 +153,8 @@ export function shouldCheck(state: UpdateState, now: number, force: boolean): bo
 
 /**
  * The state after a check. `reply` is the parsed release, or "failed" for a fetch error, a bad status or
- * a reply that does not parse. A failed check keeps the known release.
+ * a reply that does not parse. A failed check keeps the known release. On Windows (`win`), a newer release
+ * with no `.exe` is not an update, and it clears a failed install. On macOS, one with no `.zip` stays but cannot install.
  */
 export function afterCheck(
   state: UpdateState,
@@ -158,15 +162,19 @@ export function afterCheck(
   currentVersion: string,
   now: number,
   canInstall: boolean,
+  win: boolean,
 ): UpdateState {
   if (reply === "failed") return { ...state, checking: false, checkFailed: true };
   const newer = isNewer(reply.version, currentVersion);
+  const hasAsset = (win ? reply.exe : reply.zip) !== null;
+  const release = newer && (hasAsset || !win) ? { version: reply.version, canInstall: canInstall && hasAsset } : null;
   return {
     ...state,
     checking: false,
     checkFailed: false,
     checkedAt: new Date(now).toISOString(),
-    release: newer ? { version: reply.version, canInstall: canInstall && reply.zip !== null } : null,
+    release,
+    install: win && !release && state.install?.stage === "failed" ? null : state.install,
   };
 }
 
