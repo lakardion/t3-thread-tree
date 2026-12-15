@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  badgeText,
   countHeader,
   favicon,
   hasCatchUpLine,
@@ -654,4 +655,13 @@ describe("holdNew", () => {
     expect(r.send).toEqual([ev("b"), run, ev("a")]);
     expect(r.held.size).toBe(0);
   });
+});
+
+describe("badgeText", () => {
+  test("is null at 0", () => expect(badgeText(0)).toBeNull());
+  test("is the number from 1 to 9", () => {
+    expect(badgeText(1)).toBe("1");
+    expect(badgeText(9)).toBe("9");
+  });
+  test("is 9+ above 9", () => expect(badgeText(10)).toBe("9+"));
 });

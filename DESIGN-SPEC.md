@@ -693,6 +693,11 @@ Add components with the shadcn CLI. Status icons, washes, edges and the stack ra
 
 **Key hints.** The header hints are `v` on the active pill or the view picker, `f` on Filter, `D` on Display, and `⌘S` and `⌘⇧S` on Save and Save as new. A key hint is a small, muted `Kbd` in the `sm` size: `h-4 min-w-4`, 10 px text, `text-muted-foreground`. It floats over the corner of its control, with a 1 px border, the popover background and a small shadow. The row pill uses the same border, background and shadow. The Find bar and the legend bar use the Find bar look instead: `bg-popover/95`, `shadow-md` and a backdrop blur. A hint takes no space. Every key cap is mono. The rules are in [SPEC.md](SPEC.md) › UI › Key hints.
 
+## Windows signals
+
+- **Taskbar badge.** An amber `#f59e0b` circle that fills a 32×32 px canvas. The count is `#141c1a` text in `Segoe UI`, weight 600: 26 px for one digit, 21 px for `9+`, so that it stays readable when Windows shows it at 16 px. These are the colors of the dot on the tab icon.
+- **Tray icon.** The app icon with no empty margin, with 16, 20, 24 and 32 px frames. The dot variant adds the amber dot with a `#141c1a` ring at the top right, as on the tab icon.
+
 ## Data
 
 All new stream fields are optional or nullable in the T3 shell schema (`OrchestrationV2ThreadShell` in `packages/contracts/src/orchestrationV2.ts` of T3 Code). Decode each one leniently: an absent value is null, not zero or false.
