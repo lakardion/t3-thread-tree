@@ -3,6 +3,7 @@
 ## Requirements
 
 - [Bun](https://bun.sh) 1.3 or later.
+- [Node](https://nodejs.org) 22.18 or later: two test files run the workflow helpers under `node`.
 - T3 Code running on the same machine.
 - For the desktop app: macOS on Apple Silicon, or Windows x64.
 - To build the Apple model helper: Command Line Tools with the macOS 26.4 SDK or later.

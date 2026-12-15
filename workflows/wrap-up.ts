@@ -1,38 +1,38 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { firstLine, removeWorktree } from "./lib/remove-worktree.ts";
+import { t3 } from "./lib/t3.ts";
 import { keepReason, otherThreadIds, planWrapUp, question, recheck, summary } from "./lib/wrap-up.ts";
 
 const { workflow, step, agent, ask, stop, title, store } = T3;
 
 const execFileP = promisify(execFile);
-const T3_CLI = process.env.T3_BIN?.trim() || join(homedir(), ".t3", "bin", "t3");
 const BUSY_FILES = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "BISECT_LOG"];
 
 const failed = (e) => ({ ok: false, stdout: String(e?.stdout ?? ""), stderr: String(e?.stderr || e?.message) });
 
-/** Runs a command. It never fails: a failed command gives `ok: false`, so each step decides what to do. */
-const run = (cmd, args, cwd) =>
-  Effect.promise(() => {
-    try {
-      return execFileP(cmd, args, { cwd, maxBuffer: 1 << 24, timeout: 120_000 }).then(
-        (r) => ({ ok: true, stdout: String(r.stdout), stderr: String(r.stderr) }),
-        failed,
-      );
-    } catch (e) {
-      return Promise.resolve(failed(e));
-    }
-  });
+const done = (r) => ({ ok: true, stdout: String(r.stdout), stderr: String(r.stderr) });
 
-const firstLine = (text) => text.trim().split("\n")[0];
+/** Runs a command. It never fails: a failed command gives `ok: false`, so each step decides what to do. */
+const exec = (cmd, args, cwd) => {
+  try {
+    return execFileP(cmd, args, { cwd, maxBuffer: 1 << 24, timeout: 120_000 }).then(done, failed);
+  } catch (e) {
+    return Promise.resolve(failed(e));
+  }
+};
+
+const run = (cmd, args, cwd) => Effect.promise(() => exec(cmd, args, cwd));
+
+/** Runs the t3 CLI, with the same result as `run`. */
+const runT3 = (args) => Effect.promise(() => t3(args).then(done, failed));
 
 /** `t3 thread show` for one thread: `{ thread }`, or `{ error }`. */
 const showThread = (id) =>
   Effect.gen(function* () {
-    const r = yield* run(T3_CLI, ["thread", "show", id, "--json", "--messages", "0"]);
+    const r = yield* runT3(["thread", "show", id, "--json", "--messages", "0"]);
     if (!r.ok) return { error: `cannot read thread: ${firstLine(r.stderr)}` };
     try {
       const out = JSON.parse(r.stdout);
@@ -158,7 +158,7 @@ const readOthers = (facts, payloadIds) =>
     const unknown = new Set();
     for (const projectId of new Set(passing.map((f) => f.projectId))) {
       const paths = passing.filter((f) => f.projectId === projectId).map((f) => f.worktreePath);
-      const list = yield* run(T3_CLI, ["thread", "list", "--project", projectId, "--json"]);
+      const list = yield* runT3(["thread", "list", "--project", projectId, "--json"]);
       let parsed = null;
       try {
         parsed = list.ok ? JSON.parse(list.stdout) : null;
@@ -183,7 +183,7 @@ const readOthers = (facts, payloadIds) =>
   });
 
 /** Removes one worktree after a late re-check. Never fails: a refusal is `kept: <reason>`. */
-const removeWorktree = (r) =>
+const recheckAndRemove = (r) =>
   Effect.gen(function* () {
     if (!existsSync(r.worktreePath)) return "removed";
     let idle = true;
@@ -196,9 +196,7 @@ const removeWorktree = (r) =>
     if (tree.failed) return `kept: ${tree.failed}`;
     const late = recheck({ idle, head: tree.head, dirty: tree.dirty, tip: tree.tip }, r);
     if (late) return `kept: ${late}`;
-    const out = yield* run("git", ["--git-dir", r.gitDir, "worktree", "remove", r.worktreePath]);
-    if (out.ok || /is not a working tree/i.test(out.stderr)) return "removed";
-    return `kept: ${firstLine(out.stderr)}`;
+    return yield* Effect.promise(() => removeWorktree(r, exec));
   });
 
 /** Deletes one local branch after a tip check. Never fails: a refusal is `kept: <reason>`. */
@@ -226,7 +224,6 @@ const deleteBranch = (r) =>
  *
  * Needs:
  * - git and gh
- * - the t3 CLI at ~/.t3/bin/t3, or at T3_BIN
  */
 export default workflow(
   "wrap-up",
@@ -266,7 +263,7 @@ export default workflow(
     const remove = [];
     const branch = [];
     for (const [i, r] of plan.removals.entries()) {
-      remove.push(yield* step(`remove/${i}`, { returns: Schema.String }, removeWorktree(r)));
+      remove.push(yield* step(`remove/${i}`, { returns: Schema.String }, recheckAndRemove(r)));
     }
     for (const [i, r] of plan.removals.entries()) {
       branch.push(

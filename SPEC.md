@@ -566,7 +566,7 @@ The tree has `workflowsInstall`, read on each workflows snapshot and after a cli
 
 ### Checks
 
-The workflow reads each thread with `t3 thread show`, then reads git and `gh` from inside its worktree. A thread keeps its worktree and branch, with a reason, when any of these fails, in this order:
+The workflow reads each thread with `t3 thread show` (see "Repo workflows" › "The t3 call"), then reads git and `gh` from inside its worktree. A thread keeps its worktree and branch, with a reason, when any of these fails, in this order:
 
 - A read failed.
 - The thread has no worktree (main checkout).
@@ -589,6 +589,10 @@ One `ask` of the kind `confirm` with the choices "Wrap up N" (N is the checked t
 Each side effect is one step, named from the plan index. A step never fails for a git error: it returns `kept: <reason>`. A thing that is already gone counts as done, so a second run is a no-op. The order:
 
 1. `remove/<i>`: read the threads, HEAD, tree and branch tip again. If a thread runs, HEAD moved, the tree is dirty or the tip is not the merged head, keep the worktree. Else `git worktree remove` with no `--force`.
+   - On Windows, git can delete the files behind a junction. So the workflow first reads the ignored paths again with `git ls-files -z`.
+   - It deletes each link in them with `unlink`: the path itself and every link below it. It never enters a link. It tells a link from a folder by the directory entry, because `lstat` reports a volume mount point as a folder.
+   - If the read or a delete fails, git does not run and the result is `kept: <reason>`.
+   - After git, a folder that still exists gives `kept: <reason>`, also when git exits 0.
 2. `branch/<i>`, for a removed worktree: if the tip is not the merged head, keep the branch. Else `git branch -D`.
 3. `settle`: one agent with `runtimeMode: "full-access"` calls `t3_thread_organize` with `action: "settle"` for every checked thread. It runs after the cleanup, so no `runOnSettle` script runs in a removed folder.
 4. `extra`: when `extra-prompt` is not blank, one more agent step in the thread of `settle`.
@@ -1622,6 +1626,7 @@ Source: wayfinder map `windows` in the wiki (`t3-thread-tree/issues/windows/`). 
 | The app runs the `.exe` behind each CLI (see "CLIs on Windows").                         | cmd.exe parses the arguments of a `.cmd` again.                                                |
 | The app reads no shell `PATH` (see "Shell PATH").                                        | An app started from the Start menu gets the user `PATH`.                                       |
 | The workflows link is a directory junction (see "Repo workflows install").               | A symlink needs admin rights or Developer Mode.                                                |
+| Wrap-up deletes the links in the ignored folders before `git worktree remove`.           | Git for Windows before 2.54 deletes the files behind a junction.                               |
 | An update runs the installer, with no `unpacking` stage (see "Release and updates").     | The release file is an installer, not a zip.                                                   |
 | The installer is not signed, so SmartScreen warns at the first install.                  | Code signing is out of scope.                                                                  |
 
@@ -1794,6 +1799,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 - **Windows job.** A job on `windows-latest` runs `bun install --frozen-lockfile` and `bun run check` on each pull request. It builds nothing: ubuntu cross-compiles the sidecar, and the tag job packages the app. It becomes a required check when it is green on main.
 - **Line endings.** `.gitattributes` sets `* text=auto eol=lf`, and `eol=crlf` for `*.cmd` and `*.bat`. Without it, a Windows checkout has CRLF and `oxfmt --check` fails.
 - **Skips on Windows.** Only the Apple model tests (their helper is a `/bin/sh` script) and the tests of the `0600` mode. The path tests do not skip: the code passes them. A test with a POSIX-only fixture gets a Windows twin.
+- **Node tests.** The workflows run in the Node of T3 Code. So `test/workflow-t3.test.ts` and the real-repo cases of `test/remove-worktree.test.ts` run under Bun and under `node`. They fail when `node` is missing.
 - **Junction test.** A test on Windows installs the workflows, reads the link back as `bundle`, and installs again with no change.
 
 ## Workflows
@@ -1821,6 +1827,16 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 
 ## Repo workflows
 
+### The t3 call
+
+`pr-comments` and `wrap-up` call the t3 CLI through `workflows/lib/t3.ts`, on every OS.
+
+- T3 Code loads a workflow into its server process. So the executable and the entry of this process are the CLI. The helper runs `process.execPath` with `[process.argv[1], ...args]`, with `execFile` and no shell.
+- The env is the inherited env plus `ELECTRON_RUN_AS_NODE=1`. Without it, the executable opens the T3 Code window.
+- In a standalone T3 binary, `process.execPath` is the CLI itself, so the helper passes no entry. It uses `node:sea` to find this case.
+- The workflows read no `t3.cmd`, no `~/.t3/bin/t3` and no `T3_BIN`.
+- Limit: T3 Code does not document how it starts its server. If that changes, the call fails at its step and changes nothing.
+
 ### land-stack
 
 `workflows/land-stack.ts` lands a `gh stack` PR stack from the bottom, with squash merges. It needs the `gh stack` extension.
@@ -1844,6 +1860,7 @@ The page owns the rules. Main shows them, so the mute switch stays in main.
 `workflows/pr-comments.ts` checks the open review comments of a PR, fixes the valid ones, and pushes after the user agrees.
 
 - **Payload.** `pr` (`{ repo, number }`) and `project` (the T3 project path). Both are required.
+- **t3 call.** The `diff` step reads the fix thread with `t3 thread show` (see "The t3 call").
 - **Open items.** One GraphQL call reads the PR. An item is an unresolved inline review comment thread, or a general comment or review summary that has a body, is not minimized and is not by the PR author. The fetch step numbers the items from 1: inline comment threads, then comments, then reviews.
 - **Guards.** The run stops and starts no thread when the PR is not open, its branch is in a fork, its branch is the default branch, or it has no open item.
 - **Critic.** One agent in a new worktree of the PR branch reads each item as presumed invalid. It returns a verdict for each: `VALID`, `INVALID`, `ALREADY_ADDRESSED` or `NEEDS_DECISION`, with evidence.
@@ -1882,6 +1899,7 @@ These facts are not confirmed against a real stream. The research used the MCP t
 - Whether a `bun-darwin-arm64` cross-compile on ubuntu runs on a Mac, and whether Bun's compiled binary loads `.env` from its working folder.
 - Windows: nobody has run the app on Windows. The user of the first release tries these facts:
   - the T3 Code exe gives its stdout and exit code through pipes;
+  - `wrap-up` and `pr-comments` run inside T3 Code on Windows: the t3 call answers, and `wrap-up` removes a worktree that holds a junction;
   - the menu bar stays hidden when main builds the menu again;
   - the Taskbar badge shows again after a hidden window shows;
   - the Up next window floats over other windows, and whether it has a taskbar button and an Alt+Tab entry;
