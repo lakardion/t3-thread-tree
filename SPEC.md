@@ -1442,7 +1442,7 @@ On Windows, T3 Code and npm install their CLIs as `.cmd` files. Windows runs a `
 - **`T3_BIN`.** It must name an `.exe`. The server runs it with the arguments only: no entry and no added env. Any other file type is not available.
 - **Status path.** `path` in `GET /t3/cli` and in the `503` text is `T3_BIN`, else the path of `t3.cmd`.
 - **Other layouts.** A `claude` or `codex` in another layout is not detected. The server does not search the WinGet folders.
-- **When.** The server resolves a CLI at each detection, each `GET /t3/cli` and each call. It keeps no result.
+- **When.** The server resolves `t3` at each `GET /t3/cli` and each call. It resolves `claude` and `codex` at the detection at start, as on macOS, and at each run. It keeps no resolved path.
 - **`PATH`.** The server uses the `PATH` that it got at launch. It does not read the registry. A CLI that adds a new `PATH` folder needs an app restart.
 - **Stop.** SIGTERM ends the process at once on Windows. It reaches the CLI because no cmd.exe is in between.
 - **No new UI.** A failed resolve shows as a missing CLI does today.
@@ -1613,17 +1613,17 @@ The **Desktop app** runs the tree in its own window, on macOS or Windows. On mac
 
 Source: wayfinder map `windows` in the wiki (`t3-thread-tree/issues/windows/`). The Windows app has the features of the macOS app. These differences stay:
 
-| Difference                                                                                      | Reason                                                                                         |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| The Apple model is absent.                                                                      | It runs only on macOS.                                                                         |
-| The Needs-you count is a taskbar overlay icon and a dot on the tray icon (see "Windows badge"). | Windows has no Dock badge. A hidden window has no taskbar button.                              |
-| The window has no menu bar. The tray menu holds the items (see "Window" › App menu).            | On Windows, the app menu is a bar inside the window.                                           |
-| The hold key of the key hints is Ctrl, and the Up next shortcut is Win+Alt+U.                   | Alt moves focus to a menu. Ctrl+Alt is AltGr, so Ctrl+Alt+U takes a character on some layouts. |
-| The app runs the `.exe` behind each CLI (see "CLIs on Windows").                                | cmd.exe parses the arguments of a `.cmd` again.                                                |
-| The app reads no shell `PATH` (see "Shell PATH").                                               | An app started from the Start menu gets the user `PATH`.                                       |
-| The workflows link is a directory junction (see "Repo workflows install").                      | A symlink needs admin rights or Developer Mode.                                                |
-| An update runs the installer, with no `unpacking` stage (see "Release and updates").            | The release file is an installer, not a zip.                                                   |
-| The installer is not signed, so SmartScreen warns at the first install.                         | Code signing is out of scope.                                                                  |
+| Difference                                                                               | Reason                                                                                         |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| The Apple model is absent.                                                               | It runs only on macOS.                                                                         |
+| The Needs-you count is a Taskbar badge and a dot on the tray icon (see "Taskbar badge"). | Windows has no Dock badge. A hidden window has no taskbar button.                              |
+| The window has no menu bar. The tray menu holds the items (see "Window" › App menu).     | On Windows, the app menu is a bar inside the window.                                           |
+| The hold key of the key hints is Ctrl, and the Up next shortcut is Win+Alt+U.            | Alt moves focus to a menu. Ctrl+Alt is AltGr, so Ctrl+Alt+U takes a character on some layouts. |
+| The app runs the `.exe` behind each CLI (see "CLIs on Windows").                         | cmd.exe parses the arguments of a `.cmd` again.                                                |
+| The app reads no shell `PATH` (see "Shell PATH").                                        | An app started from the Start menu gets the user `PATH`.                                       |
+| The workflows link is a directory junction (see "Repo workflows install").               | A symlink needs admin rights or Developer Mode.                                                |
+| An update runs the installer, with no `unpacking` stage (see "Release and updates").     | The release file is an installer, not a zip.                                                   |
+| The installer is not signed, so SmartScreen warns at the first install.                  | Code signing is out of scope.                                                                  |
 
 ### Shell PATH
 
@@ -1676,7 +1676,7 @@ type DesktopBridge = {
   setUpNext(list: UpNext): void /** the Up next window */;
   onOpenThread(cb: (id: string) => void): () => void /** a row click in the Up next window */;
   onOpenSettings(cb: () => void): () => void /** the "Settings…" menu item */;
-  setBadgeImage(dataUrl: string | null): void /** the Windows taskbar overlay */;
+  setBadgeImage(dataUrl: string | null): void /** the Taskbar badge on Windows */;
 };
 ```
 
@@ -1700,7 +1700,7 @@ The **Up next window** is a small always-on-top window with the **Open next queu
 - **⌥⌘U:** a `globalShortcut`, so it works in any app. On Windows it is Win+Alt+U (`Super+Alt+U`), and each ⌥⌘U in this section means that key. It cycles (`upNextCycle`): a hidden window shows and takes focus, a shown window without focus takes focus, a window with focus hides. When it cannot register, main logs it and the menu items still work. The window is created at its first show, hidden at start and not restored at restart.
 - **Keys** (while the window has focus, `upNextKey` in `src/page/up-next-keys.ts`): `j`/`↓` and `k`/`↑` move focus to the next or previous row, with no wrap. Enter and Space open the row in focus, as a click. `n` does Open next, and nothing with no target. Esc hides the window. Keys with Cmd, Ctrl or Alt held do nothing. In the issue key link, only Enter acts, and it opens Linear.
 - **Focus row:** when ⌥⌘U gives the window focus, the target row takes focus, else the first row, else the Open next button. When a new list drops the row in focus, the row now at the same index takes focus, else the last row, else Open next. A row that stays keeps focus.
-- **On top:** `type: "panel"`, the floating level, on all Spaces and over full-screen apps. It has no Dock or Cmd-Tab entry. The panel type and Spaces exist on macOS only; on Windows it is an always-on-top window. It takes focus only from ⌥⌘U.
+- **On top:** `type: "panel"`, the floating level, on all Spaces and over full-screen apps. It has no Dock or Cmd-Tab entry. On Windows, the panel type and Spaces do not exist: it is a plain always-on-top window. It takes focus only from ⌥⌘U.
 - **Size and place:** 360×480 at first, resizable, at least 280×160. Main saves them in `up-next.json` and restores them with the same off-screen check as `window.json`. With no saved place, the window sits at the top right of the work area of the screen that holds the cursor.
 - **Close:** the close button, Esc and ⌥⌘U hide the window and clear the check in both menus. Cmd-Q quits the app on macOS.
 - **Look:** a top bar with "Up next", the count and an "Open next" button (disabled with no target), then one row for each thread: a 28 px top line with the status icon, project icon, issue key, title and Wait. A row with a Catch-up has a second line: "Asks: <ask>", else what the thread did; a skeleton while the call runs; a dashed tag and the raw question when there is no clear ask or the call failed (see DESIGN-SPEC.md › "Up next second line"). A row of a Run question or a Paused run shows a `Workflow` icon (plan color) or a `CirclePause` icon (failed color) in place of the status icon, the workflow name in place of the project icon, the title and the Wait. Its second line is the question title with "Asks: ", or the first line of the failure. A click opens the run page. The target row has an amber left mark and a tint. The row in focus has the 2 px `--ring` outline on `:focus-visible`. With no thread, the list shows "Nothing waits" and "Threads that need you show here." The theme follows the app theme.
@@ -1710,11 +1710,11 @@ The **Up next window** is a small always-on-top window with the **Open next queu
 - `app.setBadgeCount(count)` with the Needs-you count. 0 hides the badge.
 - It always shows. It does not clear on window focus.
 
-### Windows badge
+### Taskbar badge
 
 `app.setBadgeCount` does nothing on Windows. Two signals replace the Dock badge. Where this spec says Dock badge, the same count drives them.
 
-- **Taskbar overlay.** The page draws the Needs-you count on a 32×32 px canvas and sends it as a PNG data URL with `setBadgeImage`. Above 9 it draws `9+`. At 0 it sends `null`, which clears the overlay. Main sets it on the main window with `setOverlayIcon`, with the text "N need you" for screen readers. The overlay stays when the window has focus, as the Dock badge does. Main keeps the last image and sets it again when the window shows.
+- **Taskbar badge.** The page draws the Needs-you count on a 32×32 px canvas and sends it as a PNG data URL with `setBadgeImage`. Above 9 it draws `9+`. At 0 it sends `null`, which clears the badge. Main sets it on the main window with `setOverlayIcon`, with the text "N need you" for screen readers. It stays when the window has focus, as the Dock badge does. Main keeps the last image and sets it again when the window shows.
 - **Tray dot.** A hidden window has no taskbar button. So the tray icon changes to a variant with a dot while the count is above 0. The tooltip has the number: "T3 Thread Tree: N need you".
 
 ### Notifications
@@ -1883,7 +1883,8 @@ These facts are not confirmed against a real stream. The research used the MCP t
 - Windows: nobody has run the app on Windows. The user of the first release tries these facts:
   - the T3 Code exe gives its stdout and exit code through pipes;
   - the menu bar stays hidden when main builds the menu again;
-  - the overlay shows again after a hidden window shows;
+  - the Taskbar badge shows again after a hidden window shows;
+  - the Up next window floats over other windows, and whether it has a taskbar button and an Alt+Tab entry;
   - the silent installer replaces the app and opens it again, with no SmartScreen prompt;
   - `OllamaSetup.exe` starts Ollama after a silent install, and `qwen3.5:4b-q4_K_M` answers inside the 60 s timeout on a machine with no GPU.
 - Windows, on the CI runner: Bun 1.3.14 makes a directory junction, and `lstat` and `readlink` read it back as a link. If not, the install always fails with the message of `installWorkflows`.
