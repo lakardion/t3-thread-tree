@@ -190,8 +190,12 @@ A small key cap beside a control or a row that names the key that does the same 
 _Avoid_: shortcut hint, keyboard hint, keycap badge
 
 **Row menu**:
-The `⋯` button of a row and the list of actions that it opens on a click. It holds every action of the row, such as Pin, Settle, Send and PR graph. The **Open link** and the **Fold** stay on the row.
+The `⋯` button of a row and the list of actions that it opens on a click. A right-click on the row opens the same list at the pointer. It holds every action of the row, such as Pin, Settle, Send and PR graph. The **Open link** and the **Fold** stay on the row.
 _Avoid_: row toolbar, row actions popover, context menu, overflow menu
+
+**Chip menu**:
+The menu that a right-click opens on a PR, an issue key chip or a stack number chip. It opens, copies or starts something for that item alone, not for its row.
+_Avoid_: context menu, pill menu
 
 **Open link**:
 The link of a row to the thread or the Linear item that it stands for: the title on a thread row, an `ExternalLink` icon after the name on a header row. It always shows.

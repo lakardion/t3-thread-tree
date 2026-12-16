@@ -59,6 +59,7 @@ import {
   type PrGraph,
 } from "../shared/pr-graph.ts";
 import { bySince, NO_PROJECT, type Group, type Status } from "../shared/tree.ts";
+import { PointerMenus, prMenu } from "./chip-menu.tsx";
 import {
   bandMates,
   bandsOf,
@@ -80,10 +81,8 @@ import { graphKey } from "./keys.ts";
 import type { Orders } from "./order.ts";
 import { oneOf, usePref } from "./prefs.ts";
 import { ProjectIcon } from "./project-icon.tsx";
+import { PointerMenu } from "./row-menu.tsx";
 import { STATUS } from "./status-icon.tsx";
-
-/** Opens the PR graph of a scope: `all`, `project:<id>`, `map:<key>` or `lineage:<id>`. `from` is the thread whose card takes focus. */
-export const OpenGraph = createContext<(scope: string, from?: string) => void>(() => {});
 
 /** The roving Tab stop of the cards, and the card that has focus. */
 const CardFocus = createContext<{ tab: string | null; focused: string | null }>({ tab: null, focused: null });
@@ -160,10 +159,12 @@ function useGraphData(scope: string) {
   return [state, refresh] as const;
 }
 
-/** Drags the empty area to pan. A drag that starts on a link or a button does not pan. */
+/** Drags the empty area to pan. A drag that starts on a link or a button does not pan, and neither does Ctrl+click, the right-click of macOS. */
 function pan(e: PointerEvent<HTMLDivElement>) {
-  if (e.button !== 0 || (e.target as HTMLElement).closest("a,button")) return;
   const el = e.currentTarget;
+  const t = e.target as HTMLElement;
+  /** A press in the Chip menu comes here through its portal. */
+  if (e.button !== 0 || e.ctrlKey || t.closest("a,button") || !el.contains(t)) return;
   const start = {
     x: e.clientX,
     y: e.clientY,
@@ -404,7 +405,9 @@ function Pill({ branch, col, row, width }: { branch: string; col: number; row: n
   );
 }
 
-function Canvas({ graph }: { graph: PrGraph }) {
+/** `project` is the path of the T3 project of the band. */
+function Canvas({ graph, project }: { graph: PrGraph; project?: string }) {
+  const pointerMenu = useContext(PointerMenu);
   /** The lane of the hovered card: other lanes dim. */
   const [lane, setLane] = useState<string | null>(null);
   const dim = (l: string | null) => lane !== null && l !== lane && "opacity-25";
@@ -432,6 +435,11 @@ function Canvas({ graph }: { graph: PrGraph }) {
       onFocus={focusLane}
       onMouseLeave={() => setLane(null)}
       onBlur={() => setLane(null)}
+      onContextMenu={(e) => {
+        const card = (e.target as HTMLElement).closest<HTMLElement>("[data-pr]");
+        const n = card && graph.nodes.find((x) => x.id === card.dataset.pr);
+        if (n) pointerMenu.open(e, prMenu(n, project), card);
+      }}
     >
       <svg width={w} height={h} className="absolute inset-0" aria-hidden>
         {graph.edges.map((e, i) => {
@@ -728,6 +736,8 @@ export function PrGraphDialog({
   const bands = useMemo(() => bandsOf(projects), [projects]);
   const maps = useMemo(() => mapsOf(projects), [projects]);
   const lineages = useMemo(() => lineagesOf(projects), [projects]);
+  /** The path of each T3 project. The Linear tree has none. */
+  const paths = new Map(projects.map((g) => [g.id.replace(/^p:/, ""), g.path]));
   const parsed = parseScope(wanted);
   const map = parsed?.kind === "map" ? maps.find((m) => m.key === parsed.key) : undefined;
   const lineage = parsed?.kind === "lineage" ? lineages.find((l) => l.head.id === parsed.id) : undefined;
@@ -875,7 +885,7 @@ export function PrGraphDialog({
     const card = t.closest<HTMLElement>("[data-pr]");
     const action = graphKey(e, {
       field: !!t.closest("input, textarea, [contenteditable]:not([contenteditable=false])"),
-      menu: !!document.querySelector("[data-slot=popover-content], [data-slot=select-content]"),
+      menu: !!document.querySelector("[data-slot=popover-content], [data-slot=select-content], [role=menu]"),
       card: !!card,
     });
     if (action === null) return;
@@ -995,29 +1005,31 @@ export function PrGraphDialog({
           className="min-h-0 cursor-grab touch-none [scrollbar-width:none] overflow-auto rounded-md border bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklch,var(--primary)_10%,transparent),transparent_60%),linear-gradient(315deg,color-mix(in_oklch,var(--status-plan)_6%,var(--background)),var(--background)_50%)] select-none [&::-webkit-scrollbar]:hidden"
         >
           <div className="w-max min-w-full">
-            <CardFocus value={{ tab: tabId, focused }}>
-              {mapGraph ? (
-                <Canvas graph={mapGraph} />
-              ) : (
-                shown.map((b, i) => (
-                  <section key={b.id} className={cn(i < shown.length - 1 && "border-b border-dashed")}>
-                    <div className="sticky top-0 left-0 z-20 flex w-fit items-baseline gap-2 rounded-br-md bg-background/85 px-4 pt-3 pb-1 text-xs backdrop-blur">
-                      <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
-                        <ProjectIcon name={b.label} /> {b.label}
-                      </span>
-                      {b.graph.nodes[0] && (
-                        <span className="font-mono text-muted-foreground">{b.graph.nodes[0].repository}</span>
-                      )}
-                      <span className="text-muted-foreground">
-                        root <span className="font-mono">{b.graph.root}</span> · {b.graph.nodes.length} PRs · {b.open}{" "}
-                        open · {b.graph.anomalies.length} anomalies
-                      </span>
-                    </div>
-                    <Canvas graph={b.graph} />
-                  </section>
-                ))
-              )}
-            </CardFocus>
+            <PointerMenus>
+              <CardFocus value={{ tab: tabId, focused }}>
+                {mapGraph ? (
+                  <Canvas graph={mapGraph} project={paths.get(map!.project.id)} />
+                ) : (
+                  shown.map((b, i) => (
+                    <section key={b.id} className={cn(i < shown.length - 1 && "border-b border-dashed")}>
+                      <div className="sticky top-0 left-0 z-20 flex w-fit items-baseline gap-2 rounded-br-md bg-background/85 px-4 pt-3 pb-1 text-xs backdrop-blur">
+                        <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
+                          <ProjectIcon name={b.label} /> {b.label}
+                        </span>
+                        {b.graph.nodes[0] && (
+                          <span className="font-mono text-muted-foreground">{b.graph.nodes[0].repository}</span>
+                        )}
+                        <span className="text-muted-foreground">
+                          root <span className="font-mono">{b.graph.root}</span> · {b.graph.nodes.length} PRs · {b.open}{" "}
+                          open · {b.graph.anomalies.length} anomalies
+                        </span>
+                      </div>
+                      <Canvas graph={b.graph} project={paths.get(b.id)} />
+                    </section>
+                  ))
+                )}
+              </CardFocus>
+            </PointerMenus>
           </div>
         </div>
         <Lists anomalies={anomalies} noPr={noPr} box={box} />

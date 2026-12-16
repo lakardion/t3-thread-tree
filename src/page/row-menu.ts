@@ -1,3 +1,5 @@
+import type { MouseEvent } from "react";
+
 /** The element after `from` in `list` (before it when `back`), or undefined at an end or when `from` is not in the list. */
 export function tabNext<T>(list: T[], from: T, back: boolean): T | undefined {
   const at = list.indexOf(from);
@@ -6,16 +8,29 @@ export function tabNext<T>(list: T[], from: T, back: boolean): T | undefined {
 
 /**
  * Where focus goes when a Row menu closes. `openedBy` is how it opened: the `⋯` button or the key `m`.
- * `closedBy` is why it closed: Tab, Shift+Tab or anything else.
- * `trigger` is the default of the menu, the `⋯` button.
+ * `closedBy` is why it closed: Tab, Shift+Tab, a press outside or anything else.
+ * `trigger` is the default of the menu: the `⋯` button, or no move after a press outside, which can open the next menu.
  */
 export function closeFocus(
   openedBy: "trigger" | "key",
-  closedBy: "tab" | "tab-back" | "other",
+  closedBy: "tab" | "tab-back" | "outside" | "other",
 ): "next" | "prev" | "stop" | "trigger" {
   if (closedBy === "tab") return "next";
   if (closedBy === "tab-back") return "prev";
-  return openedBy === "key" ? "stop" : "trigger";
+  return openedBy === "key" && closedBy !== "outside" ? "stop" : "trigger";
+}
+
+const rowOf = (el: Element) => el.closest(".group\\/row");
+
+/** The main stop of the row that holds `el`: its title or its header. */
+export const mainStop = (el: Element): HTMLElement | null =>
+  rowOf(el)?.querySelector<HTMLElement>("[data-stop]:not([data-fold])") ?? null;
+
+/** Opens the items of the row under a right-click. With no row, no `⋯`, or a chip that took the event, it does nothing. */
+export function rowContextMenu(e: MouseEvent) {
+  if (e.defaultPrevented || !(e.target instanceof Element)) return;
+  const button = rowOf(e.target)?.querySelector("[data-row-menu]");
+  if (button) pointerOpeners.get(button)?.(e);
 }
 
 function registry() {
@@ -40,6 +55,9 @@ function registry() {
 const menus = registry();
 const pins = registry();
 const graphs = registry();
+
+/** The opener of the row items at the pointer, by the `⋯` button of the row. A stop can show in two sections, a button cannot. */
+export const pointerOpeners = new WeakMap<Element, (e: MouseEvent) => void>();
 
 /** Registers the opener of the menu of a stop. The returned function removes it only while it is still the stop's opener. */
 export const registerMenu = menus.register;

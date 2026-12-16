@@ -60,6 +60,25 @@ const wf = (fields: Workflow["fields"], over: Partial<Workflow> = {}): Workflow 
 
 const row = (prs: PrNode[]): StartPoint => ({ kind: "row", threadId: "t1", prs: prChoices(prs) });
 
+describe("the PR start point", () => {
+  const point: StartPoint = { kind: "pr", pr: { repo: "acme/shop", n: 7, title: "Fix" } };
+
+  test("fits only the workflows with a pr field", () => {
+    expect(
+      [["pr"], ["threadId", "pr"], ["threadId"], ["stack"], null].map((f) => fits(wf(f as Workflow["fields"]), point)),
+    ).toEqual([true, true, false, false, false]);
+  });
+
+  test("fills the PR and the project, and no thread", () => {
+    expect(fillOf(point, "/p")).toEqual({ project: "/p", pr: "acme/shop#7" });
+  });
+
+  test("names the PR of the payload in the key, else its own PR", () => {
+    expect(contextOf(point, wf(["pr"]))).toBe("pr-acme-shop-7");
+    expect(contextOf(point, wf(["pr"]), { pr: { repo: "acme/api", number: 9 } })).toBe("pr-acme-api-9");
+  });
+});
+
 describe("scanFields", () => {
   test("finds the fields that a file names", () => {
     const scan = scanFields([{ source: "const p = { pr: PR, text: Text }", workflows: ["a@2"] }]);

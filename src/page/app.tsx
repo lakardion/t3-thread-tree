@@ -22,6 +22,7 @@ import {
   GripVertical,
   Inbox,
   Layers,
+  Link2,
   LoaderCircle,
   Moon,
   Settings,
@@ -98,6 +99,7 @@ import { BUILT_IN_VIEWS, FACETS, GROUP_FACETS, type GroupFacet, type SavedView, 
 import { ALL, activeView, migrateDisplay, migrateView, resolveView, SECTIONS_KEY, VIEW_KEY } from "./active-view.ts";
 import { effectivePick, foldValue, switchBody } from "./catch-up-fold.ts";
 import { CatchUpTitle } from "./catch-up-line.tsx";
+import { issueMenu, PointerMenus, prMenu, stackMenu } from "./chip-menu.tsx";
 import { useNow } from "./clock.ts";
 import { CopyPrompt } from "./copy-prompt.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
@@ -168,7 +170,7 @@ import {
 } from "./order.ts";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { MAC, WIN } from "./platform.ts";
-import { OpenGraph, PrGraphDialog } from "./pr-graph.tsx";
+import { PrGraphDialog } from "./pr-graph.tsx";
 import {
   flag,
   FIND_ENTER_SHOWS_KEY,
@@ -190,12 +192,14 @@ import { PrototypeSwitcher } from "./prototype/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
 import { Reveal, revealRow } from "./reveal.tsx";
-import { graphStop, openMenu, pinStop, rowPin, rowStop } from "./row-menu.ts";
+import { graphStop, openMenu, pinStop, rowContextMenu, rowPin, rowStop } from "./row-menu.ts";
 import {
   Chevron,
   END_SLOT,
   MenuItem,
   OPEN_LINK,
+  OpenGraph,
+  PointerMenu,
   ROW_BUTTON,
   RowMenu,
   SendTo,
@@ -1453,14 +1457,20 @@ const AutoMergeMark = ({ className = "-top-1.5 -left-1.5" }: { className?: strin
   </span>
 );
 
-/** `className` goes on the wrapper, so a hidden chip hides its pip and mark too. */
-const PrChip = ({ p, className }: { p: PrNode; className?: string }) => (
-  <span className={cn("relative inline-flex", className)}>
+/** `className` goes on the wrapper, so a hidden chip hides its pip and mark too. `project` as in `PrTarget`. */
+const PrChip = ({ p, project, className }: { p: PrNode; project?: string; className?: string }) => (
+  <PrTarget p={p} project={project} className={cn("relative inline-flex", className)}>
     <PrBadge p={p} />
     {p.comments && <CommentPip n={p.n} comments={p.comments} />}
     {p.autoMerge && <AutoMergeMark />}
-  </span>
+  </PrTarget>
 );
+
+/** A right-click in it opens the Chip menu of the PR. `project` is the path of the T3 project, for Start workflow. */
+function PrTarget({ p, project, ...props }: { p: PrNode; project?: string } & ComponentProps<"span">) {
+  const menu = useContext(PointerMenu);
+  return <span {...props} onContextMenu={(e) => menu.open(e, prMenu(p, project))} />;
+}
 
 function PrBadge({ p }: { p: PrNode }) {
   return (
@@ -1537,8 +1547,8 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 
 const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono">{children}</span>;
 
-/** `age` is the full time of the row age. */
-function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
+/** `age` is the full time of the row age. `project` as in `PrTarget`. */
+function DetailBlock({ t, age, project }: { t: ThreadNode; age?: string; project?: string }) {
   const now = useNow();
   const d = t.detail;
   const lastRun = lastRunOf(t);
@@ -1601,19 +1611,21 @@ function DetailBlock({ t, age }: { t: ThreadNode; age?: string }) {
       {tags && <Line label="Tags">{tags}</Line>}
       {t.prs.map((p, i) => (
         <Line key={p.n} label={i === 0 ? "PRs" : ""}>
-          <a className="font-mono hover:underline" href={p.url} target="_blank" rel="noreferrer">
-            #{p.n}
-          </a>{" "}
-          {[
-            p.title,
-            p.draft ? `${p.state} (draft)` : p.state,
-            p.checks && `checks ${p.checks}`,
-            p.review,
-            p.additions !== null && p.deletions !== null && `+${p.additions} -${p.deletions}`,
-            p.changedFiles !== null && `${p.changedFiles} ${p.changedFiles === 1 ? "file" : "files"}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          <PrTarget p={p} project={project}>
+            <a className="font-mono hover:underline" href={p.url} target="_blank" rel="noreferrer">
+              #{p.n}
+            </a>{" "}
+            {[
+              p.title,
+              p.draft ? `${p.state} (draft)` : p.state,
+              p.checks && `checks ${p.checks}`,
+              p.review,
+              p.additions !== null && p.deletions !== null && `+${p.additions} -${p.deletions}`,
+              p.changedFiles !== null && `${p.changedFiles} ${p.changedFiles === 1 ? "file" : "files"}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </PrTarget>
         </Line>
       ))}
     </dl>
@@ -1710,6 +1722,7 @@ const ThreadRow = memo(function ThreadRow({
   const dim = (matched !== undefined && !matched.has(t.id)) || (section !== null && isContext(t, section));
   const linear = useContext(Linear);
   const sendTo = useContext(SendTo);
+  const pointerMenu = useContext(PointerMenu);
   const rowProject = useContext(RowProject);
   const projectPath = project?.path ?? rowProject;
   const chipHref = chip ? linearHref(chip, linear) : null;
@@ -1773,6 +1786,7 @@ const ThreadRow = memo(function ThreadRow({
               size="chip"
               className={cn("flex-none font-mono", chipHref && "hover:underline")}
               asChild={!!chipHref}
+              onContextMenu={(e) => pointerMenu.open(e, issueMenu(chip, chipHref))}
             >
               {chipHref ? (
                 <a href={chipHref} target="_blank" rel="noreferrer" title="Open in Linear">
@@ -1844,7 +1858,7 @@ const ThreadRow = memo(function ThreadRow({
             {t.branch && <BranchChip b={t.branch} />}
             <LabelPill t={t} />
             {t.prs.slice(0, 2).map((p, i) => (
-              <PrChip key={p.n} p={p} className={cn(i > 0 && "max-slim:hidden")} />
+              <PrChip key={p.n} p={p} project={projectPath} className={cn(i > 0 && "max-slim:hidden")} />
             ))}
             {t.prs.length > 1 && (
               <Button
@@ -1870,7 +1884,7 @@ const ThreadRow = memo(function ThreadRow({
           </span>
         </div>
         <CollapsibleContent>
-          <DetailBlock t={t} age={time.by ? ageTip(t, time) : undefined} />
+          <DetailBlock t={t} age={time.by ? ageTip(t, time) : undefined} project={projectPath} />
         </CollapsibleContent>
         {t.children.length > 0 && (
           <ul className="m-0 ml-[13px] list-none p-0 max-narrow:ml-[9px]">
@@ -2067,14 +2081,18 @@ function FoldAllItem({ inner, self, closed, fold }: { inner: string[]; self: str
   );
 }
 
-/** The Row menu item that opens a Linear page. */
-function LinearItem({ href }: { href: string }) {
+/** The Row menu items of a Linear page. */
+function LinearItems({ href }: { href: string }) {
+  const { copy } = useContext(PointerMenu);
   return (
-    <MenuItem
-      icon={<ExternalLink />}
-      label="Open in Linear"
-      onPick={() => window.open(href, "_blank", "noopener,noreferrer")}
-    />
+    <>
+      <MenuItem
+        icon={<ExternalLink />}
+        label="Open in Linear"
+        onPick={() => window.open(href, "_blank", "noopener,noreferrer")}
+      />
+      <MenuItem icon={<Link2 />} label="Copy link" onPick={() => copy(href, "link")} />
+    </>
   );
 }
 
@@ -2402,26 +2420,6 @@ function RailLi({ className, ...props }: ComponentProps<"li">) {
   return <li ref={motion} className={cn(className, usePhase() && "overflow-clip")} {...props} />;
 }
 
-/** "Copied stack #N" for 2 s. */
-function CopiedToast({ number, onClose }: { number: number; onClose: () => void }) {
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-  useEffect(() => {
-    const timer = setTimeout(() => closeRef.current(), 2000);
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <div
-      role="status"
-      className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
-    >
-      Copied stack #{number}
-    </div>
-  );
-}
-
 /** The rows of a rail that count: held rows count for nothing. */
 const counted = (rs: { t: ThreadNode }[]) => rs.filter((r) => !r.t.held).length;
 
@@ -2459,15 +2457,12 @@ const StackRail = memo(function StackRail({
   pinId,
 }: { run: Group[]; sort?: Sort; flat?: boolean; project?: Group; className?: string; pinId?: string } & Fold) {
   const { id, total, base, number } = run[0].stack!;
-  const [copies, setCopies] = useState(0);
+  const pointerMenu = useContext(PointerMenu);
   const lastCopy = useRef(0);
   const copy = () => {
     if (Date.now() - lastCopy.current < 1000) return;
     lastCopy.current = Date.now();
-    navigator.clipboard.writeText(String(number)).then(
-      () => setCopies((c) => c + 1),
-      () => {},
-    );
+    pointerMenu.copy(String(number), `stack #${number}`);
   };
   const open = !closed.has(`rail:${id}`);
   const { stops, rows: allRows } = railRows(run);
@@ -2502,7 +2497,8 @@ const StackRail = memo(function StackRail({
   const rowProject = useContext(RowProject);
   const projectPath = project?.path ?? rowProject;
   const edge = useContext(ProjectEdges) ? project : undefined;
-  const start = stackPoint(stops.flatMap((s) => s.p ?? []));
+  const stopPrs = stops.flatMap((s) => s.p ?? []);
+  const start = stackPoint(stopPrs);
   const fit = useFit(start);
   const render = (ref: RefFn, handleRef?: RefFn) => (
     <Collapsible asChild open={open} onOpenChange={() => toggle(`rail:${id}`)}>
@@ -2580,6 +2576,7 @@ const StackRail = memo(function StackRail({
                     p?.draft && "border-dashed",
                   )}
                   style={{ borderColor: prTone(p) }}
+                  onContextMenu={(e) => p && pointerMenu.open(e, prMenu(p, projectPath))}
                 >
                   <span className="size-1.5 rounded-full" style={{ background: prTone(p) }} />
                   {stopLabel(n, p?.n)}
@@ -2631,6 +2628,7 @@ const StackRail = memo(function StackRail({
                       : "Copy stack number"
                   }
                   onClick={copy}
+                  onContextMenu={(e) => pointerMenu.open(e, stackMenu(number, stopPrs))}
                 >
                   <Layers className="size-3" aria-hidden />
                   {number}
@@ -2647,7 +2645,6 @@ const StackRail = memo(function StackRail({
             </span>
           </span>
         </div>
-        {copies > 0 && <CopiedToast key={copies} number={number!} onClose={() => setCopies(0)} />}
         {view.length > 0 && (
           <ul className="m-0 list-none p-0 pb-1 pl-1 max-narrow:pl-0">
             <Presence items={view} keyOf={railKey}>
@@ -2926,7 +2923,7 @@ const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b
             <span className="relative z-10 ml-auto flex flex-none items-center gap-1.5">
               <RowMenu stop={b.id} className={ROW_BUTTON} pin={rowPin("header", b.id)}>
                 {inner.length > 0 && <FoldAllItem inner={inner} self={b.id} closed={closed} fold={fold} />}
-                {b.linear?.url && <LinearItem href={b.linear.url} />}
+                {b.linear?.url && <LinearItems href={b.linear.url} />}
               </RowMenu>
               <span className={END_SLOT} />
             </span>
@@ -4177,6 +4174,7 @@ function App() {
                                 )}
                                 data-conn={!connecting && tree.conn !== "up" ? "down" : undefined}
                                 data-status-text={statusText ? undefined : "off"}
+                                onContextMenu={rowContextMenu}
                               >
                                 {projects?.length === 0 && (
                                   <EmptyList
@@ -4198,38 +4196,40 @@ function App() {
                                             <Folds value={foldApi}>
                                               <Subs value={subsApi}>
                                                 <Pins value={pinApi}>
-                                                  {layout === "flat" ? (
-                                                    <WindowedFlat
-                                                      key="flat"
-                                                      items={view.flat ?? []}
-                                                      list={flatList}
-                                                      scroller={listRef}
-                                                      ref={flatWindow}
-                                                    >
-                                                      {(i) => (
-                                                        <FlatRow
-                                                          i={i}
-                                                          corners={facts.get(i.id)?.corners ?? ""}
-                                                          section={facts.get(i.id)?.section ?? null}
-                                                          closed={closed}
-                                                          toggle={toggle}
-                                                          fold={fold}
-                                                          toggleSection={toggleSection}
-                                                        />
-                                                      )}
-                                                    </WindowedFlat>
-                                                  ) : (
-                                                    <Presence key="tree" items={projects} keyOf={(p) => p.id}>
-                                                      {(p) => (
-                                                        <ProjectBlock
-                                                          b={p}
-                                                          closed={closed}
-                                                          toggle={toggle}
-                                                          fold={fold}
-                                                        />
-                                                      )}
-                                                    </Presence>
-                                                  )}
+                                                  <PointerMenus>
+                                                    {layout === "flat" ? (
+                                                      <WindowedFlat
+                                                        key="flat"
+                                                        items={view.flat ?? []}
+                                                        list={flatList}
+                                                        scroller={listRef}
+                                                        ref={flatWindow}
+                                                      >
+                                                        {(i) => (
+                                                          <FlatRow
+                                                            i={i}
+                                                            corners={facts.get(i.id)?.corners ?? ""}
+                                                            section={facts.get(i.id)?.section ?? null}
+                                                            closed={closed}
+                                                            toggle={toggle}
+                                                            fold={fold}
+                                                            toggleSection={toggleSection}
+                                                          />
+                                                        )}
+                                                      </WindowedFlat>
+                                                    ) : (
+                                                      <Presence key="tree" items={projects} keyOf={(p) => p.id}>
+                                                        {(p) => (
+                                                          <ProjectBlock
+                                                            b={p}
+                                                            closed={closed}
+                                                            toggle={toggle}
+                                                            fold={fold}
+                                                          />
+                                                        )}
+                                                      </Presence>
+                                                    )}
+                                                  </PointerMenus>
                                                 </Pins>
                                               </Subs>
                                             </Folds>
@@ -4259,7 +4259,9 @@ function App() {
                                 {settled && projects && (
                                   <SendTo value={sendToApi}>
                                     <WorkflowStarter value={workflowStarter}>
-                                      <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
+                                      <PointerMenus>
+                                        <SettledList signature={tree?.settled ?? ""} scrollRoot={listRef} />
+                                      </PointerMenus>
                                     </WorkflowStarter>
                                   </SendTo>
                                 )}
@@ -4388,18 +4390,20 @@ function App() {
         />
       )}
       {graphScope && (
-        <PrGraphDialog
-          projects={tree?.projects ?? []}
-          orders={orders}
-          pins={pins}
-          scope={graphScope}
-          from={graphFrom}
-          setScope={setGraphScope}
-          onOpenChange={() => {
-            setGraphScope(null);
-            setGraphFrom(null);
-          }}
-        />
+        <WorkflowStarter value={workflowStarter}>
+          <PrGraphDialog
+            projects={tree?.projects ?? []}
+            orders={orders}
+            pins={pins}
+            scope={graphScope}
+            from={graphFrom}
+            setScope={setGraphScope}
+            onOpenChange={() => {
+              setGraphScope(null);
+              setGraphFrom(null);
+            }}
+          />
+        </WorkflowStarter>
       )}
       <SendDialog
         fixed

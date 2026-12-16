@@ -374,7 +374,7 @@ The look is in [DESIGN-SPEC.md](DESIGN-SPEC.md) › PR graph.
   - **Tree order:** the order of the T3 project groups in the tree with "Manual" sort, pins first: `arrange` over the stored list `projects` of `thread-tree:order`. A project that is not in that list follows, by title. The sort reads this order also while the page shows the Linear tree or the flat view.
 - **Band label.** At All, project and lineage scope, each band has a label at its top left that stays in view while the canvas scrolls: the project icon, the name, the repo, and "root <branch> · N PRs · M open · K anomalies". A dashed line divides two bands. A band does not fold. The map scope has no band label.
 - **Legend.** One line over the graph with the edge kinds ("base root" for the root edge), then "! anomaly (hover or focus)", then "L lane" at map scope only.
-- **Graph box.** Drag on the empty area to pan, by mouse or by touch. A drag that starts on a link or a button does not pan. A wheel or a trackpad scrolls. No zoom.
+- **Graph box.** Drag on the empty area to pan, by mouse or by touch. A drag that starts on a link or a button, or with Ctrl held, does not pan. A wheel or a trackpad scrolls. No zoom.
 - **Node.** Four lines:
   1. The thread status icon and the key, as one link to the T3 thread, then `L<n>`, "outside the map" or "stack mate", then the "review" mark, then the `!` badge.
   2. The `#<n>` link to GitHub, the state and "conflicts".
@@ -395,7 +395,7 @@ The look is in [DESIGN-SPEC.md](DESIGN-SPEC.md) › PR graph.
   - **Act.** Enter on a card opens its thread in T3, else its PR on GitHub. `p` opens the PR on GitHub in a new tab.
   - **Anomalies.** `a` focuses the next card with an anomaly, `A` (Shift+a) the previous one, in reading order, with no wrap. With no card in focus, `a` takes the first and `A` the last.
   - **Header.** `s` opens the scope picker. `r` does Refresh. The graph sort stays Tab only.
-  - **Guards.** The keys act anywhere in the modal, not in an input and not while the scope picker or the sort menu is open. A modifier cancels a key; `A` needs Shift. Only the moves repeat on hold. A key that acts calls `preventDefault`. The page keys stay off while the modal is open, except `?` (see "UI" › Page keys).
+  - **Guards.** The keys act anywhere in the modal, not in an input and not while the scope picker, the sort menu or a Chip menu is open. A modifier cancels a key; `A` needs Shift. Only the moves repeat on hold. A key that acts calls `preventDefault`. The page keys stay off while the modal is open, except `?` (see "UI" › Page keys).
   - **Updates.** The modal keeps the focused PR. When a push or a Refresh builds the cards again and the focused card leaves, focus goes to the card of that PR, else to the card at the old index. A scope pick focuses the first card. A focused card scrolls into view only as needed (`block: "nearest"`), with no animation.
 
 ### Demo stub
@@ -449,6 +449,7 @@ Each start point lists only the workflows that fit it.
 
 - **Find.** The footer says "Type `>` to start a workflow". When the query starts with `>`, Find shows only the group "Start a workflow": every workflow that is not `webhookOnly`, filtered by the text after `>`. An item shows the `Workflow` icon, the name in mono, the version and the triggers. With no workflow, the text comes from the T3 Labs flag (see "No-workflows text"). A pick closes Find and opens the dialog with nothing filled.
 - **Thread row.** A "Start workflow" item sits in the Row menu (see "Row actions"), after Send message. Its submenu is labelled "Start a workflow". It lists the workflows with `threadId`, and the workflows with `pr` when the row has a PR. It fills `threadId`, `pr` (the newest open PR, else the newest PR) and `project` (the path of the row's project, when it has one).
+- **PR.** The same item in the Chip menu of a PR (see "Row actions" › Right-click), for the workflows with `pr`. It fills `pr` and `project`, and no thread.
 - **PR stack rail.** The same item in the Row menu of the rail header, for the workflows with `stack`. It fills `stack` with the repo and the PRs of the rail stops, bottom first: the parent gh stack PRs only, never the PRs of a branch rail.
 - **Looks done.** A "Start a workflow" button in the dialog footer, for the workflows with `threadIds`. It fills `threadIds` with the checked threads and closes the dialog. It is off when no thread is checked.
 - The item is disabled when the `t3` CLI is missing, as the send controls are.
@@ -1009,7 +1010,7 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 
 **Focus after an overlay.** `useOpenerFocus` (`src/page/opener-focus.ts`) handles Find, Send, Looks done, Start, Local model setup, PR graph, the Key list, the Triage card and the Settings panel. Menus and the ⋯ toolbar return focus on their own.
 
-- **Opener.** When focus first enters an overlay, the page records the element that had focus: the opener, with the stop it is or sits in and that stop's index. An overlay opened from a menu or a popover takes its trigger as the opener. An overlay opened from a closing overlay takes that overlay's opener, so a PR graph or a Start dialog opened from Find returns to Find's opener.
+- **Opener.** When focus first enters an overlay, the page records the element that had focus: the opener, with the stop it is or sits in and that stop's index. An overlay opened from a menu or a popover takes its trigger as the opener: for a submenu, the trigger of the top menu; for a menu at the pointer, the element that takes its focus. An overlay opened from a closing overlay takes that overlay's opener, so a PR graph or a Start dialog opened from Find returns to Find's opener.
 - **Close.** When the overlay leaves the page and focus fell to `<body>`, focus goes to the target that `closeTarget` picks: the opener while it can take focus; else the opener's stop when it rendered again; else, for a stop opener, the stop at its old index; else the first stop inside the list view; else nothing.
 - **Pointer close.** When a click closes the overlay and puts focus on an element, focus stays there.
 - **Own targets.** Find › Show in tree focuses the revealed stop. See also Triage › Focus, Looks done › Dialog and the Settings panel.
@@ -1042,7 +1043,7 @@ Each row puts its actions in one **Row menu** (`⋯`). The row itself keeps only
 ### Row menu
 
 - **Button.** A quiet icon button with `Ellipsis` 14px, label "Row actions", in `ROW_BUTTON`. It always shows, on fine and coarse pointers. It does not morph to `X`. While the menu is open, the button shows its pressed look (`aria-expanded`).
-- **Open.** A click, a tap, Enter or Space on the button, or the key `m` on the row's stop. A hover never opens it.
+- **Open.** A click, a tap, Enter or Space on the button, or the key `m` on the row's stop. A right-click on the row opens the same items at the pointer (see "Right-click"). A hover never opens it.
 - **Form.** A vertical dropdown under the button, aligned to its end edge, in a portal. It flips up when there is no room below. Each item has an icon, a label and, at its right end, its key as a `Kbd` (when it has a key). On a coarse pointer the keys do not show.
 - **One at a time.** Opening a menu closes the one that is open.
 - **Close.** A pick, a click outside, Escape, or Tab.
@@ -1058,10 +1059,13 @@ Pin comes first. Then the thread items, then the group items.
 | Settle / Unsettle         | `CircleCheckBig` / `Undo2`          | `e` | "Settle" / "Unsettle"                                                                                 | thread rows                                                       |
 | Send message              | `Send`                              | `s` | "Send message"                                                                                        | thread rows with a send target                                    |
 | Start workflow            | `Workflow`                          | —   | "Start workflow", with a submenu                                                                      | thread rows and stack rail headers, when a workflow fits          |
+| Copy                      | `Copy`                              | —   | "Copy", with a submenu                                                                                | thread rows                                                       |
 | PR graph                  | `GitBranch`                         | `g` | "PR graph"                                                                                            | heads that have a graph scope (see "PR graph" › Where it opens)   |
 | Collapse all / Expand all | `ChevronsDownUp` / `ChevronsUpDown` | —   | "Collapse all" / "Expand all"                                                                         | group rows, milestone groups and project headers with inner folds |
 | Open in Linear            | `ExternalLink`                      | —   | "Open in Linear"                                                                                      | Linear project headers with a Linear link                         |
+| Copy link                 | `Link2`                             | —   | "Copy link"                                                                                           | Linear project headers with a Linear link                         |
 
+- **Copy** opens a submenu: "Copy thread link", "Copy worktree path" and "Copy branch name". An item with no value does not show.
 - **Scope headings.** When one menu holds thread items and group items (the Lineage root row), a separator and the muted headings "Thread" and "Group" split them. Pin stays first, above the headings. Other menus have no heading.
 - **Disabled items** stay in the list, greyed, with the reason in a muted line under the label. Send and Start workflow with no `t3` CLI say "Needs the T3 CLI". A disabled item takes focus, but a pick does nothing.
 - **Start workflow** opens a submenu that lists the workflows that fit the row, as the old `Workflow` button menu did (see "Start workflow" › Where it starts). A pick opens the start dialog.
@@ -1070,19 +1074,38 @@ Pin comes first. Then the thread items, then the group items.
 
 ### Menu per row type
 
-| Row                                                            | Items                                                                                          |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Top-level thread row (tree, flat)                              | Pin, Settle, Send message, Start workflow                                                      |
-| Nested member, stack member, run step thread, Settled list row | Settle (Unsettle in the Settled list and on a held row), Send message, Start workflow. No Pin. |
-| Lineage root row                                               | Pin group; Thread: Settle, Send message, Start workflow; Group: PR graph                       |
-| Map thread row inside a group                                  | Thread: Settle, Send message, Start workflow; Group: PR graph. No Pin.                         |
-| Lineage header, Map header                                     | Pin (when it can be pinned), PR graph                                                          |
-| Reviews                                                        | Pin, Collapse all                                                                              |
-| Milestone group                                                | Collapse all                                                                                   |
-| Project header (T3 or Linear)                                  | Pin, Collapse all, Open in Linear                                                              |
-| Stack rail header                                              | Pin (when the rail is a unit), Start workflow                                                  |
-| Run row                                                        | Pin (top-level run row only)                                                                   |
-| Flat section header                                            | none: no `⋯`                                                                                   |
+| Row                                                            | Items                                                                                                |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Top-level thread row (tree, flat)                              | Pin, Settle, Send message, Start workflow, Copy                                                      |
+| Nested member, stack member, run step thread, Settled list row | Settle (Unsettle in the Settled list and on a held row), Send message, Start workflow, Copy. No Pin. |
+| Lineage root row                                               | Pin group; Thread: Settle, Send message, Start workflow, Copy; Group: PR graph                       |
+| Map thread row inside a group                                  | Thread: Settle, Send message, Start workflow, Copy; Group: PR graph. No Pin.                         |
+| Lineage header, Map header                                     | Pin (when it can be pinned), PR graph                                                                |
+| Reviews                                                        | Pin, Collapse all                                                                                    |
+| Milestone group                                                | Collapse all                                                                                         |
+| Project header (T3 or Linear)                                  | Pin, Collapse all, Open in Linear, Copy link                                                         |
+| Stack rail header                                              | Pin (when the rail is a unit), Start workflow                                                        |
+| Run row                                                        | Pin (top-level run row only)                                                                         |
+| Flat section header                                            | none: no `⋯`                                                                                         |
+
+### Right-click
+
+One menu for the page opens at the pointer (`PointerMenus` in `src/page/chip-menu.tsx`). It takes the place of the browser's menu. It has the form, the keys and the close rules of the Row menu.
+
+- **Row.** A right-click on a row with a `⋯` opens the items of its Row menu.
+- **Chip menu.** A right-click on one of these opens its own menu, not the menu of the row:
+
+| Right-click on                                                             | Items                                                                                                                             |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| PR chip, PR stop of a stack rail header, PR line in Details, PR graph card | Open PR, Copy link, Copy PR number, Copy branch name (with a known head branch), Copy as Markdown, Start workflow (when one fits) |
+| Issue key chip                                                             | Open in Linear, Copy link, Copy issue key, Copy as Markdown. With no Linear link: Copy issue key only.                            |
+| Stack number chip                                                          | Copy stack number, Copy PR links (when a stop has an open PR)                                                                     |
+
+- **Copied text.** The PR number is the bare number, for example `123`. The Markdown of a PR is `[title](url)`, or `[#123](url)` with no title. The Markdown of an issue key is `[ENG-6081](url)`. "Copy PR links" gives a Markdown list of the open PRs of the rail stops, bottom first.
+- **Toast.** Each copy shows a toast for 2 s, for example "Copied #123". A failed copy shows "Could not copy". A click on the stack number chip shows the same toasts.
+- **Browser's menu.** It stays on selected text, in text fields, on the Details text and on a row with no `⋯`.
+- **Open by key.** The Menu key or Shift+F10 opens the menu of the focused element. ↓ goes to the first item.
+- **Focus.** After the close, focus goes to the chip, else to the stop of its row. In the PR graph it goes to the card. A click outside keeps its own focus.
 
 ### Row layout
 
