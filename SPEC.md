@@ -1026,7 +1026,7 @@ The hints are:
 - In the PR graph modal: `↵ Thread` (only with a thread) and `p PR` on the focused card, `s` on the scope picker and `r` on Refresh. `a` has no hint.
 - The key of each control in the Triage card and the run card: `j →` on Skip, `esc` on Close, `⌘↵` or `Ctrl+↵` on Send or Answer, and `r` at the Reply field in the Triage card.
 - A legend bar over the bottom of the page with every key of the Page group of the Key list, `? Keys` last. It shows only while Triage, Find and Settings are closed.
-- A bar over the bottom of the Find list: `↑↓ Move`, `↵ Open`, `⇧↵ Show in tree`, `esc Close`.
+- A bar over the bottom of the Find list: `↑↓ Move`, `↵ Open`, `⇧↵ Show in tree`, `esc Close`. With the "Enter in Find" switch on, it shows `↑↓ Move`, `↵ Show in tree`, `⌘↵ Open` (`Ctrl+↵` off macOS), `esc Close`.
 - In the Up next window: `n` on Open next, `↵` on the row in focus, and a bar over the bottom of the list: `j k Move`, `↵ Open`, `n Open next`, `esc Hide`.
 
 The "Show key hints" switch in the Appearance group sets `thread-tree:key-hints` (on by default). Off, the hold does nothing. The Up next window reads the same setting and follows a change at once. A touch device (`(hover: none), (pointer: coarse)`) has no hold and no hints. The ⌖ button in a Find row has the tooltip "Show in tree (Shift+Enter)". It shows only with the "Enter in Find" switch off.
