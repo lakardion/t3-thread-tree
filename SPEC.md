@@ -1010,7 +1010,7 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 
 **Focus after an overlay.** `useOpenerFocus` (`src/page/opener-focus.ts`) handles Find, Send, Looks done, Start, Local model setup, PR graph, the Key list, the Triage card and the Settings panel. Menus and the ⋯ toolbar return focus on their own.
 
-- **Opener.** When focus first enters an overlay, the page records the element that had focus: the opener, with the stop it is or sits in and that stop's index. An overlay opened from a menu or a popover takes its trigger as the opener: for a submenu, the trigger of the top menu; for a menu at the pointer, the element that takes its focus. An overlay opened from a closing overlay takes that overlay's opener, so a PR graph or a Start dialog opened from Find returns to Find's opener.
+- **Opener.** When focus first enters an overlay, the page records the element that had focus: the opener, with the stop it is or sits in and that stop's index. An overlay opened from a menu or a popover takes its trigger as the opener: for a submenu, the trigger of the top menu; for a right-click menu, the element that takes its focus. An overlay opened from a closing overlay takes that overlay's opener, so a PR graph or a Start dialog opened from Find returns to Find's opener.
 - **Close.** When the overlay leaves the page and focus fell to `<body>`, focus goes to the target that `closeTarget` picks: the opener while it can take focus; else the opener's stop when it rendered again; else, for a stop opener, the stop at its old index; else the first stop inside the list view; else nothing.
 - **Pointer close.** When a click closes the overlay and puts focus on an element, focus stays there.
 - **Own targets.** Find › Show in tree focuses the revealed stop. See also Triage › Focus, Looks done › Dialog and the Settings panel.
@@ -1090,7 +1090,7 @@ Pin comes first. Then the thread items, then the group items.
 
 ### Right-click
 
-One menu for the page opens at the pointer (`PointerMenus` in `src/page/chip-menu.tsx`). It takes the place of the browser's menu. It has the form, the keys and the close rules of the Row menu.
+The page has one menu for right-clicks (`PointerMenus` in `src/page/chip-menu.tsx`). It takes the place of the browser's menu. It has the form, the keys and the close rules of the Row menu.
 
 - **Row.** A right-click on a row with a `⋯` opens the items of its Row menu.
 - **Chip menu.** A right-click on one of these opens its own menu, not the menu of the row:
@@ -1103,6 +1103,7 @@ One menu for the page opens at the pointer (`PointerMenus` in `src/page/chip-men
 
 - **Copied text.** The PR number is the bare number, for example `123`. The Markdown of a PR is `[title](url)`, or `[#123](url)` with no title. The Markdown of an issue key is `[ENG-6081](url)`. "Copy PR links" gives a Markdown list of the open PRs of the rail stops, bottom first.
 - **Toast.** Each copy shows a toast for 2 s, for example "Copied #123". A failed copy shows "Could not copy". A click on the stack number chip shows the same toasts.
+- **Place.** A Chip menu opens below its chip, stop or Details line, aligned to its start edge, so that it does not cover it. It flips up when there is no room below. The menu of a row and of a PR graph card opens at the pointer.
 - **Browser's menu.** It stays on selected text, in text fields, on the Details text and on a row with no `⋯`.
 - **Open by key.** The Menu key or Shift+F10 opens the menu of the focused element. ↓ goes to the first item.
 - **Focus.** After the close, focus goes to the chip, else to the stop of its row. In the PR graph it goes to the card. A click outside keeps its own focus.

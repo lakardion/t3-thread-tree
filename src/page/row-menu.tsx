@@ -67,20 +67,21 @@ export const Settles = createContext<{ settled: (id: string) => void; unsettled:
 /** Opens the PR graph of a scope: `all`, `project:<id>`, `map:<key>` or `lineage:<id>`. `from` is the thread whose card takes focus. */
 export const OpenGraph = createContext<(scope: string, from?: string) => void>(() => {});
 
-/** What a menu at the pointer holds: its name and its items. */
+/** What a right-click menu holds: its name and its items. */
 export type MenuSpec = { label: string; items: ReactNode };
 
 export type PointerMenuApi = {
   /**
-   * Opens a menu at the pointer in place of the browser's menu. On selected text it does
-   * nothing. `from` takes focus after the close; by default it is the control or the row of the event.
+   * Opens a menu in place of the browser's menu. On selected text it does nothing. With no `from`, the element of the
+   * handler is a chip: the menu opens below it, and the chip or its row takes focus after the close. A handler for a
+   * larger surface gives `from`, the element that takes focus: the menu opens at the pointer.
    */
   open: (e: MouseEvent, menu: MenuSpec, from?: HTMLElement | null) => void;
   /** Copies `text` and shows "Copied <said>", or "Could not copy". */
   copy: (text: string, said: string) => void;
 };
 
-/** The one menu at the pointer, for right-clicks, and the copy toast. The value never changes. */
+/** The one menu for right-clicks, and the copy toast. The value never changes. */
 export const PointerMenu = createContext<PointerMenuApi>({ open: () => {}, copy: () => {} });
 
 /** Closes the menu that holds the item. */

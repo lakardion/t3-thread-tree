@@ -1,4 +1,4 @@
-/** The menu at the pointer that a right-click opens, and the items of the Chip menus. */
+/** The menu that a right-click opens, at the pointer or below a chip, and the items of the Chip menus. */
 import { Brackets, ExternalLink, GitBranch, Hash, Layers, Link2, List } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -53,10 +53,11 @@ function CopyToast({ text, onClose }: { text: string; onClose: () => void }) {
   );
 }
 
-type Opened = MenuSpec & { x: number; y: number; from: HTMLElement | null };
+/** `x` and `y` are the pointer. `chip` is the box that the menu opens below, or null to open at the pointer. */
+type Opened = MenuSpec & { x: number; y: number; chip: DOMRect | null; from: HTMLElement | null };
 
-/** A menu that is open from its mount, at a point. Mount a new one for each open: a new menu must not share the close state of the last one. */
-function MenuAt({ x, y, label, items, from }: Opened) {
+/** A menu that is open from its mount, at a point or below a chip. Mount a new one for each open: a new menu must not share the close state of the last one. */
+function MenuAt({ x, y, chip, label, items, from }: Opened) {
   const [open, setOpen] = useState(true);
   const closedBy = useRef<"tab" | "tab-back" | "outside" | "other">("other");
   return (
@@ -69,15 +70,15 @@ function MenuAt({ x, y, label, items, from }: Opened) {
             }}
             aria-label={label}
             tabIndex={-1}
-            className="pointer-events-none fixed size-0"
-            style={{ left: x, top: y }}
+            className="pointer-events-none fixed"
+            style={{ left: chip?.x ?? x, top: chip?.y ?? y, width: chip?.width ?? 0, height: chip?.height ?? 0 }}
           />
         </DropdownMenuTrigger>,
         document.body,
       )}
       <DropdownMenuContent
         align="start"
-        sideOffset={2}
+        sideOffset={chip ? 4 : 2}
         collisionPadding={16}
         loop
         className={MENU_WIDTH}
@@ -107,7 +108,7 @@ function MenuAt({ x, y, label, items, from }: Opened) {
 }
 
 /**
- * Gives `PointerMenu` to `children`: one menu at the pointer and the copy toast. The items render here, so mount it
+ * Gives `PointerMenu` to `children`: one menu for right-clicks and the copy toast. The items render here, so mount it
  * inside the contexts that they read. Both render in a portal: a list holds only rows, and a `fixed` element in a
  * transformed dialog is placed from the dialog.
  */
@@ -134,6 +135,7 @@ export function PointerMenus({ children }: { children: ReactNode }) {
         seq: ++seq.current,
         x: e.clientX,
         y: e.clientY,
+        chip: from === undefined ? e.currentTarget.getBoundingClientRect() : null,
         from: from ?? focusOf(e.currentTarget),
       });
     },
