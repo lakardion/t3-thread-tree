@@ -37,6 +37,9 @@ describe("closeFocus", () => {
     expect(closeFocus("trigger", "other")).toBe("trigger");
     expect(closeFocus("key", "other")).toBe("stop");
   });
+  test("a press outside does not move focus back to the stop", () => {
+    expect(closeFocus("key", "outside")).toBe("trigger");
+  });
 });
 
 describe("menu registry", () => {

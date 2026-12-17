@@ -8,6 +8,9 @@ const OVERLAY = "[data-slot=dialog-content], [role=alertdialog], [data-overlay]"
 export const CONTROLS =
   "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
+/** The element that opened the pointer menu, by the trigger of that menu. The trigger takes no focus. */
+export const menuOpeners = new WeakMap<Element, HTMLElement>();
+
 /** The stop an opener is (`own`) or sits in, and its index in the stop list when the overlay opened. */
 export type OpenerStop = { id: string; index: number; own: boolean };
 
@@ -39,14 +42,19 @@ type Opener = { el: HTMLElement; stop: OpenerStop | null };
 export function useOpenerFocus(listRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const openers = new Map<Element, Opener | null>();
-    const openerOf = (from: EventTarget | null): Opener | null => {
-      if (!(from instanceof HTMLElement)) return null;
-      const pop = from.closest("[data-radix-popper-content-wrapper]")?.firstElementChild;
+    /** The trigger of the menu or popover that holds `el`. The trigger of a submenu is in its parent menu. */
+    const triggerOf = (el: Element): HTMLElement | null => {
+      const pop = el.closest("[data-radix-popper-content-wrapper]")?.firstElementChild;
       const trigger =
         pop &&
         (document.getElementById(pop.getAttribute("aria-labelledby") ?? "") ??
           (pop.id ? document.querySelector(`[aria-controls="${CSS.escape(pop.id)}"]`) : null));
-      const el = trigger instanceof HTMLElement ? trigger : from;
+      return trigger instanceof HTMLElement ? (menuOpeners.get(trigger) ?? trigger) : null;
+    };
+    const openerOf = (from: EventTarget | null): Opener | null => {
+      if (!(from instanceof HTMLElement)) return null;
+      let el = from;
+      for (let t = triggerOf(el); t; t = triggerOf(el)) el = t;
       const overlay = el.closest(OVERLAY);
       const closing = overlay && (!overlay.isConnected || overlay.getAttribute("data-state") === "closed");
       if (closing && openers.has(overlay)) return openers.get(overlay)!;

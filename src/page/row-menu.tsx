@@ -1,15 +1,27 @@
 import {
   ChevronRight,
   CircleCheckBig,
+  Copy,
   Ellipsis,
+  FolderGit2,
   GitBranch,
+  Link2,
   LoaderCircle,
   Pin,
   Send,
   Undo2,
   Workflow,
 } from "lucide-react";
-import { Children, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Children,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -29,8 +41,16 @@ import { cn } from "@/lib/utils";
 import type { CliStatus } from "../shared/send.ts";
 import type { ThreadNode } from "../shared/tree.ts";
 import { Pins } from "./pin-button.tsx";
-import { OpenGraph } from "./pr-graph.tsx";
-import { closeFocus, pinLabel, registerGraph, registerMenu, registerPin, tabNext } from "./row-menu.ts";
+import {
+  closeFocus,
+  mainStop,
+  pinLabel,
+  pointerOpeners,
+  registerGraph,
+  registerMenu,
+  registerPin,
+  tabNext,
+} from "./row-menu.ts";
 import { postSettle } from "./send.ts";
 import { prChoices, type StartPoint } from "./workflow-start.ts";
 import { useFit, WorkflowStarter } from "./workflow-start.tsx";
@@ -44,8 +64,28 @@ export const Settles = createContext<{ settled: (id: string) => void; unsettled:
   unsettled: () => {},
 });
 
-/** Closes the Row menu that holds the item. */
-const MenuClose = createContext<() => void>(() => {});
+/** Opens the PR graph of a scope: `all`, `project:<id>`, `map:<key>` or `lineage:<id>`. `from` is the thread whose card takes focus. */
+export const OpenGraph = createContext<(scope: string, from?: string) => void>(() => {});
+
+/** What a right-click menu holds: its name and its items. */
+export type MenuSpec = { label: string; items: ReactNode };
+
+export type PointerMenuApi = {
+  /**
+   * Opens a menu in place of the browser's menu. On selected text it does nothing. With no `from`, the element of the
+   * handler is a chip: the menu opens below it, and the chip or its row takes focus after the close. A handler for a
+   * larger surface gives `from`, the element that takes focus: the menu opens at the pointer.
+   */
+  open: (e: MouseEvent, menu: MenuSpec, from?: HTMLElement | null) => void;
+  /** Copies `text` and shows "Copied <said>", or "Could not copy". */
+  copy: (text: string, said: string) => void;
+};
+
+/** The one menu for right-clicks, and the copy toast. The value never changes. */
+export const PointerMenu = createContext<PointerMenuApi>({ open: () => {}, copy: () => {} });
+
+/** Closes the menu that holds the item. */
+export const MenuClose = createContext<() => void>(() => {});
 
 /** The size and focus ring of a row button. */
 export const ROW_BUTTON =
@@ -68,7 +108,7 @@ export const Chevron = ({ open }: { open: boolean }) => (
 export const OPEN_LINK =
   "relative z-10 flex flex-none items-center justify-center rounded-[6px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-const MENU_WIDTH = "min-w-48 max-w-[calc(100vw-32px)]";
+export const MENU_WIDTH = "min-w-48 max-w-[calc(100vw-32px)]";
 const NEEDS_CLI = "Needs the T3 CLI";
 const TABBABLE = [
   "a[href]",
@@ -81,8 +121,16 @@ const TABBABLE = [
   .map((q) => `${q}:not([tabindex="-1"]):not([data-radix-focus-guard])`)
   .join(", ");
 
+/** Focuses the tabbable element after `from`, or before it when `back`. False when there is none. */
+export function focusNext(from: HTMLElement, back: boolean): boolean {
+  const list = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.checkVisibility());
+  const to = tabNext(list, from, back);
+  to?.focus();
+  return !!to;
+}
+
 /**
- * The `⋯` button and its menu. `stop` is the `data-stop` of the row, so that the key `m` opens the menu.
+ * The `⋯` button and its menu. A right-click on the row opens the same items at the pointer. `stop` is the `data-stop` of the row, so that the key `m` opens the menu.
  * Tab closes the menu and moves focus to the next tabbable element.
  */
 export function RowMenu({
@@ -105,6 +153,7 @@ export function RowMenu({
 }) {
   const pins = useContext(Pins);
   const openGraph = useContext(OpenGraph);
+  const pointerMenu = useContext(PointerMenu);
   const pinId = pin?.id;
   const canPin = !!pinId && !!pins;
   const group = !!graph || Children.toArray(children).length > 0;
@@ -112,7 +161,7 @@ export function RowMenu({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const openedBy = useRef<"trigger" | "key">("trigger");
-  const closedBy = useRef<"tab" | "tab-back" | "other">("other");
+  const closedBy = useRef<"tab" | "tab-back" | "outside" | "other">("other");
   const stopEl = useRef<Element | null>(null);
   useEffect(
     () =>
@@ -128,8 +177,31 @@ export function RowMenu({
   );
   useEffect(() => (canPin ? registerPin(stop, () => pins.toggle(pinId)) : undefined), [stop, pinId, pins, canPin]);
   useEffect(() => (graph ? registerGraph(stop, () => openGraph(graph, stop)) : undefined), [stop, graph, openGraph]);
-  if (!shown) return null;
   const headings = !!thread && group;
+  const items = (
+    <>
+      {canPin && <PinItem id={pinId} group={!!pin.group} />}
+      {headings ? (
+        <>
+          {canPin && <DropdownMenuSeparator />}
+          <DropdownMenuLabel variant="meta">Thread</DropdownMenuLabel>
+          {thread}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel variant="meta">Group</DropdownMenuLabel>
+        </>
+      ) : (
+        thread
+      )}
+      {graph && <MenuItem icon={<GitBranch />} label="PR graph" kbd="g" onPick={() => openGraph(graph, stop)} />}
+      {children}
+    </>
+  );
+  useEffect(() => {
+    const button = trigger.current;
+    if (button)
+      pointerOpeners.set(button, (e) => pointerMenu.open(e, { label: "Row actions", items }, mainStop(button)));
+  });
+  if (!shown) return null;
   return (
     <DropdownMenu
       modal={false}
@@ -149,6 +221,7 @@ export function RowMenu({
           size="icon"
           className={cn(className, "data-[state=open]:bg-accent data-[state=open]:text-accent-foreground")}
           aria-label="Row actions"
+          data-row-menu=""
         >
           <Ellipsis className="size-3.5" />
         </Button>
@@ -158,6 +231,8 @@ export function RowMenu({
         collisionPadding={16}
         loop
         className={MENU_WIDTH}
+        onContextMenu={(e) => e.preventDefault()}
+        onInteractOutside={() => (closedBy.current = "outside")}
         onKeyDown={(e) => {
           if (e.key !== "Tab") return;
           e.preventDefault();
@@ -172,26 +247,10 @@ export function RowMenu({
             if (stopEl.current instanceof HTMLElement) stopEl.current.focus();
             return;
           }
-          const list = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.checkVisibility());
-          if (trigger.current) tabNext(list, trigger.current, to === "prev")?.focus();
+          if (trigger.current) focusNext(trigger.current, to === "prev");
         }}
       >
-        <MenuClose value={() => setOpen(false)}>
-          {canPin && <PinItem id={pinId} group={!!pin.group} />}
-          {headings ? (
-            <>
-              {canPin && <DropdownMenuSeparator />}
-              <DropdownMenuLabel variant="meta">Thread</DropdownMenuLabel>
-              {thread}
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel variant="meta">Group</DropdownMenuLabel>
-            </>
-          ) : (
-            thread
-          )}
-          {graph && <MenuItem icon={<GitBranch />} label="PR graph" kbd="g" onPick={() => openGraph(graph, stop)} />}
-          {children}
-        </MenuClose>
+        <MenuClose value={() => setOpen(false)}>{items}</MenuClose>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -296,18 +355,15 @@ function SendItem({ t }: { t: ThreadNode }) {
   );
 }
 
-export function StartItem({ point, project, forTitle }: { point: StartPoint; project?: string; forTitle?: string }) {
-  const { t3cli, open } = useContext(WorkflowStarter);
-  const fit = useFit(point);
-  const [sub, setSub] = useState(false);
-  const subTrigger = useRef<HTMLDivElement>(null);
-  if (fit.length === 0) return null;
-  if (t3cli?.available === false) return <MenuItem icon={<Workflow />} label="Start workflow" off note={NEEDS_CLI} />;
+/** An item that opens a submenu. Escape closes only the submenu. */
+function SubMenu({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLDivElement>(null);
   return (
-    <DropdownMenuSub open={sub} onOpenChange={setSub}>
-      <DropdownMenuSubTrigger ref={subTrigger} textValue="Start workflow" className="pointer-coarse:min-h-11">
-        <Workflow />
-        Start workflow
+    <DropdownMenuSub open={open} onOpenChange={setOpen}>
+      <DropdownMenuSubTrigger ref={trigger} textValue={label} className="pointer-coarse:min-h-11">
+        {icon}
+        {label}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
         loop
@@ -315,23 +371,49 @@ export function StartItem({ point, project, forTitle }: { point: StartPoint; pro
         className={MENU_WIDTH}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          setSub(false);
-          subTrigger.current?.focus();
+          setOpen(false);
+          trigger.current?.focus();
         }}
       >
-        <DropdownMenuLabel variant="meta">Start a workflow</DropdownMenuLabel>
-        {fit.map((w) => (
-          <DropdownMenuItem
-            key={w.name}
-            className="cursor-pointer pointer-coarse:min-h-11"
-            onSelect={() => open({ workflow: w, point, project, forTitle })}
-          >
-            <Workflow />
-            <span className="font-mono text-[12px]">{w.name}</span>
-          </DropdownMenuItem>
-        ))}
+        {children}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
+  );
+}
+
+export function StartItem({ point, project, forTitle }: { point: StartPoint; project?: string; forTitle?: string }) {
+  const { t3cli, open } = useContext(WorkflowStarter);
+  const fit = useFit(point);
+  if (fit.length === 0) return null;
+  if (t3cli?.available === false) return <MenuItem icon={<Workflow />} label="Start workflow" off note={NEEDS_CLI} />;
+  return (
+    <SubMenu icon={<Workflow />} label="Start workflow">
+      <DropdownMenuLabel variant="meta">Start a workflow</DropdownMenuLabel>
+      {fit.map((w) => (
+        <DropdownMenuItem
+          key={w.name}
+          className="cursor-pointer pointer-coarse:min-h-11"
+          onSelect={() => open({ workflow: w, point, project, forTitle })}
+        >
+          <Workflow />
+          <span className="font-mono text-[12px]">{w.name}</span>
+        </DropdownMenuItem>
+      ))}
+    </SubMenu>
+  );
+}
+
+function CopyItem({ t }: { t: ThreadNode }) {
+  const { copy } = useContext(PointerMenu);
+  const { worktreePath, branch } = t.detail;
+  return (
+    <SubMenu icon={<Copy />} label="Copy">
+      <MenuItem icon={<Link2 />} label="Copy thread link" onPick={() => copy(t.href, "thread link")} />
+      {worktreePath && (
+        <MenuItem icon={<FolderGit2 />} label="Copy worktree path" onPick={() => copy(worktreePath, "worktree path")} />
+      )}
+      {branch && <MenuItem icon={<GitBranch />} label="Copy branch name" onPick={() => copy(branch, "branch name")} />}
+    </SubMenu>
   );
 }
 
@@ -364,6 +446,7 @@ export function ThreadMenu({
             project={projectPath}
             forTitle={t.title || t.id}
           />
+          <CopyItem t={t} />
         </>
       }
     />

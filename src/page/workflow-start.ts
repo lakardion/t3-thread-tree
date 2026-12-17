@@ -9,6 +9,7 @@ export type PrChoice = { repo: string; n: number; title: string | null };
 export type StartPoint =
   | { kind: "none" }
   | { kind: "row"; threadId: string; prs: PrChoice[] }
+  | { kind: "pr"; pr: PrChoice }
   | { kind: "stack"; repo: string; prs: number[] }
   | { kind: "threads"; ids: string[] };
 
@@ -44,6 +45,8 @@ export const fits = (w: Workflow, p: StartPoint): boolean => {
       return !w.webhookOnly;
     case "row":
       return has(w, "threadId") || (has(w, "pr") && p.prs.length > 0);
+    case "pr":
+      return has(w, "pr");
     case "stack":
       return has(w, "stack");
     case "threads":
@@ -70,6 +73,8 @@ export const contextOf = (p: StartPoint, w: Workflow, payload: Record<string, un
     case "row":
       if (!has(w, "pr")) return `thread-${p.threadId}`;
       return prName ?? (p.prs[0] ? `pr-${slug(p.prs[0].repo)}-${p.prs[0].n}` : `thread-${p.threadId}`);
+    case "pr":
+      return prName ?? `pr-${slug(p.pr.repo)}-${p.pr.n}`;
     case "stack":
       return stackName ?? `stack-${slug(p.repo)}-${p.prs[0]}`;
     case "threads":
@@ -83,6 +88,8 @@ export const fillOf = (p: StartPoint, project?: string): Values => {
   switch (p.kind) {
     case "row":
       return { ...fill, threadId: p.threadId, ...(p.prs[0] && { pr: prText(p.prs[0]) }) };
+    case "pr":
+      return { ...fill, pr: prText(p.pr) };
     case "stack":
       return { ...fill, stack: `${p.repo} ${p.prs.map((n) => `#${n}`).join(" ")}` };
     case "threads":

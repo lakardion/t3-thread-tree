@@ -21,6 +21,7 @@ Use it as a Mac app, a Windows app or in a browser. The apps add a Dock or taskb
 - **Triage mode.** `t` shows one card at a time. Reply, pick an answer, settle or snooze with one key.
 - **Looks done.** Find the threads that look finished and settle them in one step, with undo.
 - **Your own order.** Pin rows, drag rows, and pick the grouping rules in Settings.
+- **Right-click menus.** Right-click a PR, an issue key or a stack number to copy its link, number or Markdown. Right-click a row for its actions.
 - **Keyboard first.** Cmd+K (Ctrl+K on Windows) finds any thread. Press `?` to see every key.
 - **Workflows (experimental).** Land a PR stack, review a PR, address PR comments and run a morning catch-up. Settings tells what each workflow does and what it needs. See [Workflows setup](docs/workflows.md).
 
