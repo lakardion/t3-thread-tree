@@ -284,10 +284,10 @@ function FindBody({
           <Kbd>↑↓</Kbd> Move
         </span>
         <span className="flex items-center gap-1">
-          <Kbd>↵</Kbd> Open
+          <Kbd>↵</Kbd> {enterShows ? "Show in tree" : "Open"}
         </span>
         <span className="flex items-center gap-1">
-          <Kbd>⇧↵</Kbd> Show in tree
+          <Kbd>{enterShows ? SEND_KEY : "⇧↵"}</Kbd> {enterShows ? "Open" : "Show in tree"}
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Kbd>esc</Kbd> Close
