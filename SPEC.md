@@ -1437,7 +1437,7 @@ A thread row in the tree and the flat list shows a **Catch-up line** under the t
 
 Source: map [send-message](https://github.com/lakardion/t3-thread-tree/blob/7e5463c0b53fbc429f23a1d732ff5be4070d15e5/.wayfinder/send-message/map.md), decisions at charting and grilling.
 
-The user can send a message to one thread from the page. The send opens a dialog, and nothing goes to T3 until the user confirms. The server also has a route that starts a thread in a project. The page does not call it.
+The user can send a message to one thread from the page. The send opens a dialog, and nothing goes to T3 until the user confirms. The server also has a route that starts a thread in a project. The Local model setup dialog and the crash screen call it.
 
 ### Transport
 
@@ -1485,14 +1485,14 @@ Three tests prove that no text reaches cmd.exe:
 
 Ids go in the JSON body, not in the path, because ids hold `:` and `%`. The read-only `GET /t3/last-message` takes the id as a query value. The module `src/server/send.ts` exports a service with `routes`. The response types live in `src/shared/send.ts`.
 
-| Route                      | Body                                                    | Success                                                                                         |
-| -------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `GET /t3/cli`              | none                                                    | `200 { available: boolean, path: string }`                                                      |
-| `POST /t3/send`            | `{ threadId: string, message: string }`                 | `200 { delivery: "started" \| "queued" \| "steered" \| "restarted" }`                           |
-| `GET /t3/last-message?id=` | none                                                    | `200 { text: string \| null }`. `400` without `id`. `404` for an unknown thread.                |
-| `POST /t3/snooze`          | `{ threadId: string, snoozedUntil: string }`            | `204`. The server sends `thread.snooze` to T3, like settle.                                     |
-| `GET /t3/projects`         | none                                                    | `200 { id: string, label: string }[]`: the T3 projects by label, the project of this repo first |
-| `POST /t3/start`           | `{ projectId: string, title: string, message: string }` | `200 { threadId: string }`                                                                      |
+| Route                      | Body                                                    | Success                                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /t3/cli`              | none                                                    | `200 { available: boolean, path: string }`                                                                                                                                            |
+| `POST /t3/send`            | `{ threadId: string, message: string }`                 | `200 { delivery: "started" \| "queued" \| "steered" \| "restarted" }`                                                                                                                 |
+| `GET /t3/last-message?id=` | none                                                    | `200 { text: string \| null }`. `400` without `id`. `404` for an unknown thread.                                                                                                      |
+| `POST /t3/snooze`          | `{ threadId: string, snoozedUntil: string }`            | `204`. The server sends `thread.snooze` to T3, like settle.                                                                                                                           |
+| `GET /t3/projects`         | none                                                    | `200 { id: string, label: string, own: boolean }[]`: the T3 projects by label, the projects of this app first. `own` marks them: the folder or the GitHub repo is the one of this app |
+| `POST /t3/start`           | `{ projectId: string, title: string, message: string }` | `200 { threadId: string, href: string }`. `href` is the `t3code://` link.                                                                                                             |
 
 `delivery` comes from the `send --json` output. `threadId` comes from the `start --json` output.
 
@@ -1645,6 +1645,7 @@ The **Desktop app** runs the tree in its own window, on macOS or Windows. On mac
 - **Main:** its own uncaught exceptions and unhandled rejections. Electron still shows its error dialog.
 - **Processes:** the end of the page process, of a GPU or utility process, and of the server with the last 8000 characters of its error output. Main reloads a page whose process ended, but not again within a minute.
 - **Crash screen** (`CrashBoundary` in `src/page/crash.tsx`): when a render fails, the window shows "The page crashed", the error with its stacks, **Reload**, and **Show crash log**, which selects the file in Finder or Explorer. The browser version shows the same screen with no log and no **Show crash log**.
+- **Fix in a T3 thread:** the crash screen has this button when `GET /t3/projects` has an `own` project. A click starts a thread in that project (`POST /t3/start`) with the error, its stacks and the place of the crash log. The button then becomes **Open the thread**. The app never starts a thread without a click.
 
 ### Windows differences
 

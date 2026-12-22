@@ -1,5 +1,5 @@
 /** Send a message to a thread and start a thread, by running the T3 CLI. */
-import { type CliStatus, DELIVERIES, type Delivery, type SendError } from "../shared/send.ts";
+import { type CliStatus, DELIVERIES, type Delivery, type ProjectChoice, type SendError } from "../shared/send.ts";
 import type { SettingType } from "../shared/workflow-start.ts";
 import type { T3Cli } from "./cli.ts";
 import { oldCli } from "./workflow-start.ts";
@@ -78,12 +78,19 @@ const lastLine = (s: string) =>
 
 const field = (out: unknown, name: string) => (out as Record<string, unknown> | null)?.[name];
 
-/** The projects a thread can start in, sorted by label. The project whose `path` is `root` comes first. */
-export const projectChoices = (projects: Map<string, { title: string; path?: string }>, root: string) =>
+const REPO = "lakardion/t3-thread-tree";
+
+/**
+ * The projects a thread can start in, sorted by label. The projects of this app come first: `path` is `root`, or `repo`
+ * is the app's GitHub repo. The compiled app has no `root` on disk, so there only the repo matches.
+ */
+export const projectChoices = (
+  projects: Map<string, { title: string; repo?: string | null; path?: string }>,
+  root: string,
+): ProjectChoice[] =>
   [...projects]
-    .map(([id, p]) => ({ id, label: p.title, own: p.path === root }))
-    .toSorted((a, b) => Number(b.own) - Number(a.own) || a.label.localeCompare(b.label))
-    .map(({ id, label }) => ({ id, label }));
+    .map(([id, p]) => ({ id, label: p.title, own: p.path === root || p.repo?.toLowerCase() === REPO }))
+    .toSorted((a, b) => Number(b.own) - Number(a.own) || a.label.localeCompare(b.label));
 
 /** The send routes. `hasThread` and `hasProject` check the live maps. `projectList` feeds `GET /t3/projects`. */
 export function sendService(o: {
@@ -91,7 +98,9 @@ export function sendService(o: {
   cli: () => Promise<T3Cli>;
   hasThread: (id: string) => boolean;
   hasProject: (id: string) => boolean;
-  projectList?: () => { id: string; label: string }[];
+  projectList?: () => ProjectChoice[];
+  /** The `t3code://` link of a started thread. */
+  hrefOf?: (threadId: string) => string;
   /** The scanned type of a settings key. Without it, every set is `400`. */
   settingType?: (key: string) => SettingType | null;
   run?: CliRun;
@@ -245,7 +254,8 @@ export function sendService(o: {
             argv: startArgs,
             pick: (out) => {
               const threadId = field(out, "threadId");
-              return typeof threadId === "string" ? { threadId } : null;
+              if (typeof threadId !== "string") return null;
+              return { threadId, ...(o.hrefOf && { href: o.hrefOf(threadId) }) };
             },
           }),
       },

@@ -323,7 +323,7 @@ describe("sendService", () => {
 
 describe("projects", () => {
   test("GET /t3/projects serves projectList", async () => {
-    const list = [{ id: "P", label: "app" }];
+    const list = [{ id: "P", label: "app", own: false }];
     const svc = sendService({
       cli: async () => ({ path: "/bin/t3", command: { argv: ["/bin/t3"] } }),
       hasThread: () => false,
@@ -340,5 +340,18 @@ describe("projects", () => {
       ["a", { title: "alpha" }],
     ]);
     expect(projectChoices(projects, "/repo").map((p) => p.id)).toEqual(["z", "a", "b"]);
+  });
+
+  test("projectChoices finds the project of the app by its GitHub repo", () => {
+    const projects = new Map([
+      ["a", { title: "alpha", repo: "acme/t3-thread-tree" }],
+      ["n", { title: "none", repo: null }],
+      ["t", { title: "tree", repo: "Lakardion/t3-thread-tree", path: "/elsewhere" }],
+    ]);
+    expect(projectChoices(projects, "/$bunfs").map((p) => [p.id, p.own])).toEqual([
+      ["t", true],
+      ["a", false],
+      ["n", false],
+    ]);
   });
 });

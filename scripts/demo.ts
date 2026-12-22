@@ -462,6 +462,8 @@ const projects = new Map<string, Project>([
   ["api", { title: "api-gateway", repo: "acme/api-gateway" }],
   ["docs", { title: "docs-site", repo: null }],
   ["scratch", { title: "No project", repo: null }],
+  /** No thread uses it. The crash screen offers a thread in it. */
+  ["thread-tree", { title: "t3-thread-tree", repo: "lakardion/t3-thread-tree" }],
 ]);
 
 const CHECKOUT = {
@@ -819,6 +821,7 @@ const sender = sendService({
   hasThread: (id) => threads.some((th) => th.id === id && !th.gone),
   hasProject: (id) => projects.has(id),
   projectList: () => projectChoices(projects, dirname(import.meta.dir)),
+  hrefOf: (id) => `t3code://threads/demo/${id}`,
   settingType: (key) => settingType(process.env.WF_SCAN === "off" ? null : settingScan, key),
   run: stubCli,
 });

@@ -1,4 +1,4 @@
-import type { SendError, WorkflowStartOk } from "../shared/send.ts";
+import type { SendError, StartOk, WorkflowStartOk } from "../shared/send.ts";
 import { BUSY, isIn } from "../shared/status.ts";
 import type { Status } from "../shared/tree.ts";
 import type { SavedView } from "../shared/views.ts";
@@ -30,7 +30,7 @@ async function post<T extends object = object>(path: string, body: object): Prom
 export const postSend = (threadId: string, message: string) => post("/t3/send", { threadId, message });
 
 export const postStart = (projectId: string, title: string, message: string) =>
-  post<{ threadId: string }>("/t3/start", { projectId, title, message });
+  post<StartOk>("/t3/start", { projectId, title, message });
 
 export const postSettle = (threadId: string, settled: boolean) => post("/t3/settle", { threadId, settled });
 
