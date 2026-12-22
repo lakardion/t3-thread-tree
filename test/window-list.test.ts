@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { frozen, offsets, place, range, reach, runs, segments } from "../src/page/window-list.ts";
+import { follow, frozen, offsets, place, range, reach, runs, segments } from "../src/page/window-list.ts";
 
 const keys = (n: number) => Array.from({ length: n }, (_, i) => `k${i}`);
 const heights = (entries: Record<string, number>) => new Map(Object.entries(entries));
@@ -152,5 +152,28 @@ describe("reach", () => {
   });
   test("pins a run that is shorter than the viewport to its top", () => {
     expect(reach(1000, 1500, 800)).toEqual([1000, 1000]);
+  });
+});
+
+describe("follow", () => {
+  const offs = offsets(keys(40), new Map());
+  test("keeps the held span for a move of less than 32 px", () => {
+    expect(follow([100, 500], [131, 469], offs, [], 40).span).toEqual([100, 500]);
+  });
+  test("gives the seen span for a move of 32 px on one side", () => {
+    expect(follow([100, 500], [132, 500], offs, [], 40).span).toEqual([132, 500]);
+    expect(follow([100, 500], [100, 468], offs, [], 40).span).toEqual([100, 468]);
+  });
+  test("settles when an unmount moves the seen top by 3 px across an item edge", () => {
+    /** Item 11 starts at 396. The seen top is 398 while item 10 is mounted, and 395 while it is not. */
+    let held: [number, number] = [398, 698];
+    let list = follow(held, held, offs, [], 40).list;
+    const lists: string[] = [];
+    for (let round = 0; round < 10; round++) {
+      const top = list[0][0] === 10 ? 398 : 395;
+      ({ span: held, list } = follow(held, [top, top + 300], offs, [], 40));
+      lists.push(JSON.stringify(list));
+    }
+    expect(lists[9]).toBe(lists[8]);
   });
 });

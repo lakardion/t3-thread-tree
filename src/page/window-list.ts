@@ -10,6 +10,12 @@ const OVERSCAN = 600;
  * to the next item is not known. A smaller change keeps the old value, so the range does not flip at a run edge.
  */
 const MARGIN_SLACK = 8;
+/**
+ * How far, in px, the viewport must move before the range follows it. A mount or an unmount at a run edge changes the
+ * margins there by a few px, and scroll anchoring moves the scroll position by the same amount. Without the dead
+ * zone, the range can flip at an item edge without end. `MARGIN_SLACK` is the same idea for heights.
+ */
+const DEAD_ZONE = 32;
 /** The marker of a spacer element. The hook does not measure it. */
 const GAP = "[data-window-gap]";
 
@@ -68,6 +74,18 @@ export function segments([first, last]: Run, keep: number[], n: number): Run[] {
   for (let i = first; i <= last; i++) set.add(i);
   for (const k of keep) for (let i = Math.max(0, k - 1); i <= Math.min(n - 1, k + 1); i++) set.add(i);
   return runs([...set].toSorted((a, b) => a - b));
+}
+
+/** The top and bottom of the range, in px of list content. */
+type Span = [top: number, bottom: number];
+
+/**
+ * The span to use and the runs to render for the span `seen`. The span stays `held` unless a side moved by
+ * `DEAD_ZONE` or more. `n` is the item count.
+ */
+export function follow(held: Span, seen: Span, offs: number[], keep: number[], n: number): { span: Span; list: Run[] } {
+  const span = held.every((v, i) => Math.abs(v - seen[i]) < DEAD_ZONE) ? held : seen;
+  return { span, list: segments(range(offs, ...span), keep, n) };
 }
 
 /** The current indices of the frozen keys that are still in `keys`, in ascending order. A new key is not in them. */
@@ -154,6 +172,7 @@ export function useWindow({
     kept: [focused, revealed],
     render: placed.render,
     sig: "",
+    span: [view.top, view.bottom] as Span,
     /** Counts the changes of `heights`; `synced` is the count that `view.heights` holds. */
     version: 0,
     synced: 0,
@@ -211,12 +230,16 @@ export function useWindow({
       return;
     }
     const origin = originOf(s, list);
-    const top = s.scrollTop - origin - OVERSCAN;
-    const bottom = s.scrollTop + s.clientHeight - origin + OVERSCAN;
-    const next = segments(range(offsets(L.keys, L.heights), top, bottom), indicesOf(L.keys, L.kept), L.keys.length);
+    const { span, list: next } = follow(
+      L.span,
+      [s.scrollTop - origin - OVERSCAN, s.scrollTop + s.clientHeight - origin + OVERSCAN],
+      offsets(L.keys, L.heights),
+      indicesOf(L.keys, L.kept),
+      L.keys.length,
+    );
     if (JSON.stringify(next) !== L.sig || L.version !== L.synced) {
       L.synced = L.version;
-      setView({ top, bottom, heights: new Map(L.heights) });
+      setView({ top: span[0], bottom: span[1], heights: new Map(L.heights) });
     }
   }, [scroller, list]);
 
@@ -269,6 +292,7 @@ export function useWindow({
     L.kept = [focused, revealed];
     L.render = placed.render;
     L.sig = JSON.stringify(drawn);
+    L.span = [view.top, view.bottom];
     L.dragging = !!source;
     L.dragged = source?.element ?? null;
     if (source || !list) return;
