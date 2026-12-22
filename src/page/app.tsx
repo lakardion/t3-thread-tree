@@ -82,7 +82,7 @@ import type { UpdateState } from "../shared/desktop.ts";
 import { hits } from "../shared/find.ts";
 import type { LocalConfig, LocalState, ModelPick, Offered } from "../shared/model.ts";
 import { isRun, type RunItem } from "../shared/runs.ts";
-import type { CliStatus } from "../shared/send.ts";
+import type { CliStatus, Delivery } from "../shared/send.ts";
 import { CATCH_UP, isIn } from "../shared/status.ts";
 import {
   allThreads,
@@ -3182,6 +3182,9 @@ function App() {
     (text: string, undo?: () => void) => setViewToast({ id: ++toastSeq.current, text, undo }),
     [],
   );
+  const onSent = (delivery: Delivery) => {
+    if (delivery === "answered") say("Your message answered the question.");
+  };
   const [nameDialog, setNameDialog] = useState<{ rename?: View } | null>(null);
   const [viewList, setViewList] = useState(false);
   /** The Filter menu is open, and the item that takes focus. */
@@ -4175,6 +4178,7 @@ function App() {
                   t3cli={t3cli}
                   close={() => setTriage(false)}
                   endExtra={lookDoneButton}
+                  onSent={onSent}
                 />
               )}
               <Details value={details}>
@@ -4430,6 +4434,7 @@ function App() {
         live={live}
         message=""
         onOpenChange={(open) => setSendTo((s) => ({ ...s, open }))}
+        onSent={onSent}
       />
       <KeyListDialog
         open={keyList.open}

@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { chipsOf } from "../shared/replies.ts";
-import type { CliStatus, SendError } from "../shared/send.ts";
+import type { CliStatus, Delivery, SendError } from "../shared/send.ts";
 import type { ThreadNode } from "../shared/tree.ts";
 import { isBusy, postSend, type Result } from "./send.ts";
 import { StatusIcon } from "./status-icon.tsx";
@@ -168,7 +168,7 @@ type Props = {
   /** Shows the first thread as a fixed target instead of a picker. */
   fixed?: boolean;
   onOpenChange: (open: boolean) => void;
-  onSent?: (threadId: string) => void;
+  onSent?: (delivery: Delivery) => void;
 };
 
 /** Mounted only while open, so each open starts from the initial draft and target. */
@@ -193,7 +193,7 @@ function SendForm({ threadIds, live, titles, message, notes, fixed, onSent }: Pr
       ready={!!selected && draft.trim() !== ""}
       run={async () => {
         const r = await postSend(target, draft);
-        if (r.ok) onSent?.(target);
+        if (r.ok) onSent?.(r.delivery);
         return r;
       }}
     >

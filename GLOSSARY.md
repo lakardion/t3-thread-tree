@@ -206,7 +206,7 @@ A control that shows or hides the rows or details under a row. A group, a stack,
 _Avoid_: collapse, disclosure, chevron, toggle
 
 **Send**:
-One message from the page to one thread, which the user confirms first. A busy thread gets it as its next turn. Nothing is interrupted.
+One message from the page to one thread, which the user confirms first. A busy thread gets it as its next turn. Nothing is interrupted. A thread that waits on a question gets it as the answer.
 _Avoid_: post, push, dispatch
 
 **Suggested reply**:

@@ -948,7 +948,7 @@ The flat list mounts only the rows near the viewport. The focused row, the row t
 - **Card.** The card is sticky at the top of the list. Below 720 px it is a bottom drawer that floats over the tree (see DESIGN-SPEC.md › Triage card). A swipe down or the handle folds it to one line; it never closes Triage. It shows the status, the phrase, the Wait, "N of M", the title link, the Catch-up line, "Show last message" (`space`), the chips, the reply field, the actions and a "Next:" line with the next three titles (not in the drawer). When the card changes, the tree scrolls to its row.
 - **Chips.** The Catch-up options come first. A your-turn thread then gets the PR rule chip, "Fix PR #N" or "Merge PR #N". A chip only fills the field. The keys `1` to `9` pick a chip.
 - **Approval.** A thread that waits for an approval has no field and no chips. The card says that T3 does not take an approval as a message, and offers "Open in T3".
-- **Send.** The field sends with Cmd/Ctrl+Enter or the button, through `POST /t3/send`. The button is disabled without a t3 CLI. On success the round goes to the next card. On failure, the error shows on the card and the card stays.
+- **Send.** The field sends with Cmd/Ctrl+Enter or the button, through `POST /t3/send`. The button is disabled without a t3 CLI. On success the round goes to the next card. When the message answered a question, a toast reads "Your message answered the question." On failure, the error shows on the card and the card stays.
 - **Actions.** "Settle" (`e`) calls `POST /t3/settle`. "Snooze" (`z`) opens a menu: "1 hour", "Tonight 18:00" (only before 18:00) and "Tomorrow 09:00", in local time. A pick calls `POST /t3/snooze`. "Open in T3" (`o`) skips the thread, then opens it. "Skip" (`j` or →) goes to the next card.
 - **Keys.** The letters act only when no field has focus. Space and Enter do not reach the card while a button, a link or another control has focus, inside or outside the card: the control takes them. Space with no control focused shows or hides the last message. `r` focuses the field. In the field, only Esc acts: it leaves the field. Esc closes Triage mode. The Settings panel, a dialog, a menu or Find open pauses the keys, so Esc in the Settings panel closes only the panel.
 - **Focus.** Opening Triage focuses the first control of the card. When the next card shows and focus fell to the page, focus goes to the control with the same accessible name, else to the first control of the new card. Closing Triage applies "Focus after an overlay".
@@ -1446,7 +1446,7 @@ The server runs the T3 CLI as a child process (`Bun.spawn`), like the model runn
 - **Send:** `<bin> thread send --json <threadId> -`.
 - **Start:** `<bin> thread start --json --title=<title> <projectId> -`.
 - **Message:** it goes on stdin only, never in argv. The title goes in argv as one `--title=<title>` item, so a title that starts with `-` is not read as a flag.
-- **Output:** each command prints one JSON value on stdout. The server parses all of stdout as one JSON value. From `send`, it reads `delivery`; from `start`, it reads `threadId`. It ignores the other fields.
+- **Output:** each command prints one JSON value on stdout. The server parses all of stdout as one JSON value. From `send`, it reads `delivery`; from `start`, it reads `threadId`. It ignores the other fields. A thread that waits on a question takes the message as the answer, and `delivery` is `answered`.
 - **Flags:** no `--wait`, no `--worktree`, no `--provider` and no `--model`. The project defaults apply.
 - **Find the CLI:** `T3_BIN` from `.env`, else `~/.t3/bin/t3` (`os.homedir()`). At server start, the server checks that the file exists and is executable (`fs.access` with `X_OK`). The result holds until a restart. Windows has its own rule (see "CLIs on Windows").
 - **Timeout:** 30 s, then SIGTERM. The request fails with "timed out".
@@ -1488,7 +1488,7 @@ Ids go in the JSON body, not in the path, because ids hold `:` and `%`. The read
 | Route                      | Body                                                    | Success                                                                                                                                                                               |
 | -------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /t3/cli`              | none                                                    | `200 { available: boolean, path: string }`                                                                                                                                            |
-| `POST /t3/send`            | `{ threadId: string, message: string }`                 | `200 { delivery: "started" \| "queued" \| "steered" \| "restarted" }`                                                                                                                 |
+| `POST /t3/send`            | `{ threadId: string, message: string }`                 | `200 { delivery: "started" \| "queued" \| "steered" \| "restarted" \| "answered" }`                                                                                                   |
 | `GET /t3/last-message?id=` | none                                                    | `200 { text: string \| null }`. `400` without `id`. `404` for an unknown thread.                                                                                                      |
 | `POST /t3/snooze`          | `{ threadId: string, snoozedUntil: string }`            | `204`. The server sends `thread.snooze` to T3, like settle.                                                                                                                           |
 | `GET /t3/projects`         | none                                                    | `200 { id: string, label: string, own: boolean }[]`: the T3 projects by label, the projects of this app first. `own` marks them: the folder or the GitHub repo is the one of this app |
@@ -1540,7 +1540,7 @@ One reusable component on the shadcn Dialog (Radix).
 - **Buttons:** Cancel and Confirm send.
 - **Keys:** Cmd/Ctrl+Enter sends, Escape cancels, and Enter makes a new line.
 - **In flight:** Confirm send shows a spinner. Until the request ends, the fields, Cancel, Escape and the outside click do nothing. Thus a cancel never hides a message that was sent.
-- **Success:** the dialog closes. There is no mark: the row status changes through the stream.
+- **Success:** the dialog closes. When the message answered a question, a toast reads "Your message answered the question." There is no other mark: the row status changes through the stream.
 - **Failure:** the dialog stays open, with the draft and the target. An inline alert above the buttons shows:
   - `error`;
   - "exit <code>", when `exitCode` is set;
@@ -1553,6 +1553,7 @@ One reusable component on the shadcn Dialog (Radix).
 `scripts/demo.ts` passes a stub runner to the send service. It never runs the real `t3`.
 
 - The stub answers after 1 s. A send returns `{ delivery: "queued" }`. A start returns `{ threadId: "demo-started" }`. The demo tree does not change.
+- `SEND=answered`: a send answers `delivery: "answered"`.
 - `SEND=failed`: both routes return `502` with `exitCode: 1`, `error: "Thread demo-1 is not reachable."` and a stderr tail of two sample lines.
 - `SETTLE=failed`: a settle or an unsettle fails with `Thread is not reachable.`. A snooze still works.
 - `T3CLI=0`: `GET /t3/cli` returns `available: false`, so the controls show disabled.

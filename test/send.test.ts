@@ -170,6 +170,11 @@ describe("sendService", () => {
     expect(t.calls[0].stdin).toBe("hi");
   });
 
+  test("a send that answers a question gives 200", async () => {
+    const s = setup(ok('{"threadId":"T","requestId":"r","delivery":"answered"}'));
+    expect(await s.call("/t3/send", SEND)).toEqual({ status: 200, json: { delivery: "answered" } });
+  });
+
   test("unknown ids give 404 and do not run the CLI", async () => {
     const s = setup();
     expect(await s.call("/t3/send", { ...SEND, threadId: "X" })).toMatchObject({

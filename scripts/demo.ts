@@ -833,8 +833,9 @@ const ok = (stdout: string) => ({ code: 0, stdout, stderr: "", timedOut: false }
 const store = new Map<string, unknown>([["settings/digest/time", "08:00"]]);
 
 /**
- * Waits 1 s, then answers like the CLI. `SEND=failed` fails with the wrapper text. A workflow start fails when
- * its input holds "fail", and `WF_OLD=1` makes it fail like a CLI without the command. `workflow store` keeps values in `store`.
+ * Waits 1 s, then answers like the CLI. `SEND=failed` fails with the wrapper text. `SEND=answered` makes a send
+ * answer a question. A workflow start fails when its input holds "fail", and `WF_OLD=1` makes it fail like a CLI
+ * without the command. `workflow store` keeps values in `store`.
  */
 const stubCli: CliRun = async (argv) => {
   await Bun.sleep(1000);
@@ -865,7 +866,8 @@ const stubCli: CliRun = async (argv) => {
   }
   if (process.env.SEND === "failed")
     return { code: 1, stdout: "", stderr: "Sending the message.\nThread demo-1 is not reachable.\n", timedOut: false };
-  const stdout = argv[2] === "send" ? '{"delivery":"queued"}' : '{"threadId":"demo-started"}';
+  const delivery = process.env.SEND === "answered" ? "answered" : "queued";
+  const stdout = argv[2] === "send" ? `{"delivery":"${delivery}"}` : '{"threadId":"demo-started"}';
   return { code: 0, stdout, stderr: "", timedOut: false };
 };
 const sender = sendService({
