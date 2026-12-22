@@ -544,7 +544,7 @@ With Group by T3 project or Linear project and a Subgroup by, each innermost nod
 - **Content.** A subsection holds a copy of its node with only the units that show there. The placement groups (a Reviews group, a stack key group) repeat in each subsection that holds one of their units, and drop when empty.
 - **Count.** The count of a subsection is the matched rows of its units that are not context rows, settled threads left out. A shut subsection keeps its count.
 - **Drag.** A row drags only inside its subsection list. The stored order of the node does not change. A waiting subsection (Needs input, Plan ready, Your turn) sorts the top-level items of its copy by Wait, pins first, and has no drag.
-- **Find.** "Show in tree" opens the first subsection that holds the row.
+- **Find.** "Show in tree" opens the first subsection that shows the row.
 
 ### Settled list
 

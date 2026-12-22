@@ -797,6 +797,15 @@ describe("closedCounts", () => {
   });
 });
 
+const railed = (id: string, extra: object = {}): ThreadNode => ({
+  ...thread(id),
+  rail: { id: "r", total: 2, base: null },
+  ...extra,
+});
+const mapHead = (children: ThreadNode[]): ThreadNode => ({
+  ...thread("h", null, children),
+  map: { name: "m", header: false, href: null },
+});
 describe("pathFolds", () => {
   const tree = [
     project("p1", [branch("g1", [thread("a")])]),
@@ -814,6 +823,24 @@ describe("pathFolds", () => {
     expect(pathFolds(t, "m")).toEqual(["p", "s", "rail:st", "merged:st", "branch:st:7"]);
   });
   test("is empty for an unknown thread", () => expect(pathFolds(tree, "zz")).toEqual([]));
+  test("opens the rail of a merged member inside a Map head", () => {
+    const projects = [project("p", [loose(mapHead([railed("a"), railed("b")]))])];
+    expect(pathFolds(projects, "a")).toEqual(["p", "h", "rail:r", "merged:r"]);
+  });
+  test("opens the branch fold of a branch member in the rail of a Map head", () => {
+    const b = { branch: { kind: "virtual", pos: 1, total: 1, depth: 1, parent: 1, chain: 7, at: 0 } };
+    const projects = [project("p", [loose(mapHead([railed("a"), railed("b", b)]))])];
+    expect(pathFolds(projects, "a")).toEqual(["p", "h", "rail:r", "merged:r", "branch:r:7"]);
+  });
+  test("opens the rail among the children of a plain thread", () => {
+    const projects = [project("p", [loose(thread("t", null, [railed("a"), railed("b")]))])];
+    expect(pathFolds(projects, "a")).toEqual(["p", "rail:r", "merged:r"]);
+  });
+  test("with groups off, leaves out the plain group ids and keeps heads and rails", () => {
+    const projects = [project("p", [branch("g", [mapHead([railed("a")])]), branch("s", [thread("m", 1)], [], "st")])];
+    expect(pathFolds(projects, "a", false)).toEqual(["h", "rail:r", "merged:r"]);
+    expect(pathFolds(projects, "m", false)).toEqual(["rail:st", "merged:st"]);
+  });
   test("leaves out a loose wrapper but keeps the Map heads of its thread", () => {
     const head: ThreadNode = {
       ...thread("h", null, [thread("deep")]),
@@ -832,9 +859,14 @@ describe("sectionHolding", () => {
     expect(sectionHolding(units, "status", "off", undefined, [], "a")).toEqual(["status:done"]);
     expect(sectionHolding(units, "status", "off", undefined, [], "c")).toEqual(["status:working"]);
   });
-  test("is the first section when the unit shows in several", () => {
+  test("is the first section where the thread is not a context row", () => {
     const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
-    expect(sectionHolding([u], "status", "off", undefined, [], "c")).toEqual(["status:working"]);
+    expect(sectionHolding([u], "status", "off", undefined, [], "c")).toEqual(["status:idle"]);
+  });
+  test("falls back to the first section that holds a settled thread", () => {
+    const h = mapHead([thread("a", null, [], "done"), thread("b", null, [], "working")]);
+    const mapUnits = flatten([project("p", [loose(h)])]);
+    expect(sectionHolding(mapUnits, "status", "off", undefined, [], "a")).toEqual(["status:done"]);
   });
   test("is empty for an unknown thread and with Group by None", () => {
     expect(sectionHolding(units, "status", "off", undefined, [], "zz")).toEqual([]);
@@ -843,8 +875,8 @@ describe("sectionHolding", () => {
   test("is the section and the subsection of the first innermost section that holds the thread", () => {
     const [u] = flatten([project("p", [branch("g", [thread("a", 1, [thread("c", 1, [], "idle")], "working")])])]);
     expect(sectionHolding([u], "status", "checks", undefined, [], "c")).toEqual([
-      "status:working",
-      "status:working/checks:none",
+      "status:idle",
+      "status:idle/checks:none",
     ]);
     expect(sectionHolding([u], "status", "checks", undefined, [], "zz")).toEqual([]);
   });
@@ -933,6 +965,11 @@ describe("Linear tree", () => {
   test("foldIds and pathFolds reach the rail of a stack in a milestone", () => {
     expect(foldIds(stacked())).toEqual(["lm:m", "rail:st", "merged:st"]);
     expect(pathFolds([stacked()], "b")).toEqual(["lp:s", "lm:m", "lm:m:K", "rail:st", "merged:st"]);
+  });
+
+  test("pathFolds opens the rail of a Map head member in a milestone", () => {
+    const t = [proj("lp:s", [ms("lm:m", [mapHead([railed("a"), railed("b")])])])];
+    expect(pathFolds(t, "a")).toEqual(["lp:s", "lm:m", "h", "rail:r", "merged:r"]);
   });
 
   test("foldIds and pathFolds cover the milestones", () => {
@@ -1130,6 +1167,13 @@ describe("flatItemOf", () => {
   test("is null for an unknown id and skips section headers", () => {
     expect(idOf("zzz")).toBeNull();
     expect(flatItemOf(sequence(items, "status"), "a")).toBe("t:a@status:working");
+  });
+  test("prefers the copy in the section at `at`", () => {
+    const h = mapHead([thread("a", null, [], "done"), thread("b", null, [], "working")]);
+    const seq = sequence(flatten([project("p", [loose(h)])]), "status");
+    expect(flatItemOf(seq, "a")).toBe("t:h@status:working");
+    expect(flatItemOf(seq, "a", "status:done")).toBe("t:h@status:done");
+    expect(flatItemOf(seq, "a", "status:zz")).toBe("t:h@status:working");
   });
 });
 
@@ -1363,10 +1407,16 @@ describe("tree subsections", () => {
     expect(unAt("stack:p:a@b@status%3Aidle")).toBe("stack:p:a@b");
     expect(unAt("groups:p")).toBe("groups:p");
   });
-  test("subHolding is the key of the first subsection that holds the thread", () => {
+  test("subHolding is the key of the first subsection where the thread is not a context row", () => {
     const q = project("p", [loose({ ...ck("a", "working"), children: [ck("s", "idle")] })]);
     const subs = split([q]);
-    expect(subHolding(subs, "s")).toBe("status:working");
+    expect(subHolding(subs, "s")).toBe("status:idle");
     expect(subHolding(subs, "zz")).toBeNull();
+  });
+  test("subHolding falls back to the first subsection that holds a settled thread", () => {
+    const q = project("p", [loose({ ...ck("a", "working"), children: [settledT(ck("s", "idle"))] })]);
+    const subs = split([q]);
+    const first = [...subs.values()].flat().find((x) => allThreads(x.b).some((t) => t.id === "s"));
+    expect(subHolding(subs, "s")).toBe(first!.key);
   });
 });

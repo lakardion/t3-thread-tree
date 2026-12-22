@@ -2816,7 +2816,7 @@ const FlatRow = memo(function FlatRow({
 }, sameProps);
 
 /** What the flat list gives to `reveal`: scroll so that the unit that holds a thread is mounted and centered. */
-type FlatWindow = { revealThread: (threadId: string) => void };
+type FlatWindow = { revealThread: (threadId: string, at?: string) => void };
 
 /** The spacer for the unmounted rows of the flat list. It is a sibling of the rows, so native scroll anchoring holds. */
 const Gap = ({ height }: { height: number }) => <li aria-hidden data-window-gap style={{ height }} />;
@@ -2840,8 +2840,8 @@ function WindowedFlat({
   useImperativeHandle(
     ref,
     () => ({
-      revealThread: (threadId) => {
-        const unit = flatItemOf(items, threadId);
+      revealThread: (threadId, at) => {
+        const unit = flatItemOf(items, threadId, at);
         if (unit) scrollTo(unit);
       },
     }),
@@ -3492,19 +3492,22 @@ function App() {
   const lookDoneButton = <LooksDoneButton count={lookDone.length} onOpen={() => setDoneOpen(true)} />;
   /** Opens the folds on the way to the row of thread `id`, stores them, then scrolls to the row and flashes it. */
   const reveal = (id: string): Promise<boolean> => {
+    const keys =
+      layout === "tree" ? [] : sectionHolding(flatten(view.projects), groupBy, subgroupBy, view.matched, labels, id);
     flushSync(() => {
       if (layout === "tree") {
         fold(pathFolds(full.projects, id), false);
         const sub = view.subs ? subHolding(view.subs, id) : null;
         if (sub && shutSections.has(sub)) toggleSection(sub);
-      } else
-        for (const key of sectionHolding(flatten(view.projects), groupBy, subgroupBy, view.matched, labels, id))
-          if (shutSections.has(key)) toggleSection(key);
+      } else {
+        fold(pathFolds(full.projects, id, false), false);
+        for (const key of keys) if (shutSections.has(key)) toggleSection(key);
+      }
     });
     if (layout === "flat")
       return new Promise((done) =>
         requestAnimationFrame(() => {
-          flatWindow.current?.revealThread(id);
+          flatWindow.current?.revealThread(id, keys.at(-1));
           /** The next frame mounts the row, the one after measures it, and the third finds it for `revealRow`. */
           requestAnimationFrame(() => requestAnimationFrame(() => done(revealRow(id))));
         }),

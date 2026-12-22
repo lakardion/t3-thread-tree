@@ -224,9 +224,14 @@ const everyThread = (u: FlatUnit): ThreadNode[] => (u.kind === "thread" ? flat(u
 /** `everyThread` with the run nodes: the nodes that place a unit by status. */
 const placing = (u: FlatUnit): ThreadNode[] => (u.kind === "thread" ? [...flat(u.t), ...runsOf(u.t)] : everyThread(u));
 
-/** The id of the flat unit that holds thread `threadId`, settled subthreads included, or null. */
-export const flatItemOf = (items: FlatItem[], threadId: string): string | null =>
-  items.find((i) => i.kind !== "section" && placing(i).some((t) => t.id === threadId))?.id ?? null;
+/**
+ * The id of the flat unit that holds thread `threadId`, settled subthreads included, or null. With `at`, the copy in
+ * the section with that key comes first.
+ */
+export const flatItemOf = (items: FlatItem[], threadId: string, at?: string): string | null => {
+  const held = items.filter((i) => i.kind !== "section" && placing(i).some((t) => t.id === threadId));
+  return (held.find((i) => at && i.id.endsWith(`@${at}`)) ?? held[0])?.id ?? null;
+};
 
 /**
  * The threads that place and sort a unit: all its threads, subthreads at any depth, without the settled ones.
@@ -451,11 +456,19 @@ export function flatLists(items: FlatItem[], pins: ReadonlySet<string> = new Set
   return lists;
 }
 
-/** The ids of the Map heads above thread `id` inside the top-level node `t`. */
-const mapHeadsTo = (t: ThreadNode, id: string): string[] =>
-  t.children.some((c) => flat(c).some((x) => x.id === id))
-    ? [...(t.map ? [t.id] : []), ...t.children.flatMap((c) => mapHeadsTo(c, id))]
-    : [];
+/** The rail, merged and branch folds of the rail that child `c` sits in under `parent`. Empty when `c` has no rail. */
+const railFolds = (parent: ThreadNode, c: ThreadNode): string[] => {
+  const id = c.rail?.id;
+  if (!id) return [];
+  const chains = new Set(parent.children.flatMap((x) => (x.rail?.id === id && x.branch ? [x.branch.chain] : [])));
+  return [`rail:${id}`, `merged:${id}`, ...[...chains].map((chain) => `branch:${id}:${chain}`)];
+};
+
+/** The ids of the Map heads and rail folds above thread `id` inside the top-level node `t`. */
+const nodeFolds = (t: ThreadNode, id: string): string[] => {
+  const c = t.children.find((x) => flat(x).some((y) => y.id === id));
+  return c ? [...(t.map ? [t.id] : []), ...railFolds(t, c), ...nodeFolds(c, id)] : [];
+};
 
 /** The `branch:` fold of every chain in the groups of stack `stack` under `parent`. */
 const branchFolds = (parent: Group, stack: string): string[] => [
@@ -468,9 +481,10 @@ const branchFolds = (parent: Group, stack: string): string[] => [
 
 /**
  * The fold ids to open so that the row of thread `id` shows in the tree: every branch on the path to it, from the
- * project down, the rail and the branch folds of each PR stack on the path, and the Map heads above it. Empty when the thread is not in `projects`.
+ * project down, the rail and the branch folds of each PR stack on the path, and the Map heads and rails above it. Empty
+ * when the thread is not in `projects`. With `groups` false, the plain group ids are left out: the flat list has none.
  */
-export function pathFolds(projects: Group[], id: string): string[] {
+export function pathFolds(projects: Group[], id: string, groups = true): string[] {
   const walk = (b: Group): Group[] | null => {
     if (b.threads.some((t) => flat(t).some((x) => x.id === id))) return [b];
     for (const c of b.groups) {
@@ -483,22 +497,23 @@ export function pathFolds(projects: Group[], id: string): string[] {
     const path = walk(p);
     if (path)
       return [
-        ...path.flatMap((b, i) =>
-          b.kind === "loose"
+        ...path.flatMap((b, i) => {
+          const own = groups ? [b.id] : [];
+          return b.kind === "loose"
             ? []
             : b.stack
-              ? [b.id, `rail:${b.stack.id}`, `merged:${b.stack.id}`, ...branchFolds(path[i - 1], b.stack.id)]
-              : [b.id],
-        ),
-        ...path.at(-1)!.threads.flatMap((t) => mapHeadsTo(t, id)),
+              ? [...own, `rail:${b.stack.id}`, `merged:${b.stack.id}`, ...branchFolds(path[i - 1], b.stack.id)]
+              : own;
+        }),
+        ...path.at(-1)!.threads.flatMap((t) => nodeFolds(t, id)),
       ];
   }
   return [];
 }
 
 /**
- * The section keys to open, top down, to show thread `id`: the first innermost section whose unit holds it, subthreads at
- * any depth. Empty when no section does.
+ * The section keys to open, top down, to show thread `id`: the first innermost section whose unit holds it, subthreads
+ * at any depth. A section that shows the row as a context row comes last. Empty when no section holds it.
  */
 export const sectionHolding = (
   units: FlatUnit[],
@@ -508,17 +523,19 @@ export const sectionHolding = (
   labels: string[],
   id: string,
 ): string[] => {
-  const holds = (s: Section) => s.units.some((u) => everyThread(u).some((t) => t.id === id));
   if (groupBy === "none") return [];
-  for (const s of sections(units, groupBy, matched, labels, undefined, undefined, subgroupBy === "off")) {
-    if (subgroupBy === "off") {
-      if (holds(s)) return [s.key];
-      continue;
-    }
-    const t = sections(s.units, subgroupBy, matched, labels, undefined, s.of).find(holds);
-    if (t) return [s.key, pathKey([s.of, t.of])];
-  }
-  return [];
+  const pairs = sections(units, groupBy, matched, labels, undefined, undefined, subgroupBy === "off").flatMap((s) =>
+    subgroupBy === "off"
+      ? [{ keys: [s.key], path: [s.of], units: s.units }]
+      : sections(s.units, subgroupBy, matched, labels, undefined, s.of).map((t) => ({
+          keys: [s.key, pathKey([s.of, t.of])],
+          path: [s.of, t.of],
+          units: t.units,
+        })),
+  );
+  const holds = (p: (typeof pairs)[number], skipContext: boolean) =>
+    p.units.some((u) => everyThread(u).some((t) => t.id === id && !(skipContext && isContext(t, p.path))));
+  return (pairs.find((p) => holds(p, true)) ?? pairs.find((p) => holds(p, false)))?.keys ?? [];
 };
 
 /** One subsection of a tree node: `b` is the node with only the units that show in it. */
@@ -622,6 +639,10 @@ export function subLists(subs: Map<string, Sub[]>, lists: Map<string, string[]>)
 /** The list key or unit id without its subsection part: the last `@`, up to a `#pin` mark or the end. */
 export const unAt = (s: string): string => s.replace(/@[^@#]*(#pin)?$/, "$1");
 
-/** The key of the first subsection whose copy holds thread `id`, or null. */
-export const subHolding = (subs: Map<string, Sub[]>, id: string): string | null =>
-  [...subs.values()].flat().find((s) => allThreads(s.b).some((t) => t.id === id))?.key ?? null;
+/** The key of the first subsection whose copy shows thread `id` as a row, else the first that holds it, or null. */
+export const subHolding = (subs: Map<string, Sub[]>, id: string): string | null => {
+  const all = [...subs.values()].flat();
+  const holds = (s: Sub, skipContext: boolean) =>
+    allThreads(s.b).some((t) => t.id === id && !(skipContext && isContext(t, s.of)));
+  return (all.find((s) => holds(s, true)) ?? all.find((s) => holds(s, false)))?.key ?? null;
+};
