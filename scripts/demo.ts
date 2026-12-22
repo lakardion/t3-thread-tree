@@ -43,6 +43,7 @@ function t(title: string, over: Partial<Thread> = {}): Thread {
     guestMessages: null,
     activityRunStatus: null,
     blockedOnThreadWait: false,
+    waitsOnBackground: false,
     hasPlan: false,
     interactionMode: null,
     latestRunCompletedAt: null,
@@ -472,6 +473,14 @@ threads.push(
   stepThread("wf-old", "run-11", "implement", "Implement SHOP-399 Old report", {
     createdAt: ago(600),
     lastVisitedAt: ago(30),
+  }),
+);
+threads.push(
+  t("API-95 · Run the load test in the background", {
+    projectId: "api",
+    ...completed,
+    createdAt: ago(1),
+    waitsOnBackground: true,
   }),
 );
 const spawners: Record<string, string> = {

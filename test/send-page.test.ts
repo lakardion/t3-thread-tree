@@ -3,21 +3,27 @@ import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { isBusy, postSend } from "../src/page/send.ts";
 import type { Status } from "../src/shared/tree.ts";
 
-test("isBusy is true for working, starting, blocked only", () => {
-  const all: Status[] = [
-    "needs-input",
-    "working",
-    "starting",
-    "blocked",
-    "plan-ready",
-    "your-turn",
-    "done",
-    "failed",
-    "interrupted",
-    "snoozed",
-    "idle",
-  ];
-  expect(all.filter(isBusy)).toEqual(["working", "starting", "blocked"]);
+describe("isBusy", () => {
+  test("is true for working, starting, blocked only", () => {
+    const all: Status[] = [
+      "needs-input",
+      "working",
+      "starting",
+      "blocked",
+      "plan-ready",
+      "your-turn",
+      "done",
+      "failed",
+      "interrupted",
+      "snoozed",
+      "idle",
+    ];
+    expect(all.filter((status) => isBusy({ status, phrase: "" }))).toEqual(["working", "starting", "blocked"]);
+  });
+
+  test("is false for a thread that waits on its background work", () => {
+    expect(isBusy({ status: "blocked", phrase: "Background work" })).toBe(false);
+  });
 });
 
 describe("postSend", () => {

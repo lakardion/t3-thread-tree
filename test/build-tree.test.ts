@@ -608,6 +608,7 @@ describe("status", () => {
   });
   const SNOOZE = "2026-11-13T00:00:00.000Z";
   const DONE_AT = { latestRunCompletedAt: "2026-11-12T10:00:00.000Z" };
+  const HELD = [{ kind: "subagent" }];
 
   test.each<[string, Record<string, unknown>, Status]>([
     ["request", { pendingRuntimeRequest: req("user_input") }, "needs-input"],
@@ -638,6 +639,24 @@ describe("status", () => {
       "plan-ready",
     ],
     ["plan without proposal", { status: "completed", interactionMode: "plan" }, "done"],
+    ["held unseen completion", { status: "completed", ...DONE_AT, pendingBackgroundTasks: HELD }, "blocked"],
+    ["held seen completion", { status: "completed", pendingBackgroundTasks: HELD }, "blocked"],
+    [
+      "held plan",
+      { status: "completed", interactionMode: "plan", hasActionableProposedPlan: true, pendingBackgroundTasks: HELD },
+      "blocked",
+    ],
+    ["held failed run", { status: "failed", pendingBackgroundTasks: HELD }, "failed"],
+    [
+      "held completion with a request",
+      { status: "completed", pendingRuntimeRequest: req("user_input"), pendingBackgroundTasks: HELD },
+      "needs-input",
+    ],
+    [
+      "a dev server does not hold",
+      { status: "completed", ...DONE_AT, pendingBackgroundTasks: [{ kind: "command" }] },
+      "your-turn",
+    ],
   ])("%s", (_name, over, status) => {
     expect(s(over).status).toBe(status);
   });
@@ -687,6 +706,21 @@ describe("status", () => {
       DONE_AT.latestRunCompletedAt,
     );
     expect(s({ status: "completed", ...DONE_AT, lastVisitedAt: "2026-11-12T11:00:00.000Z" }).since).toBeNull();
+  });
+
+  test("a held completion reads Background work with no since", () => {
+    expect(s({ status: "completed", ...DONE_AT, pendingBackgroundTasks: HELD })).toEqual({
+      status: "blocked",
+      phrase: "Background work",
+      since: null,
+    });
+  });
+
+  test("the project tree and the Linear tree both show a held thread as blocked", () => {
+    const raws = [shell("a", "SHOP-1 x", { status: "completed", pendingBackgroundTasks: HELD })];
+    const input = inputOf(raws);
+    expect(buildTree(input, defaultRules()).flatMap(allThreads)[0].status).toBe("blocked");
+    expect(buildLinearTree(input, defaultRules()).flatMap(allThreads)[0].status).toBe("blocked");
   });
 
   test("Queued, Starting and Cancelled phrases", () => {

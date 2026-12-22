@@ -232,7 +232,7 @@ function SendForm({ threadIds, live, titles, message, notes, fixed, onSent }: Pr
           </SelectContent>
         </Select>
       )}
-      {selected && isBusy(selected.status) && (
+      {selected && isBusy(selected) && (
         <p className="m-0 text-xs text-muted-foreground">
           This thread is working. The message waits for its next turn.
         </p>

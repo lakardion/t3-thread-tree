@@ -1,10 +1,11 @@
 import type { SendError, SendOk, StartOk, WorkflowStartOk } from "../shared/send.ts";
 import { BUSY, isIn } from "../shared/status.ts";
-import type { Status } from "../shared/tree.ts";
+import type { ThreadNode } from "../shared/tree.ts";
 import type { SavedView } from "../shared/views.ts";
 
-/** Whether a sent message waits for the thread's next turn. */
-export const isBusy = (s: Status) => isIn(BUSY, s);
+/** Whether a sent message waits for the thread's next turn. T3 starts a message at once on a thread that waits on its background work. */
+export const isBusy = (t: Pick<ThreadNode, "status" | "phrase">) =>
+  isIn(BUSY, t.status) && t.phrase !== "Background work";
 
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; err: SendError };
 
