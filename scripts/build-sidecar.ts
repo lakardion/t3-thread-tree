@@ -11,7 +11,8 @@ const result = await Bun.build({
     : { target: "bun-darwin-arm64", outfile: "dist/sidecar/server" },
   /** Drops the dev-only Retouche overlay from the compiled app. */
   define: { "process.env.NODE_ENV": '"production"' },
-  minify: true,
+  /** Keeps the names, so a stack in the crash log names the component. */
+  minify: { whitespace: true, syntax: true, identifiers: false },
   plugins: [tailwind],
 });
 

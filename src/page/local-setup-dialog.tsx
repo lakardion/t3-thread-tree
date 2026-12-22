@@ -4,22 +4,21 @@ import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
+import type { ProjectChoice } from "../shared/send.ts";
 import { setupPrompt, windowsSetupPrompt } from "./local-setup.ts";
 import { WIN } from "./platform.ts";
 import { ActionDialog, ActionForm } from "./send-dialog.tsx";
 import { postStart } from "./send.ts";
 
-type Choice = { id: string; label: string };
-
 /** Mounted only while open, so each open reloads the projects and resets the prompt. */
 function SetupForm() {
-  const [choices, setChoices] = useState<Choice[]>([]);
+  const [choices, setChoices] = useState<ProjectChoice[]>([]);
   const [project, setProject] = useState("");
   const [draft, setDraft] = useState(() => (WIN ? windowsSetupPrompt : setupPrompt)(location.origin));
   useEffect(() => {
     let alive = true;
     void fetch("/t3/projects")
-      .then((r) => (r.ok ? (r.json() as Promise<Choice[]>) : []))
+      .then((r) => (r.ok ? (r.json() as Promise<ProjectChoice[]>) : []))
       .catch(() => [])
       .then((list) => {
         if (!alive) return;

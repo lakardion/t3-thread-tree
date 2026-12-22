@@ -7,7 +7,11 @@ export type Delivery = (typeof DELIVERIES)[number];
 
 export type SendOk = { delivery: Delivery };
 
-export type StartOk = { threadId: string };
+/** `href` opens the thread in T3 Code. */
+export type StartOk = { threadId: string; href?: string };
+
+/** One project of `GET /t3/projects`. `own` marks the project of this app. */
+export type ProjectChoice = { id: string; label: string; own: boolean };
 
 export type WorkflowStartOk = { runId: string };
 

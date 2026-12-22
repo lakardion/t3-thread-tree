@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  appendCrash,
   parseBadgeImage,
   parseBounds,
   parseNeedsYou,
   parseNotify,
   parseOpenNext,
+  parsePageCrash,
   parseSettings,
   parseUpNext,
   readJson,
@@ -195,5 +197,26 @@ describe("parseUpNext", () => {
     expect(parseUpNext({ rows: [{ ...row, status: "working" }], targetId: null })).toBeNull();
     expect(parseUpNext({ rows: [row] })).toBeNull();
     expect(parseUpNext({ rows: Array.from({ length: 501 }, () => row), targetId: null })).toBeNull();
+  });
+});
+
+describe("crash log", () => {
+  test("adds entries, then moves a full log aside", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "crash-")), "crash.log");
+    appendCrash(file, "1.2.3", "page react", "Error: one\n    at App");
+    appendCrash(file, "1.2.3", "server exited (1)", "two");
+    const text = readFileSync(file, "utf8");
+    expect(text).toMatch(/^=== \S+Z v1\.2\.3 page react\nError: one\n {4}at App\n\n=== /);
+    expect(text).toEndWith("server exited (1)\ntwo\n\n");
+    writeFileSync(file, "x".repeat(1_000_001));
+    appendCrash(file, "1.2.3", "page error", "three");
+    expect(readFileSync(file, "utf8")).toEndWith("page error\nthree\n\n");
+    expect(readFileSync(`${file}.old`, "utf8")).toHaveLength(1_000_001);
+  });
+  test("refuses a bad page report", () => {
+    const ok = { kind: "react", error: "Error: x", componentStack: "" } as const;
+    expect(parsePageCrash(ok)).toEqual(ok);
+    expect(parsePageCrash({ ...ok, error: "x".repeat(20_001) })).toBeNull();
+    expect(parsePageCrash({ ...ok, kind: "other" })).toBeNull();
   });
 });

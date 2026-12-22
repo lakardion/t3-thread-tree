@@ -643,6 +643,7 @@ const send = sendService({
   hasThread: (id) => threads.get(id)?.gone === false,
   hasProject: (id) => projects.has(id),
   projectList: () => projectChoices(projects, dirname(import.meta.dir)),
+  hrefOf: (id) => hrefOf(environmentId, id),
   settingType: (key) => settingType(settingScan, key),
 });
 
