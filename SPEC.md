@@ -618,7 +618,7 @@ Source: [Tree model rules for the nested tree](https://github.com/lakardion/t3-t
 A **top-level thread** has no native `parentThreadId`. A **subagent** has `relationshipToParent: subagent`. The backend applies these rules and builds the whole tree.
 
 1. **Visible.** A top-level, non-archived thread is visible when `settledAt` is null, whatever its status. No recency window applies. Settled threads are never in the tree, except the held rows of a stack rail (see "Virtual stacks" › Stack hold). A step thread (a thread with `workflowRun`) is never a top-level thread; it shows only under its run (see "Runs in the tree"). The settled toggle shows them in the Settled list.
-2. **Subagents are not shown.** The tree holds top-level threads only. It shows no subagent rows, counts or signals.
+2. **Subagents are not shown.** The tree holds top-level threads only. It shows no subagent rows or counts. The one signal is the status: a thread that waits on its subagent after its run ends is `blocked`, with the phrase "Background work".
 3. **Snoozed** threads are in the tree. They are shown muted, with their wake time. The "All" view leaves them out; in a matched block they show as Context rows (see "Views and grouping").
 4. **Issue key:** the first match of `/\b[A-Z][A-Z0-9]+-\d+\b/` in the title of a top-level thread. `Review #15708 JED-4319` gives `JED-4319`.
 5. **Visible spawner:** start at the thread's spawner and go up the spawner chain. Skip threads that are not visible, and stop at the first visible one. If no thread in the chain is visible, the thread has no visible spawner.

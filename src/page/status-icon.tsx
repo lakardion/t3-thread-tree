@@ -3,6 +3,7 @@ import {
   Check,
   Circle,
   CircleDashed,
+  CircleDotDashed,
   CirclePause,
   CircleStop,
   CircleX,
@@ -48,6 +49,7 @@ const PHRASE_ICON: Record<string, LucideIcon> = {
   "Sign in": KeyRound,
   "Guest message": MessageSquareText,
   Queued: Clock,
+  "Background work": CircleDotDashed,
   Cancelled: Ban,
 };
 

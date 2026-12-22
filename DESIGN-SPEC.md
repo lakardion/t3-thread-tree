@@ -30,7 +30,7 @@ Rejected from both proposals: subagent and background task counts, in any place;
 | No update age                                     | Overturned. The row shows the age.                                                                            |
 | No launched-by hint                               | Overturned. Details show "Launched by" when the thread does not nest under its spawner.                       |
 | No last message                                   | Overturned for the details block and the send dialog. They load it on demand. The row still shows no message. |
-| No subagent rows, counts or signals (tree rule 2) | Kept. The page reads `pendingBackgroundTasks` only for the status.                                            |
+| No subagent rows, counts or signals (tree rule 2) | Kept for rows and counts. `pendingBackgroundTasks` sets only the status.                                      |
 
 ### Correction to SPEC.md › UI
 
@@ -180,19 +180,19 @@ Thread rows sit on the card. On `--muted`, the light `status-needs-input` shape 
 
 The backend sends `phrase` and `since`. The page adds the elapsed time from `since` to the phrase, and updates it once each minute.
 
-| Status        | Icon (`lucide-react`) | Phrase                                        | `since`                                           | Motion                 |
-| ------------- | --------------------- | --------------------------------------------- | ------------------------------------------------- | ---------------------- |
-| `needs-input` | `Diamond`, filled     | See the request table                         | `pendingRuntimeRequest.createdAt`                 | The left edge breathes |
-| `working`     | `LoaderCircle`        | "Working"                                     | `activityRunStartedAt`, else `latestRunStartedAt` | The icon turns         |
-| `starting`    | `CircleDashed`        | "Queued" for `queued`, else "Starting"        | none                                              | none                   |
-| `blocked`     | `CirclePause`         | "Waiting", or "Background work"               | none                                              | none                   |
-| `plan-ready`  | `ListChecks`          | "Plan ready"                                  | `latestRunCompletedAt`                            | none                   |
-| `your-turn`   | `CircleCheck`         | "Your turn"                                   | `latestRunCompletedAt`                            | none                   |
-| `done`        | `Check`               | "Done"                                        | none                                              | none                   |
-| `failed`      | `CircleX`             | "Failed"                                      | none                                              | none                   |
-| `interrupted` | `Square`              | "Interrupted", or "Cancelled" for `cancelled` | none                                              | none                   |
-| `snoozed`     | `Moon`                | "Snoozed"                                     | none                                              | none                   |
-| `idle`        | `Circle`              | "Idle"                                        | none                                              | none                   |
+| Status        | Icon (`lucide-react`)                                     | Phrase                                        | `since`                                           | Motion                 |
+| ------------- | --------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------- | ---------------------- |
+| `needs-input` | `Diamond`, filled                                         | See the request table                         | `pendingRuntimeRequest.createdAt`                 | The left edge breathes |
+| `working`     | `LoaderCircle`                                            | "Working"                                     | `activityRunStartedAt`, else `latestRunStartedAt` | The icon turns         |
+| `starting`    | `CircleDashed`                                            | "Queued" for `queued`, else "Starting"        | none                                              | none                   |
+| `blocked`     | `CirclePause`, or `CircleDotDashed` for "Background work" | "Waiting", or "Background work"               | none                                              | none                   |
+| `plan-ready`  | `ListChecks`                                              | "Plan ready"                                  | `latestRunCompletedAt`                            | none                   |
+| `your-turn`   | `CircleCheck`                                             | "Your turn"                                   | `latestRunCompletedAt`                            | none                   |
+| `done`        | `Check`                                                   | "Done"                                        | none                                              | none                   |
+| `failed`      | `CircleX`                                                 | "Failed"                                      | none                                              | none                   |
+| `interrupted` | `Square`                                                  | "Interrupted", or "Cancelled" for `cancelled` | none                                              | none                   |
+| `snoozed`     | `Moon`                                                    | "Snoozed"                                     | none                                              | none                   |
+| `idle`        | `Circle`                                                  | "Idle"                                        | none                                              | none                   |
 
 Request phrase, from `pendingRuntimeRequest.kind`:
 
