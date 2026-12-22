@@ -97,6 +97,9 @@ export const isMergedStop = (s: RailStop): boolean => !s.n && s.p?.state === "me
 /** A row with no number whose thread's first PR is merged. */
 export const isMergedRow = (r: RailRow): boolean => !r.n && r.t.prs[0]?.state === "merged";
 
+/** The rows of one branch chain. */
+export const chainRows = (rows: RailRow[], chain: number): RailRow[] => rows.filter((r) => r.t.branch?.chain === chain);
+
 export type RailItem =
   | { kind: "row"; row: RailRow }
   | { kind: "pile"; what: "merged" | "branch" | "more"; rows: RailRow[] };
@@ -106,6 +109,7 @@ export type RailItem =
  * A closed rail piles its main merged rows, keeps the rows of its first two other main stops and piles every
  * other row, branch rows included, into one `more` pile after them.
  * An open rail folds the rows of each chain of `closedChains` into a `branch` pile. Chains nested under it stay.
+ * A chain with one row does not fold: its pile would take the same space.
  * When `mergedOpen` is off, the merged rows left form one `merged` pile for each rail.
  */
 export function railView(
@@ -123,10 +127,11 @@ export function railView(
       .filter((id, i, ids) => ids.indexOf(id) === i)
       .slice(0, 2),
   );
+  const folds = (chain: number) => closedChains.has(chain) && chainRows(rows, chain).length > 1;
   const keyOf = (r: RailRow) => {
     const b = r.t.branch;
     if (!open) return b ? "more" : isMergedRow(r) ? "merged:0" : kept.has(r.stop.id) ? undefined : "more";
-    const key = b && closedChains.has(b.chain) ? `branch:${b.chain}` : undefined;
+    const key = b && folds(b.chain) ? `branch:${b.chain}` : undefined;
     return key ?? (!mergedOpen && isMergedRow(r) ? `merged:${b?.chain ?? 0}` : undefined);
   };
   const items: RailItem[] = [];
@@ -228,10 +233,11 @@ export function branchCaption(rows: RailRow[]): string {
   return n ? `⑂ ${key ? `${key} · ` : ""}${n} more` : `⑂ ${key ?? "more"}`;
 }
 
-/** The unique `branch:` fold ids of the chains of `threads` in stack `stack`. */
-export const branchIds = (stack: string, threads: ThreadNode[]): string[] => [
-  ...new Set(threads.flatMap((t) => (t.branch ? [`branch:${stack}:${t.branch.chain}`] : []))),
-];
+/** The `branch:` fold ids of the chains of `threads` in stack `stack`. A chain with one thread does not fold. */
+export function branchIds(stack: string, threads: ThreadNode[]): string[] {
+  const chains = threads.flatMap((t) => t.branch?.chain ?? []);
+  return [...new Set(chains.filter((c, i) => chains.indexOf(c) !== i))].map((c) => `branch:${stack}:${c}`);
+}
 
 /**
  * The rail color of a stack PR: grey when draft or unknown, red when blocked, green when approved, blue otherwise.

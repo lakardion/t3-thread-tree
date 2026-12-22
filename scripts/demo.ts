@@ -171,6 +171,34 @@ const walletStack = (own: number) => [
   }),
   ...WALLET.filter((n) => n !== own).map((n) => pr(n, "stack")),
 ];
+/** The gh stack at the root of the deep rail, number 96. Its first PR is merged. */
+const TRUNK = [9602, 9603];
+const trunkPr = (n: number, over: Partial<Pr> = {}) => [
+  pr(n, "created", "open", { head: `gift-${n}`, stackBase: "main", stackNumber: 96, ...over }),
+  ...TRUNK.filter((x) => x !== n).map((x) => pr(x, "stack")),
+];
+/** One PR of a gh stack that joins the deep rail on the branch of PR `on`. */
+const giftStack = (stackNumber: number, slots: number[], on: number, n: number, over: Partial<Pr> = {}) => {
+  const i = slots.indexOf(n);
+  return [
+    pr(n, "created", "open", {
+      head: `gift-${n}`,
+      base: `gift-${i ? slots[i - 1] : on}`,
+      stackBase: `gift-${on}`,
+      stackNumber,
+      stackLayers: slots,
+      stackSlots: slots,
+      ...over,
+    }),
+    ...slots.filter((x) => x !== n).map((x) => pr(x, "stack")),
+  ];
+};
+/** One PR of a virtual stack on the deep rail, based on the branch of PR `on`. */
+const giftPr = (n: number, on: number, over: Partial<Pr> = {}) => [
+  pr(n, "created", "open", { head: `gift-${n}`, base: `gift-${on}`, ...over }),
+];
+const GIFT_API = [9611, 9612, 9613, 9614];
+const GIFT_MAIL = [9631, 9632, 9633];
 /** A gh stack of three member PRs. Its fourth slot (5104) has no member, and its fifth (5105) is in no row. */
 const DS_STACK = [5101, 5102, 5103, 5104, 5105];
 const dsPr = (n: number, head: string, base: string, over: Partial<Pr> = {}) =>
@@ -388,6 +416,30 @@ const threads: Thread[] = [
 ];
 /** The thread that the push steps add to API-77 and remove again. */
 const extra = t("API-77 · Add a per-key quota dashboard", { projectId: "api" });
+/**
+ * The deep rail: branch rails nested four levels, joined and virtual, with one to four rows each.
+ * SHOP-504, SHOP-505 and SHOP-506 have one row, so they do not fold.
+ */
+threads.push(
+  t("SHOP-500 · Gift cards: data model", {
+    prs: [pr(9601, "created", "merged", { stackBase: "main", stackNumber: 96 }), ...TRUNK.map((n) => pr(n, "stack"))],
+  }),
+  t("SHOP-500 · Gift cards: balance service", { prs: trunkPr(9602, { checks: "passing", review: "approved" }) }),
+  t("SHOP-500 · Gift cards: feature flag", { prs: trunkPr(9603) }),
+  t("SHOP-501 · Gift card API: schema", { prs: giftStack(97, GIFT_API, 9603, 9611, { review: "approved" }) }),
+  t("SHOP-501 · Gift card API: create and redeem", { status: "running", prs: giftStack(97, GIFT_API, 9603, 9612) }),
+  t("SHOP-501 · Gift card API: refunds", { prs: giftStack(97, GIFT_API, 9603, 9613, { checks: "failing" }) }),
+  t("SHOP-501 · Gift card API: rate limits", { prs: giftStack(97, GIFT_API, 9603, 9614, { draft: true }) }),
+  t("SHOP-502 · Checkout: gift card field", { prs: giftPr(9621, 9614) }),
+  t("SHOP-502 · Checkout: split payment", { pending: request("user_input"), prs: giftPr(9622, 9621) }),
+  t("SHOP-502 · Checkout: error states", { prs: giftPr(9623, 9622, { draft: true }) }),
+  t("SHOP-503 · Gift card email: template", { prs: giftStack(98, GIFT_MAIL, 9623, 9631) }),
+  t("SHOP-503 · Gift card email: schedule", { prs: giftStack(98, GIFT_MAIL, 9623, 9632) }),
+  t("SHOP-503 · Gift card email: resend", { prs: giftStack(98, GIFT_MAIL, 9623, 9633) }),
+  t("SHOP-504 · Gift card email: dark mode", { prs: giftPr(9641, 9633) }),
+  t("SHOP-505 · Balance audit log", { prs: giftPr(9651, 9602) }),
+  t("SHOP-506 · Gift card reports: export", { prs: giftStack(99, [9661, 9662], 9612, 9661) }),
+);
 /** Step threads of the fake runs. They show only under their run. */
 const stepThread = (id: string, runId: string, name: string, title: string, over: Partial<Thread> = {}) =>
   t(title, { id, workflowRun: { runId, workflow: "ship-issue", step: name }, ...over });

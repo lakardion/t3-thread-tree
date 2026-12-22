@@ -74,7 +74,7 @@ A **PR stack** whose base is not a PR branch, with all its **Virtual stacks** an
 _Avoid_: stack family, stack tree
 
 **Branch rail**:
-The indented rail of a **Virtual stack** or a **Joined stack**. It forks from the row of its parent PR, with a dotted line for a virtual link and a solid line for a joined one. It folds on its own: the **Branch rails** that fork from it stay.
+The indented rail of a **Virtual stack** or a **Joined stack**. It forks from the row of its parent PR, with a dotted line for a virtual link and a solid line for a joined one. It folds on its own when it has two or more rows: the **Branch rails** that fork from it stay.
 _Avoid_: sub-rail, fork rail, nested rail
 
 **Held row**:

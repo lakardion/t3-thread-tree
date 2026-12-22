@@ -110,6 +110,7 @@ import {
   ago,
   agoAt,
   branchCaption,
+  chainRows,
   folded,
   foldIds,
   initials,
@@ -2698,7 +2699,9 @@ const StackRail = memo(function StackRail({
                 }
                 const r = item.row;
                 if (l.depth > 0) {
-                  const collapse = `Collapse ${sharedKey(rows.filter((x) => x.t.branch?.chain === r.t.branch?.chain)) ?? "branch"}`;
+                  const { chain } = r.t.branch!;
+                  const mates = chainRows(rows, chain);
+                  const collapse = `Collapse ${sharedKey(mates) ?? "branch"}`;
                   return (
                     <RailLi className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
                       <BranchLines l={l} color={prTone(r.t.prs[0])} y={18} />
@@ -2710,9 +2713,11 @@ const StackRail = memo(function StackRail({
                           color={prTone(r.t.prs[0])}
                           n={r.t.branch?.pos ?? r.n}
                           held={r.t.held && "ring"}
-                          onClick={() => toggle(`branch:${id}:${r.t.branch!.chain}`)}
-                          label={collapse}
-                          title={collapse}
+                          {...(mates.length > 1 && {
+                            onClick: () => toggle(`branch:${id}:${chain}`),
+                            label: collapse,
+                            title: collapse,
+                          })}
                         />
                       </span>
                       <ul className="m-0 list-none p-0">

@@ -235,9 +235,9 @@ describe("foldIds", () => {
     expect(foldIds(b("lp:x", [], [m]))).toEqual(["lm:m", "rail:s1", "merged:s1"]);
     expect(groupIds(m)).toEqual(["lm:m", "rail:s1", "merged:s1"]);
   });
-  test("a stack run lists one branch fold for each chain after its merged fold", () => {
+  test("a stack run lists one branch fold for each chain of two or more rows after its merged fold", () => {
     const on = (chain: number) => ({ ...thread(null), branch: { chain } }) as unknown as ThreadNode;
-    const p = b("p", [], [b("A", [thread("A"), on(7), on(7)], [], "s1"), b("B", [on(8)], [], "s1")]);
+    const p = b("p", [], [b("A", [thread("A"), on(7), on(7)], [], "s1"), b("B", [on(8), on(9), on(8)], [], "s1")]);
     expect(foldIds(p)).toEqual(["rail:s1", "merged:s1", "branch:s1:7", "branch:s1:8"]);
   });
   test("a group that folds into one thread has no fold id", () => {
@@ -613,8 +613,20 @@ describe("branch rail", () => {
     expect(view([...mains, ...chain], { closed: [200] })).toEqual(["a", "b", "branch:v1 v2", "n1", "c"]);
   });
 
+  const n2 = br("n2", 301, { parent: 200, chain: 300, pos: 2, depth: 2, at: 3 });
+
   test("two closed chains give two piles", () => {
-    expect(view([...mains, ...chain], { closed: [200, 300] })).toEqual(["a", "b", "branch:v1 v2", "branch:n1", "c"]);
+    expect(view([...mains, ...chain, n2], { closed: [200, 300] })).toEqual([
+      "a",
+      "b",
+      "branch:v1 v2",
+      "branch:n1 n2",
+      "c",
+    ]);
+  });
+
+  test("a closed chain with one row stays a row", () => {
+    expect(view([...mains, ...chain], { closed: [300] })).toEqual(["a", "b", "v1", "n1", "v2", "c"]);
   });
 
   test("a closed chain of held rows keeps its branch pile", () => {
@@ -623,7 +635,7 @@ describe("branch rail", () => {
   });
 
   test("a closed nested chain folds on its own", () => {
-    expect(view([...mains, ...chain], { closed: [300] })).toEqual(["a", "b", "v1", "branch:n1", "v2", "c"]);
+    expect(view([...mains, ...chain, n2], { closed: [300] })).toEqual(["a", "b", "v1", "branch:n1 n2", "v2", "c"]);
   });
 
   test("merged rows of each rail form their own pile at that rail's first merged row", () => {
