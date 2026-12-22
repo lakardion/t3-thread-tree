@@ -2259,16 +2259,18 @@ function RailNode({
   label?: string;
 }) {
   const line = `color-mix(in oklch, ${color} 45%, transparent)`;
+  const spot = n && held !== "ring" ? "left-px size-[18px]" : "left-1 size-3";
   const dotProps = {
     className: cn(
       "absolute flex -translate-y-1/2 items-center justify-center rounded-full text-[9px] font-bold text-background",
+      spot,
       held === "ring"
-        ? "left-1 size-3 border-2 border-dashed border-muted-foreground bg-card"
+        ? "border-2 border-dashed border-muted-foreground bg-card"
         : n
-          ? "left-px size-[18px]"
+          ? ""
           : merged
-            ? "left-1 size-3 bg-pr-merged"
-            : "left-1 size-3 border-2 border-muted-foreground bg-card",
+            ? "bg-pr-merged"
+            : "border-2 border-muted-foreground bg-card",
       held === "faded" && "opacity-50",
       onClick &&
         "pointer-events-auto cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -2282,6 +2284,9 @@ function RailNode({
       )}
       {below && (
         <span aria-hidden className="absolute bottom-0 left-[9px] w-0.5" style={{ top: y, background: line }} />
+      )}
+      {!bare && held === "faded" && (
+        <span aria-hidden className={cn("absolute -translate-y-1/2 rounded-full bg-card", spot)} style={{ top: y }} />
       )}
       {!bare &&
         (onClick ? (
