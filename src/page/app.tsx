@@ -110,6 +110,8 @@ import { FindDialog, FIND_KEY, SAVE_AS_KEY, SAVE_KEY } from "./find.tsx";
 import {
   ago,
   agoAt,
+  branchCaption,
+  chainRows,
   folded,
   foldIds,
   initials,
@@ -124,6 +126,7 @@ import {
   type RailLines,
   railRows,
   railView,
+  sharedKey,
   shortDate,
   stackRuns,
   stopLabel,
@@ -2243,6 +2246,7 @@ function RailNode({
   held,
   onClick,
   label,
+  title,
 }: {
   y: number;
   color: string;
@@ -2258,6 +2262,8 @@ function RailNode({
   /** Makes the dot a button named `label`. The line segments stay inert. */
   onClick?: () => void;
   label?: string;
+  /** The tooltip of the dot button. */
+  title?: string;
 }) {
   const line = `color-mix(in oklch, ${color} 45%, transparent)`;
   const spot = n && held !== "ring" ? "left-px size-[18px]" : "left-1 size-3";
@@ -2291,7 +2297,7 @@ function RailNode({
       )}
       {!bare &&
         (onClick ? (
-          <button type="button" aria-label={label} onClick={onClick} {...dotProps}>
+          <button type="button" aria-label={label} title={title} onClick={onClick} {...dotProps}>
             {held !== "ring" && n}
           </button>
         ) : (
@@ -2677,13 +2683,11 @@ const StackRail = memo(function StackRail({
                         rail
                         merged={merged}
                         tones={item.rows.map((r) => (merged ? "var(--pr-merged)" : prTone(r.stop.p)))}
-                        caption={[
-                          item.what === "branch" && "⑂",
-                          counted(item.rows) || null,
-                          item.what === "branch" ? "more" : item.what,
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
+                        caption={
+                          item.what === "branch"
+                            ? branchCaption(item.rows)
+                            : [counted(item.rows) || null, item.what].filter(Boolean).join(" ")
+                        }
                         label={
                           item.what === "branch"
                             ? `Show ${count} branch PRs on #${first!.parent}`
@@ -2696,6 +2700,9 @@ const StackRail = memo(function StackRail({
                 }
                 const r = item.row;
                 if (l.depth > 0) {
+                  const { chain } = r.t.branch!;
+                  const mates = chainRows(rows, chain);
+                  const collapse = `Collapse ${sharedKey(mates) ?? "branch"}`;
                   return (
                     <RailLi className="relative" style={{ paddingLeft: 24 + l.depth * 20 }}>
                       <BranchLines l={l} color={prTone(r.t.prs[0])} y={18} />
@@ -2707,9 +2714,11 @@ const StackRail = memo(function StackRail({
                           color={prTone(r.t.prs[0])}
                           n={r.t.branch?.pos ?? r.n}
                           held={r.t.held && "ring"}
-                          {...(l.elbow
-                            ? { onClick: () => toggle(`branch:${id}:${r.t.branch!.chain}`), label: "Collapse branch" }
-                            : {})}
+                          {...(mates.length > 1 && {
+                            onClick: () => toggle(`branch:${id}:${chain}`),
+                            label: collapse,
+                            title: collapse,
+                          })}
                         />
                       </span>
                       <ul className="m-0 list-none p-0">

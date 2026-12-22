@@ -819,7 +819,9 @@ describe("pathFolds", () => {
     expect(pathFolds(tree, "c")).toEqual(["p2", "s1", "rail:st", "merged:st"]));
   test("opens the branch folds of a stack group that holds a branch thread", () => {
     const b = { ...thread("v"), branch: { kind: "virtual", pos: 1, total: 1, depth: 1, parent: 1, chain: 7, at: 0 } };
-    const t = [project("p", [branch("s", [thread("m", 1), b as ThreadNode], [], "st")])];
+    const t = [
+      project("p", [branch("s", [thread("m", 1), b as ThreadNode, { ...b, id: "v2" } as ThreadNode], [], "st")]),
+    ];
     expect(pathFolds(t, "m")).toEqual(["p", "s", "rail:st", "merged:st", "branch:st:7"]);
   });
   test("is empty for an unknown thread", () => expect(pathFolds(tree, "zz")).toEqual([]));
@@ -829,7 +831,7 @@ describe("pathFolds", () => {
   });
   test("opens the branch fold of a branch member in the rail of a Map head", () => {
     const b = { branch: { kind: "virtual", pos: 1, total: 1, depth: 1, parent: 1, chain: 7, at: 0 } };
-    const projects = [project("p", [loose(mapHead([railed("a"), railed("b", b)]))])];
+    const projects = [project("p", [loose(mapHead([railed("a"), railed("b", b), railed("c", b)]))])];
     expect(pathFolds(projects, "a")).toEqual(["p", "h", "rail:r", "merged:r", "branch:r:7"]);
   });
   test("opens the rail among the children of a plain thread", () => {
@@ -915,8 +917,15 @@ describe("Linear tree", () => {
     expect(ids(sorted()[2].groups)).toEqual(["lf:reviews:L", "lf:reviews:K"]);
   });
 
+  const onChain = (t: ThreadNode): ThreadNode => ({ ...t, branch: { chain: 9 } }) as unknown as ThreadNode;
   const stacked = () =>
-    proj("lp:s", [ms("lm:m", [thread("p", 1)], [branch("lm:m:K", [thread("a", 3), thread("b", 2)], [], "st")])]);
+    proj("lp:s", [
+      ms(
+        "lm:m",
+        [thread("p", 1)],
+        [branch("lm:m:K", [thread("a", 3), onChain(thread("b", 2)), onChain(thread("c", 1))], [], "st")],
+      ),
+    ]);
 
   test("sortTree keeps the stack key groups of a milestone in stack order, against recency", () => {
     const p = proj("lp:s", [
@@ -963,8 +972,8 @@ describe("Linear tree", () => {
   });
 
   test("foldIds and pathFolds reach the rail of a stack in a milestone", () => {
-    expect(foldIds(stacked())).toEqual(["lm:m", "rail:st", "merged:st"]);
-    expect(pathFolds([stacked()], "b")).toEqual(["lp:s", "lm:m", "lm:m:K", "rail:st", "merged:st"]);
+    expect(foldIds(stacked())).toEqual(["lm:m", "rail:st", "merged:st", "branch:st:9"]);
+    expect(pathFolds([stacked()], "b")).toEqual(["lp:s", "lm:m", "lm:m:K", "rail:st", "merged:st", "branch:st:9"]);
   });
 
   test("pathFolds opens the rail of a Map head member in a milestone", () => {

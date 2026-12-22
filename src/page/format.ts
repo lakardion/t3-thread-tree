@@ -97,6 +97,9 @@ export const isMergedStop = (s: RailStop): boolean => !s.n && s.p?.state === "me
 /** A row with no number whose thread's first PR is merged. */
 export const isMergedRow = (r: RailRow): boolean => !r.n && r.t.prs[0]?.state === "merged";
 
+/** The rows of one branch chain. */
+export const chainRows = (rows: RailRow[], chain: number): RailRow[] => rows.filter((r) => r.t.branch?.chain === chain);
+
 export type RailItem =
   | { kind: "row"; row: RailRow }
   | { kind: "pile"; what: "merged" | "branch" | "more"; rows: RailRow[] };
@@ -105,7 +108,8 @@ export type RailItem =
  * The body items of a rail. Each pile sits at its first row.
  * A closed rail piles its main merged rows, keeps the rows of its first two other main stops and piles every
  * other row, branch rows included, into one `more` pile after them.
- * An open rail folds each chain of `closedChains`, with the chains nested under it, into a `branch` pile.
+ * An open rail folds the rows of each chain of `closedChains` into a `branch` pile. Chains nested under it stay.
+ * A chain with one row does not fold: its pile would take the same space.
  * When `mergedOpen` is off, the merged rows left form one `merged` pile for each rail.
  */
 export function railView(
@@ -123,13 +127,11 @@ export function railView(
       .filter((id, i, ids) => ids.indexOf(id) === i)
       .slice(0, 2),
   );
-  /** The branch pile of each PR that sits in one. */
-  const piled = new Map<number, string>();
+  const folds = (chain: number) => closedChains.has(chain) && chainRows(rows, chain).length > 1;
   const keyOf = (r: RailRow) => {
     const b = r.t.branch;
     if (!open) return b ? "more" : isMergedRow(r) ? "merged:0" : kept.has(r.stop.id) ? undefined : "more";
-    const key = b && (piled.get(b.parent) ?? (closedChains.has(b.chain) ? `branch:${b.chain}` : undefined));
-    if (key) r.t.prs.forEach((p) => piled.set(p.n, key));
+    const key = b && folds(b.chain) ? `branch:${b.chain}` : undefined;
     return key ?? (!mergedOpen && isMergedRow(r) ? `merged:${b?.chain ?? 0}` : undefined);
   };
   const items: RailItem[] = [];
@@ -181,6 +183,15 @@ export function railLines(items: RailItem[]): RailLines[] {
     return c !== undefined && !seen.has(c) && !!seen.add(c);
   });
   const dotted = (i: number | undefined) => i !== undefined && branchOf(items[i])?.kind === "virtual";
+  /** The first later chain start in column `c + 1` before the rail leaves column `c`: a fork that hangs off the line. */
+  const forkAt = (i: number, c: number) => {
+    for (let j = i + 1; j < items.length; j++) {
+      const d = depth(items[j]);
+      if (d <= c) return undefined;
+      if (d === c + 1 && starts[j]) return j;
+    }
+    return undefined;
+  };
   /** The next item at column `c` before the rail leaves it. A chain start at `c` hangs off the column to its left. */
   const nextAt = (i: number, c: number) => {
     for (let j = i + 1; j < items.length; j++) {
@@ -195,21 +206,37 @@ export function railLines(items: RailItem[]): RailLines[] {
     const start = d > 0 && starts[i];
     const through: RailLines["through"] = [];
     for (let c = 0; c < d; c++) {
-      const next = nextAt(i, c);
+      const next = nextAt(i, c) ?? forkAt(i, c);
       if (next !== undefined) through.push({ col: c, dotted: dotted(next) });
     }
-    const next = nextAt(i, d);
-    const childStart = i + 1 < items.length && depth(items[i + 1]) === d + 1 && starts[i + 1];
+    const next = nextAt(i, d) ?? forkAt(i, d);
     return {
       depth: d,
       through,
       elbow: start ? { dotted: dotted(i) } : undefined,
       above: d === 0 ? i > 0 : !start,
       aboveDotted: !start && dotted(i),
-      below: next !== undefined || childStart,
+      below: next !== undefined,
       belowDotted: dotted(next),
     };
   });
+}
+
+/** The Issue key that every row shares, else null. Null for no rows. */
+export const sharedKey = (rows: RailRow[]): string | null =>
+  rows.length && rows.every((r) => r.t.key === rows[0].t.key) ? (rows[0].t.key ?? null) : null;
+
+/** The caption of a branch pile: "⑂ TIB-1 · 2 more" with a shared key, else "⑂ 2 more". Held rows are not counted. */
+export function branchCaption(rows: RailRow[]): string {
+  const n = rows.filter((r) => !r.t.held).length;
+  const key = sharedKey(rows);
+  return n ? `⑂ ${key ? `${key} · ` : ""}${n} more` : `⑂ ${key ?? "more"}`;
+}
+
+/** The `branch:` fold ids of the chains of `threads` in stack `stack`. A chain with one thread does not fold. */
+export function branchIds(stack: string, threads: ThreadNode[]): string[] {
+  const chains = threads.flatMap((t) => t.branch?.chain ?? []);
+  return [...new Set(chains.filter((c, i) => chains.indexOf(c) !== i))].map((c) => `branch:${stack}:${c}`);
 }
 
 /**
@@ -267,7 +294,17 @@ export const mapFolds = (t: ThreadNode): string[] => [...(t.map ? [t.id] : []), 
 /** The fold ids of the rows in a project: its groups, its PR stacks and the Map heads of its threads. */
 export const foldIds = (project: Group): string[] => [
   ...stackRuns(project.groups).flatMap((run) =>
-    run[0].stack ? [`rail:${run[0].stack.id}`, `merged:${run[0].stack.id}`, ...run.flatMap(foldIds)] : groupIds(run[0]),
+    run[0].stack
+      ? [
+          `rail:${run[0].stack.id}`,
+          `merged:${run[0].stack.id}`,
+          ...branchIds(
+            run[0].stack.id,
+            run.flatMap((g) => g.threads),
+          ),
+          ...run.flatMap(foldIds),
+        ]
+      : groupIds(run[0]),
   ),
   ...project.threads.flatMap(mapFolds),
 ];
