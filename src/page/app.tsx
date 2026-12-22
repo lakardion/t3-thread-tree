@@ -102,6 +102,7 @@ import { CatchUpTitle } from "./catch-up-line.tsx";
 import { issueMenu, PointerMenus, prMenu, stackMenu } from "./chip-menu.tsx";
 import { useNow } from "./clock.ts";
 import { CopyPrompt } from "./copy-prompt.tsx";
+import { CrashBoundary, watchErrors } from "./crash.tsx";
 import { useDesktopSync } from "./desktop-sync.ts";
 import { ChipRow, FilterMenu, type FilterModel } from "./filter-menu.tsx";
 import { linearParams, setCondition } from "./filter.ts";
@@ -4437,8 +4438,9 @@ const DevOverlay = process.env.NODE_ENV === "production" ? null : lazy(() => imp
 /** Hot reload re-runs this module; reuse the root so two roots never share one container. */
 const container = document.getElementById("root")!;
 const root = import.meta.hot ? (import.meta.hot.data.root ??= createRoot(container)) : createRoot(container);
+watchErrors();
 root.render(
-  <>
+  <CrashBoundary>
     <App />
     <PrototypeSwitcher />
     {DevOverlay && (
@@ -4446,5 +4448,5 @@ root.render(
         <DevOverlay />
       </Suspense>
     )}
-  </>,
+  </CrashBoundary>,
 );

@@ -122,6 +122,27 @@ export type ThreadNotifyEvent = Extract<NotifyEvent, { kind: "thread" }>;
 export type RunNotifyEvent = Extract<NotifyEvent, { kind: "run" }>;
 export type NotifyStatus = ThreadNotifyEvent["status"];
 
+/** The longest text of one field of a crash report. The page cuts longer text. */
+export const CRASH_TEXT_MAX = 20_000;
+const CrashText = v.pipe(v.string(), v.maxLength(CRASH_TEXT_MAX));
+
+/** The bridge payload of `logCrash`. `componentStack` is empty for an error outside React. */
+export const PageCrashReport = v.object({
+  kind: v.picklist(["react", "error", "rejection"]),
+  error: CrashText,
+  componentStack: CrashText,
+});
+
+export type PageCrash = v.InferOutput<typeof PageCrashReport>;
+
+/** The calls that both windows have. */
+export type CrashBridge = {
+  /** Adds an error of the page to the crash log. */
+  logCrash(crash: PageCrash): void;
+  /** Shows the crash log in Finder or Explorer. */
+  showCrashLog(): void;
+};
+
 /** The update state the main process keeps and sends to the page. */
 export type UpdateState = {
   version: string;
@@ -137,7 +158,7 @@ export type UpdateState = {
     | null;
 };
 
-export type DesktopBridge = {
+export type DesktopBridge = CrashBridge & {
   setNeedsYou(threads: NeedsYouThread[]): void;
   notify(events: NotifyEvent[]): void;
   /** Sends the title that the menu-bar "Open next" item shows; `null` hides the item. */
@@ -160,7 +181,7 @@ export type DesktopBridge = {
   onOpenSettings(cb: () => void): () => void;
 };
 
-export type UpNextBridge = {
+export type UpNextBridge = CrashBridge & {
   /** The last list main holds; the window calls it once on load. */
   upNext(): Promise<UpNext>;
   /** Returns a function that removes this listener only. */

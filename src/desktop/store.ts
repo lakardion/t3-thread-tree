@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 
 import * as v from "valibot";
 
@@ -9,6 +9,8 @@ import {
   NotifyList,
   type NotifyEvent,
   OpenNextTitle,
+  type PageCrash,
+  PageCrashReport,
   type UpNext,
   UpNextList,
 } from "../shared/desktop.ts";
@@ -66,6 +68,20 @@ export function parseBadgeImage(raw: unknown): string | null | undefined {
 export function parseUpNext(raw: unknown): UpNext | null {
   const result = v.safeParse(UpNextList, raw);
   return result.success ? result.output : null;
+}
+
+/** A clean copy of a crash report of the page, or `null` when `raw` is bad. */
+export function parsePageCrash(raw: unknown): PageCrash | null {
+  const result = v.safeParse(PageCrashReport, raw);
+  return result.success ? result.output : null;
+}
+
+const CRASH_LOG_MAX = 1_000_000;
+
+/** Adds one entry to the crash log. Above 1 MB, the log moves to `<file>.old` first, so two files at most stay. */
+export function appendCrash(file: string, version: string, what: string, details: string): void {
+  if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > CRASH_LOG_MAX) renameSync(file, `${file}.old`);
+  appendFileSync(file, `=== ${new Date().toISOString()} v${version} ${what}\n${details.trim()}\n\n`, { mode: 0o600 });
 }
 
 const UpdatedSchema = v.object({ version: v.string(), notes: v.string(), url: v.string() });

@@ -22,6 +22,7 @@ import {
   screen,
   shell,
   Tray,
+  type WebContents,
 } from "electron";
 
 import type { NeedsYouThread, NotifyEvent, UpdateState, UpNext } from "../shared/desktop.ts";
@@ -43,11 +44,13 @@ import {
   upNextCycle,
 } from "./runtime.ts";
 import {
+  appendCrash,
   parseBadgeImage,
   parseBounds,
   parseNeedsYou,
   parseNotify,
   parseOpenNext,
+  parsePageCrash,
   parseSettings,
   parseUpNext,
   parseUpdated,
@@ -114,6 +117,34 @@ const save = (name: string, value: unknown) => {
   }
 };
 
+/** Adds an entry to `crash.log`. A failed write must not cause a second error. */
+const logCrash = (what: string, details: string) => {
+  log(`${what}\n${details}`);
+  try {
+    appendCrash(dataFile("crash.log"), app.getVersion(), what, details);
+  } catch (e) {
+    log(`write crash.log failed: ${String(e)}`);
+  }
+};
+const errorText = (e: unknown) => (e instanceof Error && e.stack) || String(e);
+
+/** The monitor event only reads the error, so Electron still shows its own error dialog. */
+process.on("uncaughtExceptionMonitor", (e) => logCrash("main uncaught exception", errorText(e)));
+process.on("unhandledRejection", (e) => logCrash("main unhandled rejection", errorText(e)));
+/** The GPU and utility processes. Chromium starts them again. */
+app.on("child-process-gone", (_, d) => {
+  if (!quitting && d.reason !== "clean-exit") logCrash("child process gone", JSON.stringify(d));
+});
+/** When each page process ended last. A page that ends again within a minute stays down, so it cannot loop. */
+const goneAt = new WeakMap<WebContents, number>();
+app.on("render-process-gone", (_, contents, d) => {
+  if (quitting || d.reason === "clean-exit") return;
+  logCrash("page process gone", `${contents.getURL()}\n${JSON.stringify(d)}`);
+  const last = goneAt.get(contents) ?? 0;
+  goneAt.set(contents, Date.now());
+  if (Date.now() - last > 60_000) contents.reload();
+});
+
 const loginPath = () =>
   new Promise<string>((resolve) => {
     if (WIN) return resolve(process.env.PATH ?? "");
@@ -139,16 +170,24 @@ function startServer(port: number, PATH: string, attempt: number) {
     ? spawn(join(process.resourcesPath, WIN ? "server.exe" : "server"), {
         cwd: app.getPath("userData"),
         env,
-        stdio: "inherit",
+        stdio: ["inherit", "inherit", "pipe"],
       })
     : spawn("bun", [process.env.DESKTOP_DEMO ? "scripts/demo.ts" : "src/server.ts"], {
         cwd: app.getAppPath(),
         env,
-        stdio: "inherit",
+        stdio: ["inherit", "inherit", "pipe"],
       });
+  /** The end of the error output, for the crash log. */
+  let errors = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    process.stderr.write(chunk);
+    errors = (errors + chunk.toString()).slice(-8000);
+  });
   child.once("exit", (code, signal) => {
     child = undefined;
     if (quitting) return;
+    /** The last output can arrive after the exit. `close` is not used: a process that the server started can hold it open. */
+    setTimeout(() => logCrash(`server exited (${String(signal ?? code)})`, errors || "no error output"), 100);
     if (Date.now() - started >= RESET_AFTER_MS) attempt = 0;
     const delay = restartDelay(attempt);
     log(`server exited (${String(signal ?? code)}), restart in ${delay} ms`);
@@ -630,6 +669,8 @@ function setMenus() {
   setTrayMenu();
 }
 
+const ownPage = (sender: WebContents) => sender === window?.webContents || sender === upNextWin?.webContents;
+
 async function main() {
   settings = parseSettings(readJson(dataFile("settings.json")));
   /** Must equal the electron-builder appId (default `com.electron.<package name>`) for Windows notifications. */
@@ -647,6 +688,19 @@ async function main() {
     void runCheck(true);
     setInterval(() => void runCheck(true), 6 * 60 * 60 * 1000);
   }
+  ipcMain.on("logCrash", (event, raw: unknown) => {
+    if (!ownPage(event.sender)) return;
+    const crash = parsePageCrash(raw);
+    if (!crash) {
+      log("bad logCrash payload");
+      return;
+    }
+    const stack = crash.componentStack && `\n\nComponent stack:${crash.componentStack}`;
+    logCrash(`page ${crash.kind} ${event.sender.getURL()}`, crash.error + stack);
+  });
+  ipcMain.on("showCrashLog", (event) => {
+    if (ownPage(event.sender)) shell.showItemInFolder(dataFile("crash.log"));
+  });
   ipcMain.on("setNeedsYou", (event, raw: unknown) => {
     if (event.sender !== window?.webContents) return;
     const list = parseNeedsYou(raw);

@@ -1637,6 +1637,15 @@ The **Desktop app** runs the tree in its own window, on macOS or Windows. On mac
 - **Working folder:** the child runs in the app data folder, `~/Library/Application Support/T3 Thread Tree/`, or `%APPDATA%\T3 Thread Tree\` on Windows (Electron `userData`). Bun loads a `.env` from there, so `LINEAR_WORKSPACE`, `LINEAR_TEAMS` and `T3_BIN` work in the packaged app. In dev, the child runs in the repo and reads the repo `.env`.
 - **Single instance:** `app.requestSingleInstanceLock()`. A second start shows the first window and quits.
 
+### Crash log
+
+`crash.log` in the app data folder holds each crash, with its time and the app version. Above 1 MB, it moves to `crash.log.old`, so two files at most stay.
+
+- **Page:** a React error (with its component stack), an uncaught error and an unhandled promise rejection, from the main window and the Up next window. Each page sends at most 20 reports per load. The build keeps the function names, so the stacks name the components.
+- **Main:** its own uncaught exceptions and unhandled rejections. Electron still shows its error dialog.
+- **Processes:** the end of the page process, of a GPU or utility process, and of the server with the last 8000 characters of its error output. Main reloads a page whose process ended, but not again within a minute.
+- **Crash screen** (`CrashBoundary` in `src/page/crash.tsx`): when a render fails, the window shows "The page crashed", the error with its stacks, **Reload**, and **Show crash log**, which selects the file in Finder or Explorer. The browser version shows the same screen with no log and no **Show crash log**.
+
 ### Windows differences
 
 Source: wayfinder map `windows` in the wiki (`t3-thread-tree/issues/windows/`). The Windows app has the features of the macOS app. These differences stay:
@@ -1706,6 +1715,8 @@ type DesktopBridge = {
   onOpenThread(cb: (id: string) => void): () => void /** a row click in the Up next window */;
   onOpenSettings(cb: () => void): () => void /** the "Settings…" menu item */;
   setBadgeImage(dataUrl: string | null): void /** the Taskbar badge on Windows */;
+  logCrash(crash: { kind: "react" | "error" | "rejection"; error: string; componentStack: string }): void;
+  showCrashLog(): void /** also on the Up next bridge, as `logCrash` */;
 };
 ```
 

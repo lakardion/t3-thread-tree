@@ -3,6 +3,8 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopBridge, UpdateState } from "../shared/desktop.ts";
 
 contextBridge.exposeInMainWorld("desktopBridge", {
+  logCrash: (crash) => ipcRenderer.send("logCrash", crash),
+  showCrashLog: () => ipcRenderer.send("showCrashLog"),
   setNeedsYou: (threads) => ipcRenderer.send("setNeedsYou", threads),
   notify: (events) => ipcRenderer.send("notify", events),
   setOpenNext: (title) => ipcRenderer.send("setOpenNext", title),

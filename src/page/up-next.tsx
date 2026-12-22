@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import { catchUpLines, type UpNext, type UpNextRow } from "../shared/desktop.ts";
+import { CrashBoundary, watchErrors } from "./crash.tsx";
 import { ago, stripKey } from "./format.ts";
 import { Hint, useKeyHints } from "./key-hints.tsx";
 import { flag, KEY_HINTS_KEY, load } from "./prefs.ts";
@@ -300,4 +301,9 @@ function UpNextWindow() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<UpNextWindow />);
+watchErrors();
+createRoot(document.getElementById("root")!).render(
+  <CrashBoundary>
+    <UpNextWindow />
+  </CrashBoundary>,
+);

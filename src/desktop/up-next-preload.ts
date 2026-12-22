@@ -11,6 +11,8 @@ ipcRenderer.on("upNextFocus", () => {
 });
 
 contextBridge.exposeInMainWorld("upNextBridge", {
+  logCrash: (crash) => ipcRenderer.send("logCrash", crash),
+  showCrashLog: () => ipcRenderer.send("showCrashLog"),
   upNext: () => ipcRenderer.invoke("upNext"),
   onUpNext: (cb) => {
     const listener = (_event: unknown, list: UpNext) => cb(list);
