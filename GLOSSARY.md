@@ -15,11 +15,11 @@ The state of a thread on the page: needs input, plan ready, your turn, working, 
 _Avoid_: state, phase
 
 **Your turn**:
-The **Status** of a thread whose run completed and that the user has not opened since.
+The **Status** of a thread whose run completed, whose completion no background work holds, and that the user has not opened since.
 _Avoid_: unread, unseen
 
 **Blocked**:
-The **Status** of a thread whose run waits on another thread. The row says "Waiting".
+The **Status** of a thread that waits on another thread, or on its own background work, a subagent included, and goes on by itself. The row says "Waiting" or "Background work".
 _Avoid_: waiting (that word is for **Wait**)
 
 **Settled**:

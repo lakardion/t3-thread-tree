@@ -30,7 +30,7 @@ Rejected from both proposals: subagent and background task counts, in any place;
 | No update age                                     | Overturned. The row shows the age.                                                                            |
 | No launched-by hint                               | Overturned. Details show "Launched by" when the thread does not nest under its spawner.                       |
 | No last message                                   | Overturned for the details block and the send dialog. They load it on demand. The row still shows no message. |
-| No subagent rows, counts or signals (tree rule 2) | Kept. The page does not read `pendingBackgroundTasks`.                                                        |
+| No subagent rows, counts or signals (tree rule 2) | Kept. The page reads `pendingBackgroundTasks` only for the status.                                            |
 
 ### Correction to SPEC.md › UI
 
@@ -157,22 +157,23 @@ Thread rows sit on the card. On `--muted`, the light `status-needs-input` shape 
 
 `ThreadNode.status` has eleven values. The backend applies the first rule that matches.
 
-| Order | Status        | When                                                                                                           |
-| ----- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1     | `needs-input` | `pendingRuntimeRequest` is set and its `blocking` is not `false`, or `pendingGuestMessageCount` is more than 0 |
-| 2     | `snoozed`     | `snoozedUntil` is in the future                                                                                |
-| 3     | `blocked`     | The run status is `running` or `waiting`, and `blockedOnThreadWait` is true                                    |
-| 4     | `working`     | The run status is `running` or `waiting`                                                                       |
-| 5     | `starting`    | The run status is `queued`, `preparing` or `starting`                                                          |
-| 6     | `plan-ready`  | `completed`, `interactionMode` is `plan`, and `hasActionableProposedPlan` is true                              |
-| 7     | `your-turn`   | `completed`, and the completion is unseen                                                                      |
-| 8     | `done`        | `completed`                                                                                                    |
-| 9     | `failed`      | `failed`                                                                                                       |
-| 10    | `interrupted` | `interrupted`, `cancelled` or `rolled_back`                                                                    |
-| 11    | `idle`        | All other cases                                                                                                |
+| Order | Status        | When                                                                                                                                  |
+| ----- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `needs-input` | `pendingRuntimeRequest` is set and its `blocking` is not `false`, or `pendingGuestMessageCount` is more than 0                        |
+| 2     | `snoozed`     | `snoozedUntil` is in the future                                                                                                       |
+| 3     | `blocked`     | The run status is `running` or `waiting`, and `blockedOnThreadWait` is true. Or `completed`, and background work holds the completion |
+| 4     | `working`     | The run status is `running` or `waiting`                                                                                              |
+| 5     | `starting`    | The run status is `queued`, `preparing` or `starting`                                                                                 |
+| 6     | `plan-ready`  | `completed`, `interactionMode` is `plan`, and `hasActionableProposedPlan` is true                                                     |
+| 7     | `your-turn`   | `completed`, and the completion is unseen                                                                                             |
+| 8     | `done`        | `completed`                                                                                                                           |
+| 9     | `failed`      | `failed`                                                                                                                              |
+| 10    | `interrupted` | `interrupted`, `cancelled` or `rolled_back`                                                                                           |
+| 11    | `idle`        | All other cases                                                                                                                       |
 
 - The run status is `activityRunStatus` when it is not null, and `status` in all other cases.
 - A completion is unseen when `latestRunCompletedAt` is set, and `lastVisitedAt` is absent or earlier than `latestRunCompletedAt`.
+- Background work holds the completion when `pendingBackgroundTasks` has a task with `awaited: true`, or a task whose `kind` is not `command` or `monitor`. A task with `needsUserAction: true` cancels the hold, so the thread keeps the status of its run.
 - A request with `blocking: false` does not change the status. The row shows an "Input" chip (see [Thread row](#thread-row)).
 
 ### Phrase, shape and motion
@@ -184,7 +185,7 @@ The backend sends `phrase` and `since`. The page adds the elapsed time from `sin
 | `needs-input` | `Diamond`, filled     | See the request table                         | `pendingRuntimeRequest.createdAt`                 | The left edge breathes |
 | `working`     | `LoaderCircle`        | "Working"                                     | `activityRunStartedAt`, else `latestRunStartedAt` | The icon turns         |
 | `starting`    | `CircleDashed`        | "Queued" for `queued`, else "Starting"        | none                                              | none                   |
-| `blocked`     | `CirclePause`         | "Waiting"                                     | none                                              | none                   |
+| `blocked`     | `CirclePause`         | "Waiting", or "Background work"               | none                                              | none                   |
 | `plan-ready`  | `ListChecks`          | "Plan ready"                                  | `latestRunCompletedAt`                            | none                   |
 | `your-turn`   | `CircleCheck`         | "Your turn"                                   | `latestRunCompletedAt`                            | none                   |
 | `done`        | `Check`               | "Done"                                        | none                                              | none                   |
@@ -706,7 +707,7 @@ All new stream fields are optional or nullable in the T3 shell schema (`Orchestr
 
 | For          | Thread fields                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status       | `activityRunStatus`, `blockedOnThreadWait`, `pendingRuntimeRequest.createdAt`, `pendingRuntimeRequest.blocking`, `pendingGuestMessageCount`, `hasActionableProposedPlan`, `interactionMode`, `latestRunCompletedAt`, `lastVisitedAt`                                                                                                                                                                                                                                                                                  |
+| Status       | `activityRunStatus`, `blockedOnThreadWait`, `pendingBackgroundTasks` (`kind`, `awaited`, `needsUserAction`), `pendingRuntimeRequest.createdAt`, `pendingRuntimeRequest.blocking`, `pendingGuestMessageCount`, `hasActionableProposedPlan`, `interactionMode`, `latestRunCompletedAt`, `lastVisitedAt`                                                                                                                                                                                                                 |
 | Elapsed time | `activityRunStartedAt`, `latestRunStartedAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | PR marks     | `pullRequests[].snapshot`: `isDraft`, `checksState`, `reviewDecision`, `mergeability`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Stack rail   | `pullRequests[].stack.base`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

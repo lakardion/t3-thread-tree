@@ -67,6 +67,7 @@ export const LEGEND: [Status, string, string][] = [
   ["starting", "Starting", "The run starts"],
   ["starting", "Queued", "The run waits in the queue"],
   ["blocked", "Waiting", "The agent waits for another thread"],
+  ["blocked", "Background work", "The agent waits for its own background work and goes on by itself"],
   ["failed", "Failed", "The run failed"],
   ["interrupted", "Interrupted", "The run stopped before the end"],
   ["interrupted", "Cancelled", "The run was cancelled"],

@@ -28,6 +28,7 @@ const bare: Thread = {
   guestMessages: null,
   activityRunStatus: null,
   blockedOnThreadWait: false,
+  waitsOnBackground: false,
   hasPlan: false,
   interactionMode: null,
   latestRunCompletedAt: null,
@@ -70,6 +71,7 @@ const full = {
   pendingGuestMessageCount: 2,
   activityRunStatus: "active",
   blockedOnThreadWait: true,
+  pendingBackgroundTasks: [{ taskId: "x", kind: "subagent" }],
   hasActionableProposedPlan: true,
   interactionMode: "plan",
   latestRunCompletedAt: "t1",
@@ -149,6 +151,7 @@ describe("decodeThread", () => {
       guestMessages: 2,
       activityRunStatus: "active",
       blockedOnThreadWait: true,
+      waitsOnBackground: true,
       hasPlan: true,
       interactionMode: "plan",
       latestRunCompletedAt: "t1",
@@ -219,6 +222,27 @@ describe("decodeThread", () => {
         .map((k) => [k, typeof full[k as keyof typeof full] === "number" ? "x" : 5]),
     );
     expect(decodeThread({ id: "a", ...wrong })).toEqual(bare);
+  });
+
+  test.each<[string, unknown, boolean]>([
+    ["subagent", [{ kind: "subagent" }], true],
+    ["background_task", [{ kind: "background_task" }], true],
+    ["an unknown kind", [{ kind: "something-new" }], true],
+    ["an awaited command", [{ kind: "command", awaited: true }], true],
+    ["an awaited monitor", [{ kind: "monitor", awaited: true }], true],
+    ["a plain command", [{ kind: "command" }], false],
+    ["a plain monitor", [{ kind: "monitor" }], false],
+    ["an awaited command that needs the user", [{ kind: "command", awaited: true, needsUserAction: true }], false],
+    [
+      "a subagent beside a task that needs the user",
+      [{ kind: "subagent" }, { kind: "command", needsUserAction: true }],
+      false,
+    ],
+    ["no tasks", [], false],
+    ["a non-array", "subagent", false],
+    ["an item with no kind", [{ awaited: true }], false],
+  ])("waitsOnBackground: %s", (_name, tasks, waits) => {
+    expect(decodeThread({ id: "a", pendingBackgroundTasks: tasks })!.waitsOnBackground).toBe(waits);
   });
 
   test("nested wrong types fall back per field", () => {

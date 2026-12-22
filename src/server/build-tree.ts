@@ -65,6 +65,7 @@ export function statusOf(t: Thread, now: number): { status: Status; phrase: stri
   if (run === "queued" || run === "preparing" || run === "starting")
     return verdict("starting", run === "queued" ? "Queued" : "Starting");
   if (run === "completed") {
+    if (t.waitsOnBackground) return verdict("blocked", "Background work");
     if (t.interactionMode === "plan" && t.hasPlan) return verdict("plan-ready", "Plan ready", t.latestRunCompletedAt);
     const unseen =
       t.latestRunCompletedAt && (!t.lastVisitedAt || Date.parse(t.lastVisitedAt) < Date.parse(t.latestRunCompletedAt));

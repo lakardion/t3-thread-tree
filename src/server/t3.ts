@@ -55,6 +55,8 @@ export type Thread = {
   guestMessages: number | null;
   activityRunStatus: string | null;
   blockedOnThreadWait: boolean;
+  /** The agent waits on its own background work and goes on by itself. T3 then holds the completion of a completed run. */
+  waitsOnBackground: boolean;
   hasPlan: boolean;
   interactionMode: string | null;
   latestRunCompletedAt: string | null;
@@ -221,6 +223,16 @@ const PrSchema = v.pipe(
 
 const PendingSchema = obj({ kind: S, createdAt: S, blocking: B });
 
+const TaskSchema = v.object({ kind: v.string(), awaited: Any, needsUserAction: Any });
+
+/**
+ * The T3 rule `backgroundWorkHoldsCompletion`: a command or a monitor holds only when the agent awaits it, any other
+ * kind always holds. Work that only the user can finish cancels the hold, so the thread does not hide from the user.
+ */
+const holdsCompletion = (tasks: v.InferOutput<typeof TaskSchema>[]) =>
+  !tasks.some((t) => t.needsUserAction === true) &&
+  tasks.some((t) => t.awaited === true || (t.kind !== "command" && t.kind !== "monitor"));
+
 /** Lenient decode: many shell fields are optional, and unknown fields are ignored. */
 const ThreadSchema = v.pipe(
   v.object({
@@ -233,6 +245,7 @@ const ThreadSchema = v.pipe(
     pendingGuestMessageCount: N,
     activityRunStatus: S,
     blockedOnThreadWait: Any,
+    pendingBackgroundTasks: listOf(TaskSchema),
     hasActionableProposedPlan: Any,
     interactionMode: S,
     latestRunCompletedAt: S,
@@ -276,6 +289,7 @@ const ThreadSchema = v.pipe(
     guestMessages: t.pendingGuestMessageCount,
     activityRunStatus: t.activityRunStatus,
     blockedOnThreadWait: t.blockedOnThreadWait === true,
+    waitsOnBackground: holdsCompletion(t.pendingBackgroundTasks),
     hasPlan: t.hasActionableProposedPlan === true,
     interactionMode: t.interactionMode,
     latestRunCompletedAt: t.latestRunCompletedAt,
