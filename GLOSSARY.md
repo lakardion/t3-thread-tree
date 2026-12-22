@@ -74,7 +74,7 @@ A **PR stack** whose base is not a PR branch, with all its **Virtual stacks** an
 _Avoid_: stack family, stack tree
 
 **Branch rail**:
-The indented rail of a **Virtual stack** or a **Joined stack**. It forks from the row of its parent PR, with a dotted line for a virtual link and a solid line for a joined one.
+The indented rail of a **Virtual stack** or a **Joined stack**. It forks from the row of its parent PR, with a dotted line for a virtual link and a solid line for a joined one. It folds on its own: the **Branch rails** that fork from it stay.
 _Avoid_: sub-rail, fork rail, nested rail
 
 **Held row**:
@@ -82,7 +82,7 @@ A settled thread that stays on a stack rail while one or more threads of its **S
 _Avoid_: kept row, ghost row, settled row
 
 **Pile**:
-Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, for example "3 merged", "2 more" or "⑂ 2 more" for a folded **Branch rail**.
+Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, for example "3 merged", "2 more" or "⑂ TIB-4727 · 2 more" for a folded **Branch rail**.
 
 **Group**:
 A named set of rows in the tree: a **Project**, a **PR stack**, a **Lineage group**, the Reviews group, No project, or a Linear project or milestone.

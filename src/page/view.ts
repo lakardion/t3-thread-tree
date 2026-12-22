@@ -10,7 +10,7 @@ import {
   type ThreadNode,
 } from "../shared/tree.ts";
 import { FACETS, type GroupFacet } from "../shared/views.ts";
-import { mapFolds, stackRuns } from "./format.ts";
+import { branchIds, mapFolds, stackRuns } from "./format.ts";
 import { facetValues } from "./match.ts";
 import { groupsKey, isLinear, pinFirst, pinIdOf, pinnedList, runUnitId, threadUnitId, unitPinId } from "./order.ts";
 
@@ -460,8 +460,14 @@ export function flatLists(items: FlatItem[], pins: ReadonlySet<string> = new Set
 const railFolds = (parent: ThreadNode, c: ThreadNode): string[] => {
   const id = c.rail?.id;
   if (!id) return [];
-  const chains = new Set(parent.children.flatMap((x) => (x.rail?.id === id && x.branch ? [x.branch.chain] : [])));
-  return [`rail:${id}`, `merged:${id}`, ...[...chains].map((chain) => `branch:${id}:${chain}`)];
+  return [
+    `rail:${id}`,
+    `merged:${id}`,
+    ...branchIds(
+      id,
+      parent.children.filter((x) => x.rail?.id === id),
+    ),
+  ];
 };
 
 /** The ids of the Map heads and rail folds above thread `id` inside the top-level node `t`. */
@@ -471,13 +477,11 @@ const nodeFolds = (t: ThreadNode, id: string): string[] => {
 };
 
 /** The `branch:` fold of every chain in the groups of stack `stack` under `parent`. */
-const branchFolds = (parent: Group, stack: string): string[] => [
-  ...new Set(
-    parent.groups.flatMap((g) =>
-      g.stack?.id === stack ? g.threads.flatMap((t) => (t.branch ? [`branch:${stack}:${t.branch.chain}`] : [])) : [],
-    ),
-  ),
-];
+const branchFolds = (parent: Group, stack: string): string[] =>
+  branchIds(
+    stack,
+    parent.groups.flatMap((g) => (g.stack?.id === stack ? g.threads : [])),
+  );
 
 /**
  * The fold ids to open so that the row of thread `id` shows in the tree: every branch on the path to it, from the

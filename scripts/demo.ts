@@ -237,7 +237,7 @@ const threads: Thread[] = [
     prs: [pr(2122, "created", "open", { head: "shop-card-icons-sizes", base: "shop-card-icons" })],
   }),
   t("SHOP-420 · Wallet pass export", { createdAt: ago(280), prs: walletStack(2130) }),
-  t("Wallet pass layout", { createdAt: ago(270), prs: walletStack(2131) }),
+  t("SHOP-420 · Wallet pass layout", { createdAt: ago(270), prs: walletStack(2131) }),
   t("Review #2088 SHOP-398", { prs: [pr(2088, "agent")] }),
   t("Review #2093 SHOP-401", { status: "running", prs: [pr(2093, "agent")] }),
   t("Review #2095 SHOP-401", { latestRunCompletedAt: ago(120), prs: [pr(2095, "agent", "merged")] }),

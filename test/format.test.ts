@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ago,
+  branchCaption,
   folded,
   foldIds,
   shortDate,
@@ -234,6 +235,11 @@ describe("foldIds", () => {
     expect(foldIds(b("lp:x", [], [m]))).toEqual(["lm:m", "rail:s1", "merged:s1"]);
     expect(groupIds(m)).toEqual(["lm:m", "rail:s1", "merged:s1"]);
   });
+  test("a stack run lists one branch fold for each chain after its merged fold", () => {
+    const on = (chain: number) => ({ ...thread(null), branch: { chain } }) as unknown as ThreadNode;
+    const p = b("p", [], [b("A", [thread("A"), on(7), on(7)], [], "s1"), b("B", [on(8)], [], "s1")]);
+    expect(foldIds(p)).toEqual(["rail:s1", "merged:s1", "branch:s1:7", "branch:s1:8"]);
+  });
   test("a group that folds into one thread has no fold id", () => {
     expect(groupIds(lone("SHOP-1", [thread("SHOP-1")]))).toEqual([]);
   });
@@ -249,6 +255,24 @@ describe("foldIds", () => {
       "t-SHOP-1",
       "t-null",
     ]);
+  });
+});
+
+describe("branchCaption", () => {
+  const row = (key: string | undefined, held = false) => ({ t: { key, held } }) as unknown as RailRow;
+  test("names a shared key and counts the rows", () => {
+    expect(branchCaption([row("TIB-1"), row("TIB-1")])).toBe("⑂ TIB-1 · 2 more");
+  });
+  test("leaves the key out when the keys differ or are missing", () => {
+    expect(branchCaption([row("TIB-1"), row("TIB-2")])).toBe("⑂ 2 more");
+    expect(branchCaption([row(undefined), row(undefined)])).toBe("⑂ 2 more");
+  });
+  test("does not count held rows", () => {
+    expect(branchCaption([row("TIB-1"), row("TIB-1", true)])).toBe("⑂ TIB-1 · 1 more");
+  });
+  test("all held rows have no count", () => {
+    expect(branchCaption([row("TIB-1", true)])).toBe("⑂ TIB-1");
+    expect(branchCaption([row(undefined, true)])).toBe("⑂ more");
   });
 });
 
@@ -585,8 +609,12 @@ describe("branch rail", () => {
     br("n1", 300, { parent: 200, chain: 300, depth: 2, at: 2 }),
   ];
 
-  test("a closed chain folds into one branch pile at the fork, with its nested chain", () => {
-    expect(view([...mains, ...chain], { closed: [200] })).toEqual(["a", "b", "branch:v1 n1 v2", "c"]);
+  test("a closed chain folds only its own rows into one branch pile at the fork; the nested chain stays", () => {
+    expect(view([...mains, ...chain], { closed: [200] })).toEqual(["a", "b", "branch:v1 v2", "n1", "c"]);
+  });
+
+  test("two closed chains give two piles", () => {
+    expect(view([...mains, ...chain], { closed: [200, 300] })).toEqual(["a", "b", "branch:v1 v2", "branch:n1", "c"]);
   });
 
   test("a closed chain of held rows keeps its branch pile", () => {
@@ -643,6 +671,54 @@ describe("branch rail", () => {
     expect(mid[2]).toMatchObject({ depth: 1, above: true, below: true });
     const shut = railLines(railView(rows, { open: true, mergedOpen: true, closedChains: new Set([200]) }));
     expect(shut[1]).toMatchObject({ above: false, below: false, elbow: { dotted: true } });
+  });
+
+  test("railLines: a pile keeps the line to a nested chain; a fork line stops at the last fork", () => {
+    const ts = [
+      ...mains,
+      br("v1", 200, { parent: 102, chain: 200, at: 0 }),
+      br("v2", 201, { parent: 102, chain: 200, pos: 2, at: 1 }),
+      br("n1", 300, { parent: 200, chain: 300, depth: 2, at: 2 }),
+      br("m1", 400, { parent: 201, chain: 400, depth: 2, at: 3 }),
+    ];
+    const l = railLines(
+      railView(railRows([g(ts)]).rows, { open: true, mergedOpen: true, closedChains: new Set([200]) }),
+    );
+    expect(l[2]).toMatchObject({ depth: 1, below: true, belowDotted: true, elbow: { dotted: true } });
+    expect(l[3]).toMatchObject({
+      elbow: { dotted: true },
+      through: [
+        { col: 0, dotted: false },
+        { col: 1, dotted: true },
+      ],
+    });
+    expect(l[4]).toMatchObject({ elbow: { dotted: true }, through: [{ col: 0, dotted: false }] });
+  });
+
+  test("railLines: two chains on the last main row keep the main line through the first", () => {
+    const rows = railRows([
+      g([
+        ...mains,
+        br("v1", 200, { parent: 103, chain: 200, at: 0 }),
+        br("j1", 300, { kind: "joined", parent: 103, chain: 300, at: 1 }),
+      ]),
+    ]).rows;
+    const l = railLines(rows.map((row) => ({ kind: "row" as const, row })));
+    expect(l[3].through).toEqual([{ col: 0, dotted: false }]);
+    expect(l[4].through).toEqual([]);
+  });
+
+  test("railLines: a main row has a line below to a chain that follows a deeper chain", () => {
+    const rows = railRows([
+      g([
+        main("a", 1),
+        br("v1", 200, { parent: 101, chain: 200, at: 0 }),
+        br("n1", 300, { parent: 999, chain: 300, depth: 2, at: 1 }),
+      ]),
+    ]).rows;
+    const by = (id: string) => ({ kind: "row" as const, row: rows.find((r) => r.t.id === id)! });
+    const l = railLines([by("a"), by("n1"), by("v1")]);
+    expect(l[0].below).toBe(true);
   });
 
   test("railLines: a main row has a line below when only a branch follows it", () => {
