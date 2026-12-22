@@ -26,8 +26,8 @@ describe("postSend", () => {
   afterAll(() => spy.mockRestore());
 
   test("200 is ok", async () => {
-    spy.mockResolvedValue(new Response("{}"));
-    expect(await postSend("t", "m")).toEqual({ ok: true });
+    spy.mockResolvedValue(new Response('{"delivery":"answered"}'));
+    expect(await postSend("t", "m")).toEqual({ ok: true, delivery: "answered" });
   });
 
   test("502 body is the error", async () => {

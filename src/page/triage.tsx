@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 
 import { catchUpLines } from "../shared/desktop.ts";
 import { isRun, type RunItem } from "../shared/runs.ts";
-import type { CliStatus, SendError } from "../shared/send.ts";
+import type { CliStatus, Delivery, SendError } from "../shared/send.ts";
 import type { ThreadNode } from "../shared/tree.ts";
 import { AsksLabel, NoAsk } from "./catch-up-line.tsx";
 import { SEND_KEY } from "./find.tsx";
@@ -126,6 +126,7 @@ type CardProps = {
   upcoming: string[];
   onSkip: () => void;
   onFinish: (outcome: Outcome) => void;
+  onSent: (delivery: Delivery) => void;
   close: () => void;
   /** Set in the narrow drawer: the card turns compact and gets a fold button. */
   fold?: () => void;
@@ -162,7 +163,7 @@ function IconAction({
 }
 
 /** One card. Keyed by thread, so each thread starts with an empty draft and no error. */
-function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFinish, close, fold }: CardProps) {
+function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFinish, onSent, close, fold }: CardProps) {
   const compact = !!fold;
   const [draft, setDraft] = useState("");
   const [more, setMore] = useState(false);
@@ -188,7 +189,13 @@ function Card({ t, gone, pos, total, fresh, now, t3cli, upcoming, onSkip, onFini
     if (r.ok) onFinish(outcome);
     else setErr(r.err);
   };
-  const send = () => canSend && void run(() => postSend(t.id, draft), "sent");
+  const send = () =>
+    canSend &&
+    void run(async () => {
+      const r = await postSend(t.id, draft);
+      if (r.ok) onSent(r.delivery);
+      return r;
+    }, "sent");
   const settle = () => void run(() => postSettle(t.id, true), "settled");
   const snooze = (at: Date) => void run(() => postSnooze(t.id, at.toISOString()), "snoozed");
   const open = () => {
@@ -527,6 +534,7 @@ export function TriageCard({
   t3cli,
   close,
   endExtra,
+  onSent,
 }: {
   queue: (ThreadNode | RunItem)[];
   live: Map<string, ThreadNode | RunItem>;
@@ -534,6 +542,7 @@ export function TriageCard({
   t3cli: CliStatus | null;
   close: () => void;
   endExtra?: ReactNode;
+  onSent: (delivery: Delivery) => void;
 }) {
   const reveal = useContext(Reveal);
   const revealRef = useRef(reveal);
@@ -640,6 +649,7 @@ export function TriageCard({
           fold={fold}
           onSkip={() => setRound((r) => skip(r, t.id))}
           onFinish={(o) => setRound((r) => finish(r, t.id, o))}
+          onSent={onSent}
           close={close}
         />
       )

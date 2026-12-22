@@ -358,7 +358,7 @@ export function ViewToast({ text, undo, onClose }: { text: string; undo?: () => 
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
+      className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-md in-[body:has([data-triage-drawer])]:top-4 in-[body:has([data-triage-drawer])]:bottom-auto"
     >
       <span>{text}</span>
       {undo && (

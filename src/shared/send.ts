@@ -1,7 +1,7 @@
 /** Response types of the `/t3/*` send routes. */
 export type CliStatus = { available: boolean; path: string };
 
-export const DELIVERIES = ["started", "queued", "steered", "restarted"] as const;
+export const DELIVERIES = ["started", "queued", "steered", "restarted", "answered"] as const;
 
 export type Delivery = (typeof DELIVERIES)[number];
 
