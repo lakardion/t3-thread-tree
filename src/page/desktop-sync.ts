@@ -75,7 +75,7 @@ export function useDesktopSync(o: {
   const sentUpNext = useRef("");
   useEffect(() => {
     if (!window.desktopBridge || !tree) return;
-    const list = upNextList(tree.projects, queue, target, linear);
+    const list = upNextList(tree.projects, queue, target, linear, tree.projectIcons);
     const key = JSON.stringify(list);
     if (key === sentUpNext.current) return;
     sentUpNext.current = key;

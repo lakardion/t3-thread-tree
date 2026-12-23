@@ -1,6 +1,8 @@
 import { Ghost } from "lucide-react";
+import { createContext, useContext, useState } from "react";
 
-import { NO_PROJECT } from "../shared/tree.ts";
+import { PROJECT_HEX, PROJECT_ICON_COLORS, type ProjectColor } from "../shared/project-colors.ts";
+import { NO_PROJECT, type Tree } from "../shared/tree.ts";
 
 /** The project monogram and color rule of T3 Code, so a project has the same icon here as in T3. */
 const normalize = (projectName: string) => projectName.normalize("NFKC").trim();
@@ -18,28 +20,7 @@ function projectMonogram(projectName: string): string {
   return Array.from(`${first}${second}`.toUpperCase()).slice(0, 2).join("");
 }
 
-const PROJECT_ICON_COLORS = [
-  "gray",
-  "red",
-  "orange",
-  "amber",
-  "yellow",
-  "lime",
-  "green",
-  "emerald",
-  "teal",
-  "cyan",
-  "sky",
-  "blue",
-  "indigo",
-  "violet",
-  "purple",
-  "fuchsia",
-  "pink",
-  "rose",
-] as const;
-
-function projectColor(projectName: string): (typeof PROJECT_ICON_COLORS)[number] {
+function projectColor(projectName: string): ProjectColor {
   const seed = normalize(projectName).toLocaleLowerCase("en-US") || "project";
   let index = 0;
   for (const glyph of seed) {
@@ -48,37 +29,35 @@ function projectColor(projectName: string): (typeof PROJECT_ICON_COLORS)[number]
   return PROJECT_ICON_COLORS[index] ?? "blue";
 }
 
-/** Tailwind 500 shades. */
-const HEX: Record<(typeof PROJECT_ICON_COLORS)[number], string> = {
-  gray: "#6b7280",
-  red: "#ef4444",
-  orange: "#f97316",
-  amber: "#f59e0b",
-  yellow: "#eab308",
-  lime: "#84cc16",
-  green: "#22c55e",
-  emerald: "#10b981",
-  teal: "#14b8a6",
-  cyan: "#06b6d4",
-  sky: "#0ea5e9",
-  blue: "#3b82f6",
-  indigo: "#6366f1",
-  violet: "#8b5cf6",
-  purple: "#a855f7",
-  fuchsia: "#d946ef",
-  pink: "#ec4899",
-  rose: "#f43f5e",
-};
+/** T3 project id to icon URL, from the tree. */
+export const ProjectIcons = createContext<Tree["projectIcons"]>({});
 
-export function ProjectIcon({ name }: { name: string }) {
+/** The icon image of a project, else its name monogram. `src` wins over the image of `id`. */
+export function ProjectIcon({ name, id, src }: { name: string; id?: string; src?: string }) {
+  const icons = useContext(ProjectIcons);
+  const [failed, setFailed] = useState<string>();
   if (name === NO_PROJECT) return <Ghost aria-hidden className="size-4 shrink-0 text-muted-foreground" />;
+  const url = src ?? (id === undefined ? undefined : icons[id]);
+  if (url && url !== failed)
+    return (
+      <img
+        src={url}
+        alt=""
+        draggable={false}
+        className="size-4 shrink-0 rounded-[25%] object-contain"
+        onError={() => setFailed(url)}
+      />
+    );
   const text = projectMonogram(name);
   return (
     <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center">
       <svg
         viewBox="0 0 16 16"
         className="size-full overflow-hidden rounded-[25%] font-mono select-none"
-        style={{ color: HEX[projectColor(name)], backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)" }}
+        style={{
+          color: PROJECT_HEX[projectColor(name)],
+          backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)",
+        }}
       >
         <text
           x="8"
@@ -98,4 +77,4 @@ export function ProjectIcon({ name }: { name: string }) {
   );
 }
 
-export const projectHex = (projectName: string) => HEX[projectColor(projectName)];
+export const projectHex = (projectName: string) => PROJECT_HEX[projectColor(projectName)];

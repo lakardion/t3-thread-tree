@@ -10,6 +10,7 @@ import { isRun, type RunItem } from "../shared/runs.ts";
 import { BUSY, CATCH_UP, isIn, NEEDS_YOU, NOTIFY } from "../shared/status.ts";
 import { allThreads, bySince, type Group, type Status, type ThreadNode, type Tree } from "../shared/tree.ts";
 import { linearHref } from "./format.ts";
+import { groupProject } from "./graph-scope.ts";
 
 export type Counts = { needYou: number; working: number; yourTurn: number; stopped: number };
 
@@ -95,8 +96,15 @@ export const upNextList = (
   queue: (ThreadNode | RunItem)[],
   target: ThreadNode | RunItem | null,
   linear: Tree["linear"],
+  icons: Tree["projectIcons"] = {},
 ): UpNext => {
-  const projectOf = new Map(projects.flatMap((p) => allThreads(p).map((t) => [t.id, p.label] as const)));
+  const projectOf = new Map(projects.flatMap((p) => allThreads(p).map((t) => [t.id, p] as const)));
+  const iconOf = (t: ThreadNode) => {
+    const group = projectOf.get(t.id);
+    const id = t.t3Project?.id ?? (group && groupProject(group)?.id);
+    const icon = id === undefined ? undefined : icons[id];
+    return icon ? { icon } : {};
+  };
   return {
     rows: queue.flatMap((t): UpNext["rows"] =>
       isRun(t)
@@ -123,7 +131,8 @@ export const upNextList = (
                 phrase: t.phrase,
                 raw: t.raw,
                 since: t.since,
-                project: t.t3Project?.label ?? projectOf.get(t.id) ?? "",
+                project: t.t3Project?.label ?? projectOf.get(t.id)?.label ?? "",
+                ...iconOf(t),
                 key: t.key,
                 linearUrl: t.key ? linearHref(t.key, linear) : null,
                 ...lineOf(t),

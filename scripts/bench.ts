@@ -210,6 +210,7 @@ function inProcess(cfg: StressConfig) {
       workflowsEnabled: false,
       workflowsInstall: null,
       t3Origin: null,
+      projectIcons: {},
     };
     return JSON.stringify(tree);
   };

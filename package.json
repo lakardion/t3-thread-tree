@@ -35,6 +35,7 @@
     "cmdk": "^1.1.1",
     "lucide": "^1.72.0",
     "lucide-react": "^1.72.0",
+    "lucide-t3": "npm:lucide@0.564.0",
     "morphicons": "^2.0.2",
     "radix-ui": "^1.8.1",
     "react": "19",

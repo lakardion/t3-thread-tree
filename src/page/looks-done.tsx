@@ -148,7 +148,7 @@ function Body({
         <DialogDescription>Settle the checked threads. Uncheck a thread to keep it.</DialogDescription>
       </DialogHeader>
       <ul className="m-0 flex max-h-[60vh] list-none flex-col gap-1 overflow-auto p-0">
-        {rows.map(({ thread: t, reason, project }) => (
+        {rows.map(({ thread: t, reason, project, projectId }) => (
           <li key={t.id}>
             <label className="flex cursor-pointer items-start gap-2 rounded-md p-1.5 text-sm select-none hover:bg-accent">
               <input
@@ -171,7 +171,7 @@ function Body({
                   <span className="truncate">{t.title || t.id}</span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  <ProjectIcon name={project} />
+                  <ProjectIcon name={project} id={projectId} />
                   <span className="flex-none">{project}</span>
                   <span className="truncate">· {reasonText(reason)}</span>
                 </span>

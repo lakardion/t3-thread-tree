@@ -179,6 +179,7 @@ describe("notifyEvents", () => {
     workflowsEnabled: null,
     workflowsInstall: null,
     t3Origin: null,
+    projectIcons: {},
   });
   const base = (...pairs: [string, Status][]): NotifyMemory => ({
     threads: new Map<string, Status>(pairs),
@@ -476,6 +477,18 @@ describe("upNextList", () => {
       "backend",
     ]);
   });
+  test("a row has the icon of its p: group or of its t3Project", () => {
+    const at = "2026-11-12T09:00:00.000Z";
+    const tree = [
+      branch("p:one", [w("a", "needs-input", at)]),
+      branch("lp:x", [w("b", "needs-input", at, { t3Project: { id: "two", label: "two" } })]),
+    ];
+    const icons = { one: "/project-icon?id=one", two: "/project-icon?id=two" };
+    expect(upNextList(tree, openNextQueue(tree), null, null, icons).rows.map((r) => r.icon)).toEqual([
+      icons.one,
+      icons.two,
+    ]);
+  });
   test("sets the Linear URL only with Linear and a key", () => {
     expect(upNextList(projects, queue, null, linear).rows.map((r) => [r.key, r.linearUrl])).toEqual([
       ["ONE-1", "https://linear.app/acme/issue/ONE-1"],
@@ -523,6 +536,7 @@ describe("Catch-up on the payloads", () => {
       workflowsEnabled: null,
       workflowsInstall: null,
       t3Origin: null,
+      projectIcons: {},
     };
     const [e] = notifyEvents({ threads: new Map([["a", "working"]]), runs: null }, live).events;
     expect(e.kind === "thread" && e.catchUp).toEqual(line);
@@ -556,6 +570,7 @@ describe("releaseHeld", () => {
     workflowsEnabled: null,
     workflowsInstall: null,
     t3Origin: null,
+    projectIcons: {},
   });
   const node = (over: Partial<ThreadNode> = {}) => ({ ...thread("a", "needs-input"), ...over });
   const cu = (state: "queued" | "running" | "done" | "failed") => ({ state, pick: "claude" as const, did: "d" });

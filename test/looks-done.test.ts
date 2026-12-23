@@ -41,6 +41,14 @@ const ctx = { skip: [] as Skip[], now: NOW };
 const ids = (projects: Group[], c = ctx) => looksDone(projects, c).map((o) => o.thread.id);
 const offered = (t: ThreadNode, c = ctx) => ids([branch([t])], c).includes(t.id);
 
+describe("looksDone projectId", () => {
+  test("comes from the p: group or from t3Project", () => {
+    const [a, b] = [node(), node({ t3Project: { id: "t3", label: "T3" } })];
+    const offers = looksDone([branch([a], { id: "p:g" }), branch([b], { id: "lp:x" })], ctx);
+    expect(offers.map((o) => o.projectId)).toEqual(["g", "t3"]);
+  });
+});
+
 describe("looksDone candidates", () => {
   test("your-turn, done and idle qualify", () => {
     for (const status of ["your-turn", "done", "idle"] as const) expect(offered(node({ status }))).toBe(true);

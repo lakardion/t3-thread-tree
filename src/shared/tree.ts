@@ -220,6 +220,8 @@ export type Tree = {
   workflowsInstall: InstallState | null;
   /** The T3 web origin. Null until the first workflows snapshot. */
   t3Origin: string | null;
+  /** T3 project id to icon URL. No entry: the page draws the name monogram. */
+  projectIcons: Record<string, string>;
 };
 
 export type Linear = { workspace: string; teams: string[] };

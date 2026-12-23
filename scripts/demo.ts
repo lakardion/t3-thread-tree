@@ -8,6 +8,7 @@ import { buildLinearTree, buildTree, defaultRules, parseRules, prNode } from "..
 import { cliPath } from "../src/server/cli.ts";
 import { findRoutes } from "../src/server/find.ts";
 import { lastMessageRoutes } from "../src/server/last-message.ts";
+import { projectIcons } from "../src/server/project-icons.ts";
 import { runItems } from "../src/server/runs.ts";
 import { type CliRun, projectChoices, sendService } from "../src/server/send.ts";
 import { settleRoutes } from "../src/server/settle.ts";
@@ -519,8 +520,11 @@ const MAP_KEYS: Record<string, string> = {
   "prog-bill": "/wiki/billing-v2",
 };
 const projects = new Map<string, Project>([
-  ["storefront", { title: "storefront", repo: "acme/storefront" }],
-  ["api", { title: "api-gateway", repo: "acme/api-gateway" }],
+  [
+    "storefront",
+    { title: "storefront", repo: "acme/storefront", icon: { kind: "lucide", name: "shopping-bag", color: "emerald" } },
+  ],
+  ["api", { title: "api-gateway", repo: "acme/api-gateway", path: "/acme/api-gateway" }],
   ["docs", { title: "docs-site", repo: null }],
   ["scratch", { title: "No project", repo: null }],
   /** No thread uses it. The crash screen offers a thread in it. */
@@ -785,8 +789,20 @@ const INSTALLS: Record<string, InstallState> = {
   updated: { kind: "bundle", count: 5, kept: ["kept your file: review-pr.ts"], updated: "0.17.0" },
 };
 let workflowsInstall = INSTALLS[process.env.WF_INSTALL ?? ""] ?? INSTALLS.bundle;
-const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean, linearTree: boolean) =>
-  JSON.stringify({
+/** The `api` project has a favicon file; the others have none. */
+const icons = projectIcons({
+  fetch: async (cwd) =>
+    cwd === "/acme/api-gateway"
+      ? {
+          bytes: new Uint8Array(await Bun.file(join(dirname(import.meta.dir), "assets", "icon.svg")).arrayBuffer()),
+          type: "image/svg+xml",
+        }
+      : null,
+  onChange: () => pushes.forEach((push) => push()),
+});
+const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean, linearTree: boolean) => {
+  icons.sync(projects);
+  return JSON.stringify({
     conn: process.env.CONN ?? "up",
     lastUpdate: new Date(now).toISOString(),
     linear: { workspace: "acme", teams: ["SHOP"] },
@@ -807,7 +823,9 @@ const treeFor = (rules: RuleId[], labels: string[], wantsLinear: boolean, linear
     workflowsEnabled: process.env.WF_LABS !== "off",
     workflowsInstall,
     t3Origin: "http://127.0.0.1:3773",
+    projectIcons: icons.urls(),
   });
+};
 
 /** In-memory Local model config. `LOCAL` seeds it with that state; unset starts empty. */
 const LOCAL_STATES: readonly LocalState[] = ["ok", "down", "missing"];
@@ -1149,6 +1167,7 @@ const server = Bun.serve({
   routes: {
     "/": index,
     "/up-next": upNext,
+    ...icons.routes,
     "/models": { GET: async () => Response.json(await offered()) },
     "/local-model": async (req) => {
       if (req.method === "PUT") {

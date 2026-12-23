@@ -61,6 +61,7 @@ const tree = (projects: Group[], over: Partial<Tree> = {}): Tree => ({
   workflowsEnabled: false,
   workflowsInstall: null,
   t3Origin: null,
+  projectIcons: {},
   ...over,
 });
 /** Two projects with two key groups of two threads each. */

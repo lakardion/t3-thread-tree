@@ -21,7 +21,8 @@ export function projectOf(t: ThreadNode, group: Project | undefined): Project {
   return !p || p.label === p.id ? { id: NONE, label: NO_PROJECT } : p;
 }
 
-const groupProject = (g: Group): Project | undefined =>
+/** The T3 project of a `p:` group, else undefined. */
+export const groupProject = (g: Group): Project | undefined =>
   g.id.startsWith("p:") ? { id: g.id.slice(2), label: g.label } : undefined;
 
 /** The bands of a raw tree (the project tree or the Linear tree), with the graph members of each project. */

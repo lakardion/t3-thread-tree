@@ -132,6 +132,7 @@ import {
   stopLabel,
   stripKey,
 } from "./format.ts";
+import { groupProject } from "./graph-scope.ts";
 import { GroupingSection } from "./grouping.tsx";
 import { HeadNote, RowAge, closedText } from "./hover-facts.tsx";
 import { IconState } from "./icon-state.tsx";
@@ -191,7 +192,7 @@ import {
   type Rule,
 } from "./prefs.ts";
 import { PhaseContext, Presence, QuietContext, useMotion, usePhase, usePresence } from "./presence.tsx";
-import { ProjectIcon, projectHex } from "./project-icon.tsx";
+import { ProjectIcon, ProjectIcons, projectHex } from "./project-icon.tsx";
 import { PrototypeSwitcher } from "./prototype/switcher.tsx";
 import { ProviderIcon } from "./provider-icon.tsx";
 import { useQuietTip } from "./quiet-tip.ts";
@@ -1808,7 +1809,7 @@ const ThreadRow = memo(function ThreadRow({
               className={cn("flex-none max-narrow:border-transparent", !projectNames && "border-transparent")}
               title={projectNames ? t.t3Project.label : undefined}
             >
-              <ProjectTip name={t.t3Project.label} />
+              <ProjectTip name={t.t3Project.label} id={t.t3Project.id} />
               {projectNames && <span className="max-narrow:hidden">{t.t3Project.label}</span>}
             </Badge>
           )}
@@ -1990,14 +1991,14 @@ const NodeRow = memo(function NodeRow(p: ComponentProps<typeof ThreadRow>) {
 }, sameProps);
 
 /** The project icon, with the name as a tooltip while rows hide project names. */
-const ProjectTip = ({ name }: { name: string }) =>
+const ProjectTip = ({ name, id }: { name: string; id?: string }) =>
   useContext(ProjectNames) ? (
-    <ProjectIcon name={name} />
+    <ProjectIcon name={name} id={id} />
   ) : (
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="flex flex-none" role="img" aria-label={name}>
-          <ProjectIcon name={name} />
+          <ProjectIcon name={name} id={id} />
         </span>
       </TooltipTrigger>
       <TooltipContent>{name}</TooltipContent>
@@ -2012,7 +2013,7 @@ const ProjectColumn = ({ b }: { b: Group }) => {
       className={cn("flex min-w-0 flex-none items-center gap-1.5", names && "max-w-32")}
       title={names ? (b.repo ?? b.label) : undefined}
     >
-      <ProjectTip name={b.label} />
+      <ProjectTip name={b.label} id={groupProject(b)?.id} />
       {names && <span className="truncate text-xs text-muted-foreground max-narrow:hidden">{b.label}</span>}
     </span>
   );
@@ -2910,7 +2911,7 @@ const ProjectBlock = memo(function ProjectBlock({ b, closed, toggle, fold }: { b
             >
               <Chevron open={open} />
               {b.kind === "review" && <Eye className="size-3.5 flex-none text-review" aria-hidden />}
-              {!fallback && <ProjectIcon name={b.label} />}
+              {!fallback && <ProjectIcon name={b.label} id={groupProject(b)?.id} />}
               <span className="min-w-0 truncate text-[13px] font-semibold" title={b.repo ?? b.label}>
                 {b.label}
               </span>
@@ -4453,9 +4454,19 @@ const DevOverlay = process.env.NODE_ENV === "production" ? null : lazy(() => imp
 const container = document.getElementById("root")!;
 const root = import.meta.hot ? (import.meta.hot.data.root ??= createRoot(container)) : createRoot(container);
 watchErrors();
+
+const NO_ICONS = {};
+
+/** Gives the project icons of the live tree to the whole page. */
+function TreeIcons({ children }: { children: ReactNode }) {
+  return <ProjectIcons value={useTree(liveTree)?.projectIcons ?? NO_ICONS}>{children}</ProjectIcons>;
+}
+
 root.render(
   <CrashBoundary>
-    <App />
+    <TreeIcons>
+      <App />
+    </TreeIcons>
     <PrototypeSwitcher />
     {DevOverlay && (
       <Suspense fallback={null}>

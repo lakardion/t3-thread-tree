@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import * as v from "valibot";
 
+import { PROJECT_ICON_COLORS, type ProjectColor } from "../shared/project-colors.ts";
 import type { Conn, OpenComments, PrNode } from "../shared/tree.ts";
 
 export const USERDATA = process.env.T3_USERDATA ?? join(homedir(), ".t3", "userdata");
@@ -90,8 +91,17 @@ export type Thread = {
   workflowRun: { runId: string; workflow: string; step: string } | null;
 };
 
+/** The `projectIcon` of a T3 project. */
+export type ProjectIcon =
+  | { kind: "lucide"; name: string; color: ProjectColor }
+  | { kind: "emoji"; emoji: string }
+  | { kind: "monogram"; text: string; color: ProjectColor };
+
 /** `path` is the project's workspace root. */
-export type Project = { title: string; repo: string | null; path?: string };
+export type Project = { title: string; repo: string | null; path?: string; icon?: ProjectIcon; faviconPath?: string };
+
+/** An icon file: its bytes and `Content-Type`. */
+export type IconImage = { bytes: Uint8Array<ArrayBuffer>; type: string };
 
 /** The fields of `WorkflowRunsSnapshot` that the app reads. */
 export type RunsSnapshot = {
@@ -325,17 +335,48 @@ const ThreadSchema = v.pipe(
   })),
 );
 
+const IconText = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+const IconColor = v.picklist(PROJECT_ICON_COLORS);
+const IconSchema = v.fallback(
+  v.nullable(
+    v.variant("kind", [
+      v.object({ kind: v.literal("lucide"), name: IconText, color: IconColor }),
+      v.object({ kind: v.literal("emoji"), emoji: IconText }),
+      v.object({ kind: v.literal("monogram"), text: IconText, color: IconColor }),
+    ]),
+  ),
+  null,
+);
+
 /** A project as `[id, project]`; `repo` is `owner/name` from `repositoryIdentity`, or null when a part is absent. */
 const ProjectSchema = v.pipe(
-  v.object({ id: NonEmpty, title: S, workspaceRoot: S, repositoryIdentity: obj({ owner: S, name: S }) }),
-  v.transform(({ id, title, workspaceRoot, repositoryIdentity: { owner, name } }): [string, Project] => [
-    id,
-    {
-      title: title ?? id,
-      repo: owner && name ? `${owner}/${name}` : null,
-      ...(workspaceRoot && { path: workspaceRoot }),
-    },
-  ]),
+  v.object({
+    id: NonEmpty,
+    title: S,
+    workspaceRoot: S,
+    repositoryIdentity: obj({ owner: S, name: S }),
+    projectIcon: IconSchema,
+    faviconPath: S,
+  }),
+  v.transform(
+    ({
+      id,
+      title,
+      workspaceRoot,
+      repositoryIdentity: { owner, name },
+      projectIcon,
+      faviconPath,
+    }): [string, Project] => [
+      id,
+      {
+        title: title ?? id,
+        repo: owner && name ? `${owner}/${name}` : null,
+        ...(workspaceRoot && { path: workspaceRoot }),
+        ...(projectIcon && { icon: projectIcon }),
+        ...(faviconPath && { faviconPath }),
+      },
+    ],
+  ),
 );
 
 /** One shell stream item as an event. Archived items map to removals: the app never shows them. */
@@ -633,6 +674,14 @@ const readOrigin = async (): Promise<string | null> => {
   }
 };
 
+/** The image of a favicon answer. Null for a 404 or a body that is not an image; any other failed status throws. */
+export async function readIcon(res: Response): Promise<IconImage | null> {
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`favicon ${res.status}`);
+  const type = res.headers.get("content-type") ?? "";
+  return type.startsWith("image/") ? { bytes: new Uint8Array(await res.arrayBuffer()), type } : null;
+}
+
 /** Id of the `workflows.subscribe` request. The unary calls count up from 2. */
 const RUNS_ID = "w";
 
@@ -790,6 +839,18 @@ export function connectShell(opts: {
     /** The PRs of one project that match `query`, any state. */
     list: async (projectId: string, query: string) =>
       decodeListResult(await request("pullRequests.list", { state: "all", projectId, query })),
+    /** The favicon file of a project folder, or null when T3 has none. */
+    async projectFavicon(cwd: string): Promise<IconImage | null> {
+      const { relativeUrl } = v.parse(
+        obj({ relativeUrl: S }),
+        await request("assets.createUrl", { resource: { _tag: "project-favicon", cwd } }),
+      );
+      if (!relativeUrl?.startsWith("/api/assets/")) return null;
+      const origin = await readOrigin();
+      if (!origin) throw new Error("T3 is not connected");
+      /** The URL is signed, so the call sends no token. */
+      return readIcon(await fetch(`${origin}${relativeUrl}`, { signal: AbortSignal.timeout(30_000) }));
+    },
     /** The archived threads, which the shell stream leaves out. */
     archived: async (): Promise<Thread[]> =>
       v.parse(obj({ threads: listOf(ThreadSchema) }), await request("orchestration.getArchivedShellSnapshot", {}))
