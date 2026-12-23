@@ -1,5 +1,6 @@
 import { BUSY } from "../shared/status.ts";
 import { allThreads, flat, type Group, type Conn, type Status, type ThreadNode } from "../shared/tree.ts";
+import { groupProject } from "./graph-scope.ts";
 
 export const SKIP_KEY = "thread-tree:looks-done-skip";
 
@@ -13,7 +14,7 @@ export type Reason = { kind: "prs"; n: number; merged: boolean } | { kind: "catc
 /** A thread that the user kept. It stays out of the offer until its `lastRun` changes. */
 export type Skip = { id: string; lastRun: string | null };
 
-export type Offer = { thread: ThreadNode; reason: Reason; project: string };
+export type Offer = { thread: ThreadNode; reason: Reason; project: string; projectId?: string };
 
 function reasonOf(t: ThreadNode): Reason | null {
   if (t.prs.length > 0 && t.prs.every((p) => p.state === "merged" || p.state === "closed"))
@@ -40,7 +41,10 @@ export function looksDone(projects: Group[], { skip, now }: { skip: Skip[]; now:
         now - Date.parse(thread.lastRun) > AGE &&
         !thread.detail.pinned &&
         !skip.some((s) => s.id === thread.id && s.lastRun === thread.lastRun);
-      return ok ? [{ thread, reason, project: thread.t3Project?.label ?? p.label }] : [];
+      const projectId = thread.t3Project?.id ?? groupProject(p)?.id;
+      return ok
+        ? [{ thread, reason, project: thread.t3Project?.label ?? p.label, ...(projectId && { projectId }) }]
+        : [];
     }),
   );
 }

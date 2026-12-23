@@ -81,6 +81,7 @@ export const UpNextList = v.object({
         project: v.string(),
         key: v.nullable(v.string()),
         linearUrl: v.nullable(v.string()),
+        icon: v.optional(v.string()),
         catchUp: CatchUpLine,
       }),
     ),

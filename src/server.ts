@@ -37,6 +37,7 @@ import {
 } from "./server/model.ts";
 import { gitRoot, lineageMembers, memberLink, prGraph, prGraphRoutes, type GraphCtx } from "./server/pr-graph.ts";
 import { prStore } from "./server/pr-store.ts";
+import { projectIcons } from "./server/project-icons.ts";
 import { publisher } from "./server/publisher.ts";
 import { runItems } from "./server/runs.ts";
 import { projectChoices, sendService } from "./server/send.ts";
@@ -261,6 +262,7 @@ const treeFor = (
   workflowsEnabled,
   workflowsInstall,
   t3Origin: runsOrigin ?? null,
+  projectIcons: icons.urls(),
   projects: (linearTree ? buildLinearTree : buildTree)(
     {
       threads: threads.values(),
@@ -309,6 +311,8 @@ const commentStore = prStore<OpenComments | null>({
   empty: null,
   onChange: () => changed(),
 });
+
+const icons = projectIcons({ fetch: (cwd) => shell.projectFavicon(cwd), onChange: () => changed() });
 
 const linearSource = linearStore({ fetch: fetchLinear, every: 600_000, onChange: () => changed() });
 
@@ -436,6 +440,7 @@ const pub = publisher<Cfg, Topology, Tree>({
     resolveSpawners();
     store.sync(threads.values(), views.size > 0);
     commentStore.sync(threads.values(), views.size > 0);
+    icons.sync(projects);
     syncLinear();
     if (gotSnapshot) syncLinks();
     return stackTopology(threads.values(), links);
@@ -659,6 +664,7 @@ const server = Bun.serve({
     "/api/retouche/*": { GET: retoucheGet, POST: retouchePost },
     "/models": { GET: async () => Response.json(await models.offered()) },
     ...send.routes,
+    ...icons.routes,
     ...localModelRoutes(localModelFile),
     ...viewsRoutes(viewsFile),
     ...pickRoutes(pickFile, () => {

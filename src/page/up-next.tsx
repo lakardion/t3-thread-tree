@@ -188,7 +188,7 @@ function Row({ row, target, now }: { row: UpNextRow; target: boolean; now: numbe
           <span className="max-w-24 flex-none truncate text-[11px] text-muted-foreground">{row.project}</span>
         ) : (
           <span className="flex-none" aria-label={row.project}>
-            <ProjectIcon name={row.project} />
+            <ProjectIcon name={row.project} src={row.icon} />
           </span>
         )}
         {row.key &&

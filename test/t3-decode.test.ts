@@ -11,6 +11,7 @@ import {
   decodeRunSteps,
   decodeRunsSnapshot,
   decodeThread,
+  readIcon,
   tilde,
   type StreamEvent,
   type Thread,
@@ -374,6 +375,42 @@ describe("tilde", () => {
     expect(tilde("/home/u/w", "/home/u", false)).toBe("~/w");
     expect(tilde("/Home/u/w", "/home/u", false)).toBe("/Home/u/w");
     expect(tilde("/home/u\\w", "/home/u", false)).toBe("/home/u\\w");
+  });
+});
+
+describe("project icons", () => {
+  const project = (extra: object) =>
+    decodeItem({ kind: "project.updated", project: { id: "p", title: "t", ...extra } }) as Extract<
+      StreamEvent,
+      { kind: "project" }
+    >;
+  test.each([
+    { kind: "lucide", name: "code", color: "red" },
+    { kind: "emoji", emoji: "x" },
+    { kind: "monogram", text: "AB", color: "blue" },
+  ])("keeps a $kind icon and the favicon path", (icon) => {
+    expect(project({ projectIcon: icon, faviconPath: "f.ico" }).project).toEqual({
+      title: "t",
+      repo: null,
+      icon,
+      faviconPath: "f.ico",
+    });
+  });
+  test("an unknown kind and a bad color drop only the icon", () => {
+    for (const icon of [{ kind: "x" }, { kind: "lucide", name: "code", color: "pink2" }])
+      expect(project({ projectIcon: icon, faviconPath: "f" }).project).toEqual({
+        title: "t",
+        repo: null,
+        faviconPath: "f",
+      });
+  });
+  test("readIcon takes an image, drops a 404 and a non-image, and throws on 500", async () => {
+    const res = (body: string, status: number, type: string) =>
+      new Response(body, { status, headers: { "content-type": type } });
+    expect((await readIcon(res("ab", 200, "image/png")))?.type).toBe("image/png");
+    expect(await readIcon(res("", 404, "text/plain"))).toBeNull();
+    expect(await readIcon(res("x", 200, "text/plain"))).toBeNull();
+    expect(await readIcon(res("", 500, "text/plain")).catch((e: Error) => e.message)).toBe("favicon 500");
   });
 });
 

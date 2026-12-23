@@ -597,7 +597,6 @@ function ScopePicker({
   const p = projects.find((x) => `project:${x.id}` === scope);
   const m = maps.find((x) => `map:${x.key}` === scope);
   const l = lineages.find((x) => `lineage:${x.head.id}` === scope);
-  const icon = p?.label;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -613,7 +612,7 @@ function ScopePicker({
           className="w-56 justify-between"
         >
           <span className="flex min-w-0 items-center gap-1.5">
-            {icon && <ProjectIcon name={icon} />}
+            {p && <ProjectIcon name={p.label} id={p.id} />}
             {m && <MapIcon className="size-3.5 flex-none text-amber-600 dark:text-amber-400" aria-hidden />}
             {l && <Network className="size-3.5 flex-none text-muted-foreground" aria-hidden />}
             <span className="truncate">{p?.label ?? m?.name ?? l?.name ?? "All projects"}</span>
@@ -660,7 +659,7 @@ function ScopePicker({
                   keywords={[x.label]}
                   onSelect={() => pick(`project:${x.id}`)}
                 >
-                  <ProjectIcon name={x.label} />
+                  <ProjectIcon name={x.label} id={x.id} />
                   {x.label} <span className="text-muted-foreground">· {x.prs}</span>
                   {mark(`project:${x.id}`)}
                 </CommandItem>
@@ -1014,7 +1013,7 @@ export function PrGraphDialog({
                     <section key={b.id} className={cn(i < shown.length - 1 && "border-b border-dashed")}>
                       <div className="sticky top-0 left-0 z-20 flex w-fit items-baseline gap-2 rounded-br-md bg-background/85 px-4 pt-3 pb-1 text-xs backdrop-blur">
                         <span className="flex items-center gap-1.5 self-center font-semibold text-foreground">
-                          <ProjectIcon name={b.label} /> {b.label}
+                          <ProjectIcon name={b.label} id={b.id} /> {b.label}
                         </span>
                         {b.graph.nodes[0] && (
                           <span className="font-mono text-muted-foreground">{b.graph.nodes[0].repository}</span>
