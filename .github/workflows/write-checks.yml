@@ -1,0 +1,13 @@
+name: Write checks (scratch)
+on:
+  pull_request:
+    branches: [write-checks-base]
+jobs:
+  fast-fail:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  slow:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 150
