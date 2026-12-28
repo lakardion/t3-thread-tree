@@ -115,7 +115,7 @@ describe("matchUnits", () => {
     expect(units[0]).toMatchObject({
       root: 0,
       joined: [1],
-      branches: [{ kind: "joined", parent: 2, prs: [20, 21], depth: 1, fork: 1 }],
+      branches: [{ kind: "joined", parent: 2, prs: [20, 21], depth: 1, fork: 1, si: 1 }],
       threads: ["g20", "g21"],
     });
   });

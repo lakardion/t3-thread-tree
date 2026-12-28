@@ -100,6 +100,18 @@ export const isMergedRow = (r: RailRow): boolean => !r.n && r.t.prs[0]?.state ==
 /** The rows of one branch chain. */
 export const chainRows = (rows: RailRow[], chain: number): RailRow[] => rows.filter((r) => r.t.branch?.chain === chain);
 
+/** The PRs of a chain in chain order, each once: the first PR of a row with a place in it, and each other PR in the stack that the chain names. */
+export const chainPrs = (rows: RailRow[], chain: number): PrNode[] => [
+  ...new Map(
+    chainRows(rows, chain).flatMap(({ t }) => {
+      const { pos, number } = t.branch!;
+      return t.prs
+        .filter((p, i) => (i === 0 && pos !== null) || (i > 0 && number !== undefined && p.stack?.number === number))
+        .map((p) => [p.n, p] as const);
+    }),
+  ).values(),
+];
+
 export type RailItem =
   | { kind: "row"; row: RailRow }
   | { kind: "pile"; what: "merged" | "branch" | "more"; rows: RailRow[] };
@@ -155,6 +167,20 @@ export function railView(
   }
   /** A merged or more pile of held rows has nothing to count. A branch pile stays: it reopens its chain. */
   return items.filter((i) => i.kind === "row" || i.what === "branch" || !i.rows.every((r) => r.t.held));
+}
+
+/** The thread ids that show the stack number of their joined stack: the first row item of each chain. */
+export function numberRows(items: RailItem[]): Set<string> {
+  const seen = new Set<number>();
+  const ids = new Set<string>();
+  for (const it of items) {
+    if (it.kind !== "row") continue;
+    const b = it.row.t.branch;
+    if (!b || seen.has(b.chain)) continue;
+    seen.add(b.chain);
+    if (b.number) ids.add(it.row.t.id);
+  }
+  return ids;
 }
 
 export type RailLines = {

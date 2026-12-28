@@ -111,6 +111,7 @@ import {
   ago,
   agoAt,
   branchCaption,
+  chainPrs,
   chainRows,
   folded,
   foldIds,
@@ -120,6 +121,7 @@ import {
   isMergedStop,
   labelPill,
   linearHref,
+  numberRows,
   prTone,
   railLines,
   type RailItem,
@@ -1694,8 +1696,13 @@ const ThreadRow = memo(function ThreadRow({
   handle,
   pin,
   graph,
+  stackNumber,
+  stackPrs,
 }: {
   t: ThreadNode;
+  /** The stack number of the joined stack that starts at this row, with the PRs it covers. */
+  stackNumber?: number;
+  stackPrs?: PrNode[];
   /** The node whose block gives the row time. Defaults to the row. */
   block?: ThreadNode;
   chip?: string;
@@ -1860,6 +1867,13 @@ const ThreadRow = memo(function ThreadRow({
                   <Layers role="img" aria-label={noPrLabel} />
                 </Badge>
               ))}
+            {stackNumber && (
+              <StackNumber
+                number={stackNumber}
+                prs={stackPrs ?? []}
+                className="max-narrow:hidden pointer-coarse:[&>button]:min-h-0"
+              />
+            )}
             {t.branch && <BranchChip b={t.branch} />}
             <LabelPill t={t} />
             {t.prs.slice(0, 2).map((p, i) => (
@@ -1924,7 +1938,11 @@ function BranchChip({ b }: { b: NonNullable<ThreadNode["branch"]> }) {
       variant="quiet"
       size="chip"
       className={cn("font-mono", virtual && "border-dashed")}
-      title={`${virtual ? "Virtual" : "Joined"} stack${place && ` ${b.pos} of ${b.total}`}, on #${b.parent}`}
+      title={
+        b.number
+          ? `Joined stack ${b.number}${place && ` · ${b.pos} of ${b.total}`}, on #${b.parent}`
+          : `${virtual ? "Virtual" : "Joined"} stack${place && ` ${b.pos} of ${b.total}`}, on #${b.parent}`
+      }
     >
       {`${virtual ? "⑂" : "⧉"}${place && ` ${place}`} on #${b.parent}`}
     </Badge>
@@ -2452,6 +2470,37 @@ const STOP_TIERS = [
   { cap: 8, show: "hidden @min-wide/rail:inline-flex", only: "hidden @min-wide/rail:inline-flex" },
 ];
 
+/** The number chip of a stack: copies the number. Its Chip menu and Auto-merge mark cover `prs`. */
+function StackNumber({ number, prs, className }: { number: number; prs: PrNode[]; className?: string }) {
+  const pointerMenu = useContext(PointerMenu);
+  const lastCopy = useRef(0);
+  const autoMerge = prs.flatMap((p) => (p.autoMerge ? [p.n] : []));
+  const copy = () => {
+    if (Date.now() - lastCopy.current < 1000) return;
+    lastCopy.current = Date.now();
+    pointerMenu.copy(String(number), `stack #${number}`);
+  };
+  return (
+    <span className={cn("relative inline-flex", className)}>
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+        title={
+          autoMerge.length > 0
+            ? `Copy stack number · auto-merge on for ${autoMerge.map((n) => `#${n}`).join(", ")}`
+            : "Copy stack number"
+        }
+        onClick={copy}
+        onContextMenu={(e) => pointerMenu.open(e, stackMenu(number, prs))}
+      >
+        <Layers className="size-3" aria-hidden />
+        {number}
+      </button>
+      {autoMerge.length > 0 && <AutoMergeMark className="-top-[3px] -left-[3px]" />}
+    </span>
+  );
+}
+
 /**
  * One PR stack. The header is a line of stops from the base to the top PR; the body lists the
  * threads on a numbered line, one number per PR. Both are colored by PR state.
@@ -2469,14 +2518,8 @@ const StackRail = memo(function StackRail({
   className,
   pinId,
 }: { run: Group[]; sort?: Sort; flat?: boolean; project?: Group; className?: string; pinId?: string } & Fold) {
-  const { id, total, base, number } = run[0].stack!;
+  const { id, total, base, number, chain: numberChain } = run[0].stack!;
   const pointerMenu = useContext(PointerMenu);
-  const lastCopy = useRef(0);
-  const copy = () => {
-    if (Date.now() - lastCopy.current < 1000) return;
-    lastCopy.current = Date.now();
-    pointerMenu.copy(String(number), `stack #${number}`);
-  };
   const open = !closed.has(`rail:${id}`);
   const { stops, rows: allRows } = railRows(run);
   const section = useContext(Section);
@@ -2495,7 +2538,6 @@ const StackRail = memo(function StackRail({
     .filter(isMergedStop)
     .reduce((a, s) => ({ v: a.v + (s.tally?.v ?? 0), g: a.g + (s.tally?.g ?? 0) }), { v: 0, g: 0 });
   const openStops = stops.filter((s) => !isMergedStop(s));
-  const autoMerge = openStops.flatMap((s) => (s.p?.autoMerge ? [s.p.n] : []));
   const closedChains = new Set(
     rows.flatMap((r) => (r.t.branch && closed.has(`branch:${id}:${r.t.branch.chain}`) ? [r.t.branch.chain] : [])),
   );
@@ -2511,6 +2553,8 @@ const StackRail = memo(function StackRail({
   const projectPath = project?.path ?? rowProject;
   const edge = useContext(ProjectEdges) ? project : undefined;
   const stopPrs = stops.flatMap((s) => s.p ?? []);
+  const numberPrs = numberChain === undefined ? stopPrs : chainPrs(allRows, numberChain);
+  const numbers = numberRows(view);
   const start = stackPoint(stopPrs);
   const fit = useFit(start);
   const render = (ref: RefFn, handleRef?: RefFn) => (
@@ -2630,25 +2674,7 @@ const StackRail = memo(function StackRail({
                 {hiddenCount} other {hiddenCount === 1 ? "thread" : "threads"}
               </button>
             )}
-            {number && (
-              <span className="relative inline-flex">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 rounded-full border px-2 py-px font-mono text-[11px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-                  title={
-                    autoMerge.length > 0
-                      ? `Copy stack number · auto-merge on for ${autoMerge.map((n) => `#${n}`).join(", ")}`
-                      : "Copy stack number"
-                  }
-                  onClick={copy}
-                  onContextMenu={(e) => pointerMenu.open(e, stackMenu(number, stopPrs))}
-                >
-                  <Layers className="size-3" aria-hidden />
-                  {number}
-                </button>
-                {autoMerge.length > 0 && <AutoMergeMark className="-top-[3px] -left-[3px]" />}
-              </span>
-            )}
+            {number && <StackNumber number={number} prs={numberPrs} />}
             <span className="flex flex-none items-center gap-1.5">
               <RowMenu stop={`rail:${id}`} className={ROW_BUTTON} pin={rowPin("rail", pinId)}>
                 {/** RowMenu counts its children, and StartItem renders null when no workflow fits. */}
@@ -2723,7 +2749,13 @@ const StackRail = memo(function StackRail({
                         />
                       </span>
                       <ul className="m-0 list-none p-0">
-                        <ThreadRow t={r.t} chip={r.chip} inStack />
+                        <ThreadRow
+                          t={r.t}
+                          chip={r.chip}
+                          inStack
+                          stackNumber={numbers.has(r.t.id) ? r.t.branch!.number : undefined}
+                          stackPrs={numbers.has(r.t.id) ? chainPrs(allRows, chain) : undefined}
+                        />
                       </ul>
                     </RailLi>
                   );

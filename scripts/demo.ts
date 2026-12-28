@@ -442,6 +442,42 @@ threads.push(
   t("SHOP-505 · Balance audit log", { prs: giftPr(9651, 9602) }),
   t("SHOP-506 · Gift card reports: export", { prs: giftStack(99, [9661, 9662], 9612, 9661) }),
 );
+/**
+ * A unit whose parent gh stack (number 101) is merged, with joined stacks 102 and 103 in a chain.
+ * The header shows 102, the lowest joined stack with an open PR.
+ */
+const vaultStack = (
+  number: number,
+  slots: number[],
+  on: number | null,
+  n: number,
+  state: string,
+  over: Partial<Pr> = {},
+) => {
+  const i = slots.indexOf(n);
+  return [
+    pr(n, "created", state, {
+      head: `vault-${n}`,
+      base: i ? `vault-${slots[i - 1]}` : on === null ? "main" : `vault-${on}`,
+      stackBase: on === null ? "main" : `vault-${on}`,
+      stackNumber: number,
+      stackLayers: state === "merged" ? [] : slots,
+      stackSlots: slots,
+      ...over,
+    }),
+    ...slots.filter((x) => x !== n).map((x) => pr(x, "stack", state)),
+  ];
+};
+threads.push(
+  t("SHOP-521 · Vault: key rotation", { prs: vaultStack(101, [9701, 9702], null, 9701, "merged") }),
+  t("SHOP-521 · Vault: audit trail", { prs: vaultStack(101, [9701, 9702], null, 9702, "merged") }),
+  t("SHOP-522 · Vault: access rules", {
+    prs: vaultStack(102, [9703, 9704], 9702, 9703, "open", { checks: "passing" }),
+  }),
+  t("SHOP-522 · Vault: admin screen", { prs: vaultStack(102, [9703, 9704], 9702, 9704, "open") }),
+  t("SHOP-523 · Vault: exports", { prs: vaultStack(103, [9705, 9706], 9704, 9705, "open") }),
+  t("SHOP-523 · Vault: schedules", { prs: vaultStack(103, [9705, 9706], 9704, 9706, "open", { draft: true }) }),
+);
 /** Step threads of the fake runs. They show only under their run. */
 const stepThread = (id: string, runId: string, name: string, title: string, over: Partial<Thread> = {}) =>
   t(title, { id, workflowRun: { runId, workflow: "ship-issue", step: name }, ...over });

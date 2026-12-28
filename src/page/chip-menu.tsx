@@ -222,7 +222,7 @@ export const issueMenu = (issue: string, href: string | null): MenuSpec => ({
   items: <IssueItems issue={issue} href={href} />,
 });
 
-/** The Chip menu of a stack number. `prs` are the PRs of the stops, bottom first. */
+/** The Chip menu of a stack number. `prs` are the PRs of the stack that the chip names, bottom first. */
 export const stackMenu = (number: number, prs: PrNode[]): MenuSpec => ({
   label: `PR stack #${number} actions`,
   items: <StackItems number={number} prs={prs} />,

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ago,
   branchCaption,
+  chainPrs,
   folded,
   foldIds,
   shortDate,
@@ -11,6 +12,7 @@ import {
   ink,
   labelPill,
   linearHref,
+  numberRows,
   ownPos,
   phraseWith,
   prTone,
@@ -501,6 +503,7 @@ describe("branch rail", () => {
     chain: number;
     depth?: number;
     at: number;
+    number?: number;
   };
   const br = (id: string, n: number, b: B) =>
     ({
@@ -738,5 +741,49 @@ describe("branch rail", () => {
     const l = railLines(rows.map((row) => ({ kind: "row" as const, row })));
     expect(l[0].below).toBe(true);
     expect(l[1]).toMatchObject({ elbow: { dotted: true }, below: false });
+  });
+
+  describe("stack number", () => {
+    const joined = (id: string, n: number, pos: number | null, on = 200) =>
+      br(id, n, { kind: "joined", parent: 102, chain: on, pos, at: n, number: 2 });
+    const ts = [...mains, joined("v1", 200, 1), joined("v2", 201, 2), joined("v3", 202, 3)];
+    const numbered = (threads: ThreadNode[], o: Parameters<typeof railView>[1]) => [
+      ...numberRows(railView(railRows([g(threads)]).rows, o)),
+    ];
+    const open = { open: true, mergedOpen: true };
+
+    test("chainPrs gives the first PR of each placed row once, in chain order", () => {
+      const rows = railRows([
+        g([...ts.slice(0, 4), joined("v2b", 201, 2), joined("lost", 300, null), joined("other", 400, 1, 400)]),
+      ]).rows;
+      expect(chainPrs(rows, 200).map((p) => p.n)).toEqual([200, 201]);
+    });
+
+    test("chainPrs adds the other PRs a thread owns in the joined stack", () => {
+      const own = joined("v1", 200, 1) as unknown as { prs: object[] };
+      own.prs.push({ n: 210, stack: { number: 2 } }, { n: 211, stack: { number: 9 } });
+      const rows = railRows([g([...mains, own as unknown as ThreadNode, joined("v2", 201, 2)])]).rows;
+      expect(chainPrs(rows, 200).map((p) => p.n)).toEqual([200, 210, 201]);
+    });
+
+    test("numberRows: the first row of an open chain", () => {
+      expect(numbered(ts, open)).toEqual(["v1"]);
+    });
+
+    test("numberRows: a chain with no number has none", () => {
+      expect(numbered([...mains, br("v1", 200, { parent: 102, chain: 200, at: 0 })], open)).toEqual([]);
+    });
+
+    test("numberRows: a chain folded to a branch pile has none", () => {
+      expect(numbered(ts, { ...open, closedChains: new Set([200]) })).toEqual([]);
+    });
+
+    test("numberRows: a chain with its merged rows piled gives the next row", () => {
+      expect(numbered([...mains, done(ts[3]), ...ts.slice(4)], { open: true, mergedOpen: false })).toEqual(["v2"]);
+    });
+
+    test("numberRows: a closed rail has none", () => {
+      expect(numbered(ts, { open: false, mergedOpen: true })).toEqual([]);
+    });
   });
 });

@@ -470,7 +470,7 @@ The Comment pip is an 8 px circle in `--status-needs-input` on the top-right cor
 
 The Auto-merge mark is an outline `Zap` icon, 12 px (`size-3`), in `amber-500` with no fill, on the top-left corner of the chip. Its stroke is 1.75 and a halo of two 1 px shadows in the page color cuts it from the chip border. The mark takes no room and ignores the pointer. The chip link title ends with "auto-merge on".
 
-The stack number chip in the stack rail header is the `Layers` icon (12 px) and the number, for example "87", in a pill. It shows the same mark when an open PR of the stack has auto-merge on, 3 px out from the top-left corner so the bolt sits on the round border. The chip title becomes "Copy stack number · auto-merge on for #2101, #2102".
+The stack number chip in the stack rail header is the `Layers` icon (12 px) and the number, for example "87", in a pill. It shows the same mark when an open PR of the stack has auto-merge on, 3 px out from the top-left corner so the bolt sits on the round border. The chip title becomes "Copy stack number · auto-merge on for #2101, #2102". The first row of each joined stack on a rail shows the same chip before its branch chip, hidden below the `narrow` breakpoint, with no touch height so the row keeps its size.
 
 A draft keeps the muted text. Blue is `--status-working-fg`, the open tone of the stack rail. Green stays for approved and passing marks. An absent value shows no mark. Each mark has a `title` with its meaning.
 

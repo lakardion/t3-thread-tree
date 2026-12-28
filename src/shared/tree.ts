@@ -130,6 +130,8 @@ export type ThreadNode = {
     chain: number;
     depth: number;
     at: number;
+    /** The GitHub number of a joined stack. */
+    number?: number;
   };
   prs: PrNode[];
   detail: Detail;
@@ -174,7 +176,14 @@ export type Group = {
   /** Project groups only: the workspace root. */
   path?: string;
   /** Groups in a PR stack. Adjacent groups with the same `id` share one rail. */
-  stack?: { id: string; total: number; base: string | null; number?: number };
+  stack?: {
+    id: string;
+    total: number;
+    base: string | null;
+    number?: number;
+    /** Set when `number` is the number of a joined stack: the `chain` of its branch. */
+    chain?: number;
+  };
   /** Top-level and milestone groups of the Linear tree. `url`: project link. `date`: milestone target date. */
   linear?: { url?: string; date?: string | null };
   groups: Group[];

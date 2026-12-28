@@ -754,6 +754,7 @@ GitHub changes the base of a nested PR when the branch of its parent PR is delet
 
 - **Branch rail.** A virtual or joined stack shows under the row of its parent PR, 20 px in for each depth. A curved elbow joins it to the parent column. A dotted line marks a virtual link only. A joined stack uses a solid line. A branch on a merged parent PR stays under that row.
 - **Chip.** A virtual stack row shows a dashed chip with its place in its chain and its parent PR, for example `⑂ 1/2 on #102`. A joined stack row shows a solid chip, for example `⧉ 1/2 on #104`. The chip shows on every rail, the small stack rail of a Lineage group included. Main rail rows keep the look of today, and their `⧉ n/m` counts only the parent gh stack PRs.
+- **Stack number.** The header shows the number of the parent gh stack while it has an open PR. When all its PRs are merged or closed, it shows the number of the lowest joined stack with an open PR (depth, then fork, then first PR), or the parent number when none has. The first shown row of each joined stack shows the same number chip, with the same copy, Chip menu and Auto-merge mark. The row chip is hidden below the `narrow` breakpoint. The chip title of a joined row names its stack, for example "Joined stack 17695 · 2 of 6, on #17649".
 - **Tally.** The header stops stay the parent gh stack PRs. A stop with branches adds a tally, for example `⑂3 ⧉2` (virtual and joined stack PRs under the stop, at any depth). The merged pile shows the tally of its merged parent PRs.
 
 ### Folds
@@ -1107,9 +1108,9 @@ The page has one menu for right-clicks (`PointerMenus` in `src/page/chip-menu.ts
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | PR chip, PR stop of a stack rail header, PR line in Details, PR graph card | Open PR, Copy link, Copy PR number, Copy branch name (with a known head branch), Copy as Markdown, Start workflow (when one fits) |
 | Issue key chip                                                             | Open in Linear, Copy link, Copy issue key, Copy as Markdown. With no Linear link: Copy issue key only.                            |
-| Stack number chip                                                          | Copy stack number, Copy PR links (when a stop has an open PR)                                                                     |
+| Stack number chip                                                          | Copy stack number, Copy PR links (when a stop has an open PR, or a PR of the joined stack that the chip names has one)            |
 
-- **Copied text.** The PR number is the bare number, for example `123`. The Markdown of a PR is `[title](url)`, or `[#123](url)` with no title. The Markdown of an issue key is `[ENG-6081](url)`. "Copy PR links" gives a Markdown list of the open PRs of the rail stops, bottom first.
+- **Copied text.** The PR number is the bare number, for example `123`. The Markdown of a PR is `[title](url)`, or `[#123](url)` with no title. The Markdown of an issue key is `[ENG-6081](url)`. "Copy PR links" gives a Markdown list of the open PRs of the rail stops, bottom first. On the chip of a joined stack it lists the open PRs of that stack.
 - **Toast.** Each copy shows a toast for 2 s, for example "Copied #123". A failed copy shows "Could not copy". A click on the stack number chip shows the same toasts.
 - **Place.** A Chip menu opens below its chip, stop or Details line, aligned to its start edge, so that it does not cover it. It flips up when there is no room below. The menu of a row and of a PR graph card opens at the pointer.
 - **Browser's menu.** It stays on selected text, in text fields, on the Details text and on a row with no `⋯`.
@@ -1312,7 +1313,7 @@ A PR chip shows an **Auto-merge mark** when auto-merge is on for its PR. There i
 The `pullRequests.detail` answer of "Labels from T3" gives `autoMergeEnabled`. The same call, the same PRs and the same freshness rules apply, so the mark adds no call. A PR counts as on only when the value is `true`. An absent value is off.
 
 - **Tree.** Each `PrNode` gets `autoMerge: true` only when auto-merge is on. Otherwise the field is not set. A settled thread's PRs and PRs that are not open get none.
-- **Stack.** The stack has no auto-merge value of its own. The stack number chip shows the mark when at least one open PR of the stack has auto-merge on. Only PRs the server fetches have a value, so a stack PR that no row owns never counts.
+- **Stack.** The stack has no auto-merge value of its own. The stack number chip shows the mark when at least one open PR of the stack that it names has auto-merge on. Only PRs the server fetches have a value, so a stack PR that no row owns never counts.
 
 ### Auto-merge mark look
 
