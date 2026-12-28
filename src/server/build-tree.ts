@@ -81,6 +81,8 @@ export type BuildInput = {
   threads: Iterable<Thread>;
   projects: Map<string, Project>;
   spawnerOf: (id: string) => string | null | undefined;
+  /** The Lineage root that a thread joins through its T3 group. Unset: none. */
+  joinOf?: (id: string) => string | undefined;
   environmentId: string;
   settled: boolean;
   now: number;
@@ -563,7 +565,7 @@ function prepare(input: BuildInput) {
     const added: Node[] = [];
     const maps = mapsOf({
       ids: [...visible.keys()],
-      spawnerOf,
+      spawnerOf: (id) => input.joinOf?.(id) ?? spawnerOf(id),
       known: (id) => all.has(id) || !!input.rowOf?.(id),
       isStep: (id) => !!all.get(id)?.workflowRun,
       keyOf: input.mapKeyOf ?? (() => null),

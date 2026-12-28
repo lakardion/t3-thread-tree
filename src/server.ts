@@ -26,7 +26,7 @@ import { lastMessageRoutes } from "./server/last-message.ts";
 import { mayBeLaunched, needsScan, openLineage } from "./server/lineage.ts";
 import { fetchLinear } from "./server/linear-api.ts";
 import { linearStore } from "./server/linear.ts";
-import { mapKey, mapsOf } from "./server/maps.ts";
+import { groupJoins, mapKey, mapsOf } from "./server/maps.ts";
 import {
   appleHelperPath,
   createModels,
@@ -156,6 +156,25 @@ function setSpawner(id: string, s: string | null) {
   spawners.set(id, s);
   placement++;
 }
+/** The Lineage root that each hand-started thread joins through its T3 group. */
+let joins = new Map<string, string>();
+/** Recomputes `joins` and bumps `placement` when an edge changes. */
+function syncJoins() {
+  const next = groupJoins(threads.values(), {
+    spawnerOf,
+    known,
+    isStep: (id) => !!threads.get(id)?.workflowRun,
+    createdKey: (id) => {
+      const t = threads.get(id) ?? rowOf(id);
+      return `${t?.createdAt ?? ""} ${id}`;
+    },
+  });
+  if (next.size === joins.size && [...next].every(([id, root]) => joins.get(id) === root)) return;
+  joins = next;
+  placement++;
+}
+/** The parent of a thread in a Lineage group: its join, else its spawner. */
+const parentOf = (id: string) => joins.get(id) ?? spawnerOf(id);
 /** Launched threads whose initial message was not written yet, with the retries left. */
 const unresolved = new Map<string, number>();
 /** Launched threads without a sender message. Only the full scan of launch tool calls can resolve them. */
@@ -164,7 +183,8 @@ const unscanned = new Set<string>();
 let scanning = false;
 /** The full scan takes seconds on a cold disk, so it runs in a Worker, and only when a requested view needs it. The worker path resolves from cwd in dev and from the bundle root in the binary. */
 function scanIfNeeded(settledView = false) {
-  if (scanning || !needsScan(unscanned, threads.values(), (id) => spawners.get(id), settledView)) return;
+  if (scanning || !needsScan(unscanned, threads.values(), (id) => joins.get(id) ?? spawners.get(id), settledView))
+    return;
   scanning = true;
   const ids = [...unscanned];
   const started = performance.now();
@@ -268,6 +288,7 @@ const treeFor = (
       threads: threads.values(),
       projects,
       spawnerOf,
+      joinOf: (id) => joins.get(id),
       environmentId,
       settled,
       now: Date.now(),
@@ -327,7 +348,7 @@ function syncLinear() {
   for (const t of threads.values()) {
     if (t.parentThreadId || t.sideChat || t.gone || t.settledAt) continue;
     const seen = new Set([t.id]);
-    for (let id = spawnerOf(t.id); id && !seen.has(id); id = spawnerOf(id)) {
+    for (let id = parentOf(t.id); id && !seen.has(id); id = parentOf(id)) {
       seen.add(id);
       const a = threads.get(id);
       const title = a ? (a.settledAt || a.gone ? a.title : null) : rowOf(id)?.title;
@@ -438,6 +459,7 @@ const pub = publisher<Cfg, Topology, Tree>({
   keyOf: (c) => `${c.rules.join(",")}|${c.labels.join(",")}|${c.wantsLinear}|${c.linearTree}`,
   prepare: () => {
     resolveSpawners();
+    syncJoins();
     store.sync(threads.values(), views.size > 0);
     commentStore.sync(threads.values(), views.size > 0);
     icons.sync(projects);
@@ -555,7 +577,7 @@ const mapCtx = (key: string, archived: Thread[]): GraphCtx | null => {
   const pool = [...all.values()].filter((t) => !t.parentThreadId && !t.sideChat && !t.workflowRun);
   const maps = mapsOf({
     ids: pool.map((t) => t.id),
-    spawnerOf,
+    spawnerOf: parentOf,
     known,
     isStep: (id) => !!all.get(id)?.workflowRun,
     keyOf: mapKeyOf,
@@ -591,7 +613,7 @@ const lineageCtx = (id: string, archived: Thread[]): GraphCtx | null => {
   const members = lineageMembers({
     root: id,
     threads: pool,
-    spawnerOf,
+    spawnerOf: parentOf,
     known,
     isStep: (tid) => !!all.get(tid)?.workflowRun,
     createdKey: created,
@@ -749,6 +771,7 @@ const server = Bun.serve({
               ctrl.enqueue(enc.encode(`${event ? `event: ${event}\n` : ""}data: ${d}\n\n`));
             views.add(cfg);
             resolveSpawners();
+            syncJoins();
             store.sync(threads.values(), true);
             commentStore.sync(threads.values(), true);
             syncLinear();

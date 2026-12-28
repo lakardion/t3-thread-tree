@@ -316,11 +316,11 @@ _Avoid_: cleanup, tidy-up, sweep
 ### Lineages and maps
 
 **Lineage root**:
-The top of a **Spawn lineage** made of **Launched threads**: a top-level thread that no other thread launched or delegated.
+The top of a **Spawn lineage** made of **Launched threads**: a top-level thread that no other thread launched or delegated. When it shares a T3 group with an older **Lineage root**, it joins that root as a member.
 _Avoid_: root thread, parent, launcher
 
 **Lineage group**:
-A **Lineage root** and every top-level thread that it launched or delegated, at any depth, shown under the root as one unit in every view. It is the first **Placement rule**.
+A **Lineage root** and every top-level thread that it launched or delegated, at any depth, and every root that joined it through a T3 group, shown under the root as one unit in every view. It is the first **Placement rule**.
 _Avoid_: map group, spawn tree, family
 
 **Lineage header**:

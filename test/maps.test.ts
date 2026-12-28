@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { mapKey, mapName, mapsOf } from "../src/server/maps.ts";
+import { groupJoins, mapKey, mapName, mapsOf } from "../src/server/maps.ts";
 
 const HOME = "/home/u";
 const WS = "/work/app";
@@ -251,5 +251,90 @@ describe("mapsOf", () => {
     const m = maps({ c: [null, null, 1], d: ["c", "K", 2], s: ["d", null, 3] }, ["s"]);
     expect(m.mapOf("s")).toBe("K");
     expect(() => maps({ a: ["b", null, 1], b: ["a", null, 2] }, ["a"])).not.toThrow();
+  });
+});
+
+describe("groupJoins", () => {
+  /** `spawner` per id, and the creation order is the order of the ids in `created`. */
+  const joinsOf = (
+    threads: { id: string; groupId?: string | null; gone?: boolean; parentThreadId?: string; sideChat?: boolean }[],
+    spawners: Record<string, string> = {},
+    created: string[] = threads.map((t) => t.id),
+    steps: string[] = [],
+  ) =>
+    groupJoins(
+      threads.map((t) => ({
+        groupId: "g",
+        gone: false,
+        parentThreadId: null,
+        sideChat: false,
+        ...t,
+      })),
+      {
+        spawnerOf: (id) => spawners[id],
+        known: (id) => created.includes(id),
+        isStep: (id) => steps.includes(id),
+        createdKey: (id) => String(created.indexOf(id)).padStart(4, "0"),
+      },
+    );
+
+  test("a hand-started thread joins the oldest root of the group, also one outside the group", () => {
+    const joins = joinsOf(
+      [
+        { id: "m", groupId: "g" },
+        { id: "h", groupId: "g" },
+        { id: "old", groupId: null },
+      ],
+      { m: "old" },
+      ["old", "m", "h"],
+    );
+    expect([...joins]).toEqual([["h", "old"]]);
+  });
+
+  test("the oldest root and a launched member get no edge", () => {
+    const joins = joinsOf([{ id: "a" }, { id: "b" }, { id: "c" }], { c: "a" });
+    expect([...joins]).toEqual([["b", "a"]]);
+  });
+
+  test("a group of one root gives no edge", () => {
+    expect(joinsOf([{ id: "a" }, { id: "b", groupId: "other" }]).size).toBe(0);
+    expect(joinsOf([{ id: "a" }, { id: "b", groupId: null }]).size).toBe(0);
+  });
+
+  test("a root with an unknown spawner joins", () => {
+    expect([...joinsOf([{ id: "a" }, { id: "u" }], { u: "missing" })]).toEqual([["u", "a"]]);
+  });
+
+  test("a root with its own members joins", () => {
+    expect([...joinsOf([{ id: "a" }, { id: "b" }, { id: "bm", groupId: null }], { bm: "b" })]).toEqual([["b", "a"]]);
+  });
+
+  test("a gone thread, a subagent, a side chat and a step thread get no edge", () => {
+    const joins = joinsOf(
+      [
+        { id: "a" },
+        { id: "gone", gone: true },
+        { id: "sub", parentThreadId: "a" },
+        { id: "side", sideChat: true },
+        { id: "step" },
+      ],
+      {},
+      undefined,
+      ["step"],
+    );
+    expect(joins.size).toBe(0);
+  });
+
+  test("mapsOf with the join in spawnerOf: a keyed joined thread has the joined root as map thread", () => {
+    const m = mapsOf({
+      ids: ["old", "h"],
+      spawnerOf: (id) => (id === "h" ? "old" : null),
+      isStep: () => false,
+      keyOf: (id) => (id === "h" ? "K" : null),
+      createdKey: (id) => id,
+    });
+    expect(m.mapOf("h")).toBe("K");
+    expect(m.threadOf("old", "K")).toBe("old");
+    expect(m.anchors.get("old")).toEqual(["K"]);
   });
 });

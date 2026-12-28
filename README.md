@@ -15,7 +15,7 @@ Use it as a Mac app, a Windows app or in a browser. The apps add a Dock or taskb
 - **One live tree.** Threads group by project, review and PR stack. Changes arrive as T3 streams them, with no reload.
 - **Status and PR marks.** Each row shows its status, its wait time, and its PRs with checks, review and conflict marks.
 - **PR stacks and the PR graph.** Threads of one PR stack sit in one block. The PR graph (`G`) shows all PRs from the root branch, with the problems marked.
-- **Lineage and workflow runs.** Threads that an agent launched sit under the thread that started them. A workflow run shows its steps.
+- **Lineage and workflow runs.** Threads that an agent launched sit under the thread that started them. A thread started by hand in a T3 group sits under the first thread of that group. A workflow run shows its steps.
 - **Needs you.** The "Needs you" view keeps only the threads that wait for you. The Dock or taskbar badge and the tab title show the count. `n` opens the thread that waited longest.
 - **Catch-up line.** A model writes one line under each waiting thread: what it did and what it asks.
 - **Triage mode.** `t` shows one card at a time. Reply, pick an answer, settle or snooze with one key.

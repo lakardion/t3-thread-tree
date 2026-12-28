@@ -52,6 +52,7 @@ export type Thread = {
   status: string;
   parentThreadId: string | null;
   sideChat: boolean;
+  groupId: string | null;
   pending: { kind: string | null; createdAt: string | null; blocking: boolean | null } | null;
   guestMessages: number | null;
   activityRunStatus: string | null;
@@ -251,6 +252,7 @@ const ThreadSchema = v.pipe(
     title: S,
     status: S,
     lineage: obj({ parentThreadId: S, sideChat: Any }),
+    group: obj({ id: S }),
     pendingRuntimeRequest: Any,
     pendingGuestMessageCount: N,
     activityRunStatus: S,
@@ -295,6 +297,7 @@ const ThreadSchema = v.pipe(
     status: t.status ?? "idle",
     parentThreadId: t.lineage.parentThreadId,
     sideChat: t.lineage.sideChat === true,
+    groupId: t.group.id,
     pending: t.pendingRuntimeRequest ? v.parse(PendingSchema, t.pendingRuntimeRequest) : null,
     guestMessages: t.pendingGuestMessageCount,
     activityRunStatus: t.activityRunStatus,

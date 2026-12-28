@@ -40,6 +40,7 @@ function t(title: string, over: Partial<Thread> = {}): Thread {
     status: "completed",
     parentThreadId: null,
     sideChat: false,
+    groupId: null,
     pending: null,
     guestMessages: null,
     activityRunStatus: null,
@@ -519,6 +520,7 @@ threads.push(
     createdAt: ago(1),
     waitsOnBackground: true,
   }),
+  t("PR 4207 babysitting", { id: "cache-sit", projectId: "api", status: "running" }),
 );
 const spawners: Record<string, string> = {
   m1: "map",
@@ -630,6 +632,7 @@ const projectsFor = (
       threads,
       projects,
       spawnerOf: (id) => spawners[id],
+      joinOf: (id) => (id === "cache-sit" ? "dispatch" : undefined),
       mapKeyOf: (id) => MAP_KEYS[id] ?? null,
       rowOf: () => null,
       environmentId: "demo",
