@@ -3,7 +3,7 @@ export const RULES = [
   {
     id: "lineage",
     label: "Lineage group",
-    hint: "Threads that an agent launched go under the thread that started them.",
+    hint: "Launched threads and threads of the same T3 group go under the first thread.",
     on: true,
   },
   { id: "review", label: "Reviews", hint: "Review threads go in one Reviews group.", on: true },

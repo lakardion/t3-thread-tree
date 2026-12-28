@@ -1,6 +1,8 @@
 /** Wayfinder maps: the map key of a thread, which threads belong to a map, and the name of a map. Pure, so `bun test` covers it. */
 import { posix } from "node:path";
 
+import type { Thread } from "./t3.ts";
+
 const SKILL = "wayfinder(?:-implement)?";
 /** The text after the skill name, for each of the four call forms. */
 const CALLS = [
@@ -131,6 +133,27 @@ export function mapsOf({
     }
   }
   return { ancestors, rootOf, groups, mates, mapOf, threadOf, anchors };
+}
+
+type Grouped = Pick<Thread, "id" | "groupId" | "gone" | "parentThreadId" | "sideChat">;
+
+/** The Lineage root that each lone root joins through its T3 group: the oldest root of the group's members. An edge goes to an older root only, so edges make no cycle. */
+export function groupJoins(
+  threads: Iterable<Grouped>,
+  o: Pick<MapsInput, "spawnerOf" | "known" | "isStep" | "createdKey">,
+) {
+  const { rootOf } = mapsOf({ ...o, ids: [], keyOf: () => null });
+  const listed = [...threads].filter(
+    (t) => t.groupId && !t.gone && !t.parentThreadId && !t.sideChat && !o.isStep(t.id),
+  );
+  const joins = new Map<string, string>();
+  for (const ts of Map.groupBy(listed, (t) => t.groupId).values()) {
+    const roots = [...new Set(ts.map((t) => rootOf(t.id)!))].toSorted((a, b) =>
+      o.createdKey(a).localeCompare(o.createdKey(b)),
+    );
+    for (const { id } of ts) if (rootOf(id) === id && id !== roots[0]) joins.set(id, roots[0]);
+  }
+  return joins;
 }
 
 /** The readable name of a folder: `workflow-runs-tree` gives "Workflow runs tree". */

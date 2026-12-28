@@ -1931,6 +1931,39 @@ describe("Lineage groups", () => {
     expect(head.children.map((c) => c.t3Project)).toEqual([{ id: "p2", label: "backend" }, undefined]);
   });
 
+  describe("joinOf", () => {
+    const joined = { joinOf: (id: string) => (id === "h" ? "root" : undefined) };
+
+    test("a joined thread nests under the root and says nothing about launching", () => {
+      const tree = build([shell("root", "root"), shell("h", "babysit")], {}, joined);
+      const [head] = loose(tree);
+      expect(head.id).toBe("root");
+      expect(titles(head.children)).toEqual(["babysit"]);
+      expect(head.children[0].detail.launchedBy).toBeNull();
+    });
+
+    test("a joined thread nests under the root in the Linear tree and the flat list", () => {
+      const raws = [shell("root", "root"), shell("h", "babysit")];
+      const linear = buildLinearTree(inputOf(raws, {}, joined), defaultRules());
+      expect(linear.flatMap((g) => g.threads.concat(g.groups.flatMap((x) => x.threads))).map((t) => t.id)).toEqual([
+        "root",
+      ]);
+      expect(flatten(build(raws, {}, joined)).map((u) => u.id)).toEqual(["t:root"]);
+    });
+
+    test("launchedBy stays null with Lineage group off", () => {
+      const tree = buildTree(inputOf([shell("root", "root"), shell("h", "babysit")], {}, joined), NO_LINEAGE);
+      expect(loose(tree).map((t) => t.detail.launchedBy)).toEqual([null, null]);
+    });
+
+    test("a settled root gives a header over a joined thread alone", () => {
+      const tree = build([shell("root", "root", SETTLED), shell("h", "babysit")], {}, joined);
+      const [header] = loose(tree);
+      expect(header).toMatchObject({ id: "root", map: { header: true } });
+      expect(titles(header.children)).toEqual(["babysit"]);
+    });
+  });
+
   test("with Lineage group off, no group shows and launchedBy is set", () => {
     const tree = buildTree(inputOf([shell("root", "root"), shell("a", "a")], { a: "root" }), NO_LINEAGE);
     const [root, a] = loose(tree);
