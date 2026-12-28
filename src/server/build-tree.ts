@@ -459,6 +459,8 @@ function prepare(input: BuildInput) {
   const { all, visible, stepThreads } = parts;
   const { held, stacks, units } = (!settled && input.topology) || topologyOf(parts, input.links ?? new Map());
   const stackIdOf = new Map<string, number>();
+  /** By stack index: the number and chain of the joined stack that the header names when the parent gh stack has no open PR. */
+  const shownNumber = new Map<number, { number: number; chain: number }>();
   stacks.forEach((st, i) => st.threads.forEach((t) => stackIdOf.set(t.id, i)));
 
   const nodeOf = (t: Thread): Node => {
@@ -660,6 +662,12 @@ function prepare(input: BuildInput) {
    */
   const joinUnits = () => {
     for (const u of units) {
+      if (!hasOpen(stacks[u.root])) {
+        const b = u.branches
+          .filter((x) => x.si !== undefined && hasOpen(stacks[x.si]) && numberOf(stacks[x.si]))
+          .toSorted((x, y) => x.depth - y.depth || x.fork - y.fork || x.prs[0] - y.prs[0])[0];
+        if (b) shownNumber.set(u.root, { number: numberOf(stacks[b.si!])!, chain: b.prs[0] });
+      }
       const { slots, threads } = stacks[u.root];
       for (const t of threads) {
         const n = nodes.get(t.id);
@@ -671,16 +679,25 @@ function prepare(input: BuildInput) {
         if (!n) return;
         n.slot = slots.length + 1 + j;
         n.stack = null;
-        n.branch = branchOf(u, n.t, j);
+        n.branch = branchOf(u, n.t, j, stacks);
       });
     }
   };
 
-  return { stacks, stackIdOf, nodes, all, groupLineage, joinUnits };
+  /** The rail data of a stack. */
+  const railOf = (si: number | undefined): Group["stack"] => {
+    const st = si === undefined ? undefined : stacks[si];
+    if (!st) return undefined;
+    const base = syncedPrs(st).find((p) => st.set.has(p.n) && p.stackBase)?.stackBase ?? null;
+    const number = numberOf(st);
+    return { id: `s${bottomPr(st)}`, total: st.order.length, base, ...(number && { number }), ...shownNumber.get(si!) };
+  };
+
+  return { stacks, stackIdOf, nodes, all, groupLineage, joinUnits, railOf };
 }
 
 /** The branch of `u` that holds a thread's PR, with the place of the thread's own PR in it. */
-const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
+const branchOf = (u: Unit, t: Thread, at: number, stacks: Stack[]): ThreadNode["branch"] => {
   const own = ownPr(t)[0];
   const nums = t.prs.filter((p) => p.source === "stack" && p.state === "open").map((p) => p.n);
   if (own !== undefined) nums.unshift(own);
@@ -688,6 +705,7 @@ const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
     const b = u.branches.find((x) => x.prs.includes(n));
     if (!b) continue;
     const i = own === undefined ? -1 : b.prs.indexOf(own);
+    const number = b.si === undefined ? undefined : numberOf(stacks[b.si]);
     return {
       kind: b.kind,
       pos: i < 0 ? null : i + 1,
@@ -696,6 +714,7 @@ const branchOf = (u: Unit, t: Thread, at: number): ThreadNode["branch"] => {
       chain: b.prs[0],
       depth: b.depth,
       at,
+      ...(number && { number }),
     };
   }
   return undefined;
@@ -764,16 +783,20 @@ const byPos = (a: Node, b: Node) => bySlot(a, b) || byFirst(a, b);
 /** The bottom open PR of a stack, else its first slot. */
 const bottomPr = (st: Stack) => st.order[0] ?? st.slots[0];
 
-/** The rail data of a stack. */
-const railOf = (st: Stack | undefined): Group["stack"] => {
-  if (!st) return undefined;
-  const prs = liveFirst(st)
+/** The PRs that give the facts of a stack, newest sync first. */
+const syncedPrs = (st: Stack) =>
+  liveFirst(st)
     .flatMap((t) => t.prs)
     .toSorted((a, b) => syncedMs(b) - syncedMs(a));
-  const base = prs.find((p) => st.set.has(p.n) && p.stackBase)?.stackBase ?? null;
-  const number = prs.find((p) => st.set.has(p.n) && p.stackNumber)?.stackNumber;
-  return { id: `s${bottomPr(st)}`, total: st.order.length, base, ...(number && { number }) };
-};
+
+/** Whether a stack has an open PR. A merged link wins over an open layer of an older link. */
+const hasOpen = (st: Stack) =>
+  st.order.some(
+    (n) => !st.threads.some((t) => t.prs.some((p) => p.n === n && STACK_SOURCES.has(p.source) && p.state === "merged")),
+  );
+
+/** The GitHub number of a stack. */
+const numberOf = (st: Stack) => syncedPrs(st).find((p) => st.set.has(p.n) && p.stackNumber)?.stackNumber;
 
 /** The creation key of a node is the oldest of its own and its nested threads'. Sorts children on the way, with the stack mates of a Lineage group together. */
 const settle = (n: Node): string => {
@@ -897,7 +920,7 @@ export function place(input: BuildInput, rules: RuleId[], layout: Layout): Group
       if (ns.length > 1 && ns.some((n) => !n.branch))
         for (const n of ns) {
           n.si = si;
-          n.rail = railOf(f.stacks[si]);
+          n.rail = f.railOf(si);
         }
   }
   /** Includes the Map headers, which are claimed but never enter the pool. */
@@ -963,7 +986,7 @@ function projectLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): 
     const gid = (key: string) => `g:${projectId}:${key}`;
     const branches = gs.map((g): Group => {
       if (g.key !== REVIEWS) {
-        const stack = railOf(stacks[stackOf(g) ?? -1]);
+        const stack = f.railOf(stackOf(g));
         return {
           id: gid(g.key),
           label: g.key,
@@ -1068,7 +1091,7 @@ function linearLayout(entered: Set<Node>, claims: Map<Node, Claim>, f: Facts): G
         threads.push(clean(n));
         continue;
       }
-      const rail = railOf(stacks[si])!;
+      const rail = f.railOf(si)!;
       const label = `PR stack #${bottomPr(stacks[si])}`;
       const g = stacked.get(si) ?? {
         id: `${parentId}:${rail.id}:${label}`,

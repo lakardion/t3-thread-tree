@@ -2298,8 +2298,8 @@ describe("virtual stacks", () => {
     expect(titles(group.threads)).toEqual(["Stack one", "Stack two", "Virtual", "Joined one", "Joined two"]);
     expect(group.threads.map((t) => t.stack?.total)).toEqual([2, 2, undefined, undefined, undefined]);
     expect(group.threads.slice(3).map((t) => t.branch)).toEqual([
-      { kind: "joined", pos: 1, total: 2, parent: 2, chain: 20, depth: 1, at: 1 },
-      { kind: "joined", pos: 2, total: 2, parent: 2, chain: 20, depth: 1, at: 2 },
+      { kind: "joined", pos: 1, total: 2, parent: 2, chain: 20, depth: 1, at: 1, number: 2 },
+      { kind: "joined", pos: 2, total: 2, parent: 2, chain: 20, depth: 1, at: 2, number: 2 },
     ]);
   });
 
@@ -2311,6 +2311,106 @@ describe("virtual stacks", () => {
     expect(allThreads(tree[0]).every((t) => t.branch === undefined)).toBe(true);
     expect(titles(tree[0].threads)).toContain("Virtual");
     expect(allThreads(tree[0]).find((t) => t.title === "Joined one")?.stack).toEqual({ pos: 1, total: 2 });
+  });
+
+  describe("stack number", () => {
+    type Raw = { pullRequests: { snapshot: object; stack: { layers: object[] } }[] };
+    const merge = (r: object) => {
+      const raw = r as Raw;
+      return {
+        ...raw,
+        pullRequests: raw.pullRequests.map((p) => ({
+          ...p,
+          snapshot: { ...p.snapshot, state: "merged" },
+          stack: { ...p.stack, layers: p.stack.layers.map((l) => ({ ...l, state: "merged" })) },
+        })),
+      };
+    };
+    const withUpper = (n: number, head: string, base: string) => {
+      const p = pr(n, "created", "open", { base: "h21", number: 3, layers: [layer(30), layer(31)] });
+      return { ...p, snapshot: { ...p.snapshot, headBranch: head, baseBranch: base } };
+    };
+    const upper = [
+      shell("u1", "Upper one", { pullRequests: [withUpper(30, "h30", "h21")] }),
+      shell("u2", "Upper two", { pullRequests: [withUpper(31, "h31", "h30")] }),
+    ];
+    const [a, b, , j1, j2] = joinedRaws;
+    const mergedParent = [merge(a), merge(b), j1, j2];
+
+    test("with the parent gh stack merged, the header names the open joined stack", () => {
+      const group = stackOf(build(mergedParent));
+      expect(group.stack).toMatchObject({ id: "s1", number: 2, chain: 20 });
+      expect(group.threads.slice(2).map((t) => t.branch?.number)).toEqual([2, 2]);
+    });
+
+    test("the Linear layout and a Lineage group show the same number", () => {
+      const linear = buildLinearTree(
+        inputOf(
+          mergedParent.map((r, i) => (i === 0 ? { ...r, title: "SHOP-1 one" } : r)),
+          {},
+          { linearOf: (k) => ({ project: { id: k, name: `Proj ${k}`, url: "u" }, milestone: null }) },
+        ),
+        defaultRules(),
+      );
+      expect(child(linear, "Proj SHOP-1", "No milestone", "PR stack #1").stack).toMatchObject({ number: 2, chain: 20 });
+      const lineage = build([shell("root", "root"), ...mergedParent], { j1: "root" });
+      const rails = lineage[0].threads[0].children.map((c) => c.rail);
+      expect(rails.length).toBe(4);
+      expect(rails.every((r) => r?.number === 2 && r.chain === 20)).toBe(true);
+    });
+
+    test("a merged link wins over an open layer of an older link", () => {
+      const old = pr(1, "created", "merged", {
+        base: "main",
+        number: 1,
+        layers: [{ ...layer(1), state: "merged" }, layer(2)],
+      });
+      const fresh = pr(
+        2,
+        "created",
+        "merged",
+        { base: "main", number: 1, layers: layers.map((l) => ({ ...l, state: "merged" })) },
+        "2026-11-12T10:00:00.000Z",
+      );
+      const heads = (p: typeof old, head: string, base: string) => ({
+        ...p,
+        snapshot: { ...p.snapshot, headBranch: head, baseBranch: base },
+      });
+      const tree = build([
+        shell("a", "Stack one", { pullRequests: [heads(old, "h1", "main")] }),
+        shell("b", "Stack two", { pullRequests: [heads(fresh, "h2", "h1")] }),
+        j1,
+        j2,
+      ]);
+      expect(child(tree, "frontend", "PR stack #2").stack).toMatchObject({ number: 2, chain: 20 });
+    });
+
+    test("with no open PR in the parent or in a joined stack, the header keeps the parent number", () => {
+      const group = stackOf(build([merge(a), merge(b), merge(j1), merge(j2)]));
+      expect(group.stack?.number).toBe(1);
+      expect(group.stack?.chain).toBeUndefined();
+    });
+
+    test("a parent with an open PR keeps its own number and no chain", () => {
+      const stack = stackOf(build(joinedRaws)).stack;
+      expect(stack?.number).toBe(1);
+      expect(stack?.chain).toBeUndefined();
+    });
+
+    test("the lowest joined stack with an open PR gives the number", () => {
+      const group = stackOf(build([...mergedParent.slice(0, 2), merge(j1), merge(j2), ...upper]));
+      expect(group.stack).toMatchObject({ number: 3, chain: 30 });
+    });
+
+    test("with PR stack off each stack keeps its own number", () => {
+      const tree = buildTree(
+        inputOf([shell("root", "root"), ...mergedParent], { a: "root", b: "root", j1: "root", j2: "root" }),
+        defaultRules().filter((r) => r !== "stack"),
+      );
+      const rails = tree[0].threads[0].children.map((c) => c.rail);
+      expect(rails.map((r) => r?.number)).toEqual([1, 1, 2, 2]);
+      expect(rails.every((r) => r?.chain === undefined)).toBe(true);
+    });
   });
 
   test("a stored link keeps the thread in the PR stack group", () => {

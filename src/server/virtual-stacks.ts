@@ -23,6 +23,8 @@ export type Branch = {
   depth: number;
   /** The slot index, in the parent gh stack, of the main rail stop the chain hangs from. */
   fork: number;
+  /** The index in `stacks` of a joined stack. A virtual branch has none. */
+  si?: number;
 };
 
 export type Unit = {
@@ -209,6 +211,7 @@ export function matchUnits(stacks: Stack[], threads: Thread[], stored: Links): {
             prs: [...st.slots],
             depth: at.depth + 1,
             fork: at.fork,
+            si: kid.si,
           };
           unit.joined.push(kid.si);
           unit.branches.push(b);
