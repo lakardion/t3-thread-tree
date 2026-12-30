@@ -27,14 +27,15 @@ const thread = (prs: Pr[], over: Partial<Thread> = {}): Thread =>
 
 /** Each `fetch` call waits on a promise the test settles. A labels store, with `of` named `labelsOf`. */
 function setup() {
-  const calls: { ref: Ref; resolve: (a: Answer | "dropped") => void; reject: () => void }[] = [];
+  const calls: { ref: Ref; updatedAt: string; resolve: (a: Answer | "dropped") => void; reject: () => void }[] = [];
   const timers: { fn: () => void; ms: number }[] = [];
   let changes = 0;
   const inner = prStore<Label[]>({
-    fetch: (ref) =>
+    fetch: (ref, updatedAt) =>
       new Promise((resolve, reject) => {
         calls.push({
           ref,
+          updatedAt,
           resolve: (a) => resolve(a === "dropped" ? a : { value: a.labels, updatedAt: a.updatedAt }),
           reject,
         });
@@ -57,6 +58,15 @@ describe("prStore", () => {
     s.store.sync([thread([pr(1), pr(2)])], true);
     expect(s.calls.map((c) => c.ref.number)).toEqual([1, 2]);
     expect(s.calls[0].ref).toEqual({ projectId: "p", host: "github.com", repository: "org/repo", number: 1 });
+  });
+
+  test("each call gets the snapshot updatedAt of its start", async () => {
+    const s = setup();
+    s.store.sync([thread([pr(1)])], true);
+    s.store.sync([thread([pr(1, { updatedAt: T2 })])], true);
+    s.calls[0].resolve(answer());
+    await s.flush();
+    expect(s.calls.map((c) => c.updatedAt)).toEqual([T1, T2]);
   });
 
   test("a link with no snapshot gets one call, then one when its snapshot arrives", async () => {
