@@ -21,12 +21,12 @@ The page keeps these values in the browser storage of the app.
 3. In the app, open Settings › **Linear links**, paste the key in the API key field and click Save.
 4. In the header, open the **Group by** menu and pick **Linear project**.
 
-The fold shows "Key set" when the key works and "Key rejected" when Linear refuses it. The app keeps the key in a file with mode `0600`:
+The fold shows "Key set" when the key works and "Key rejected" when Linear refuses it. "Key rejected" can show only after a request to Linear. The app keeps the key in a file with mode `0600`:
 
 - Desktop app: `~/Library/Application Support/T3 Thread Tree/linear-key`
 - From source: `~/.config/t3-thread-tree/linear-key`
 
-The app asks Linear for new data every 10 minutes.
+The app gets new data every 10 minutes. Hitome is an optional tool that keeps a local copy of Linear in `~/.local/share/hitome`. When you use it, the app reads this copy first. It then asks Linear only for the other issues. A renamed project or milestone, or a new target date, can then show about a day later, and longer for a closed issue. You still need the API key.
 
 ## Defaults from a `.env` file
 
