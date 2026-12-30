@@ -21,7 +21,7 @@ import {
 import { catchUpService } from "./server/catch-up.ts";
 import { t3Cli } from "./server/cli.ts";
 import { findRoutes } from "./server/find.ts";
-import { hitomeLinear } from "./server/hitome.ts";
+import { hitomeLinear, hitomePr, twinComments, twinDetail } from "./server/hitome.ts";
 import { install, installRoutes, readInstall, startRefresh, workflowsDir } from "./server/install.ts";
 import { lastMessageRoutes } from "./server/last-message.ts";
 import { mayBeLaunched, needsScan, openLineage } from "./server/lineage.ts";
@@ -321,15 +321,16 @@ const settledRows = settledProjection({
 
 const dropIfOffline = (e: Error) => (e.message === "T3 is not connected" ? "dropped" : Promise.reject(e));
 const store = prStore<{ labels: Label[]; autoMerge: boolean }>({
-  fetch: (r) =>
+  fetch: hitomePr(twinDetail, (r) =>
     shell
       .detail(r)
       .then((d) => ({ value: { labels: d.labels, autoMerge: d.autoMerge }, updatedAt: d.updatedAt }), dropIfOffline),
+  ),
   empty: { labels: [], autoMerge: false },
   onChange: () => changed(),
 });
 const commentStore = prStore<OpenComments | null>({
-  fetch: (r) => shell.activity(r).then((value) => ({ value }), dropIfOffline),
+  fetch: hitomePr(twinComments, (r) => shell.activity(r).then((value) => ({ value }), dropIfOffline)),
   empty: null,
   onChange: () => changed(),
 });

@@ -1,7 +1,7 @@
-/** One value per PR from T3, one call per snapshot change. Holds state but no socket: the call is injected. */
+/** One value per PR, one fetch per snapshot change. Holds state but no socket: the call is injected. */
 import type { Pr, Thread } from "./t3.ts";
 
-type Ref = { projectId: string; host: string; repository: string; number: number };
+export type Ref = { projectId: string; host: string; repository: string; number: number };
 /** `updatedAt` is the snapshot time the value reflects. Without it, the stale retry does not run. */
 type Answer<T> = { value: T; updatedAt?: string };
 type Item = { key: string; retry: boolean };
@@ -14,8 +14,11 @@ const keyOf = (p: Pr) => `${p.host} ${p.repository} ${p.n}`;
 const time = (s: string) => (s ? Date.parse(s) : -Infinity);
 
 export function prStore<T>(opts: {
-  /** Resolves `"dropped"` for a call lost to a socket close; rejects for a failed call. */
-  fetch: (ref: Ref) => Promise<Answer<T> | "dropped">;
+  /**
+   * `updatedAt` is the snapshot time of the call. Resolves `"dropped"` for a call lost to a socket close; rejects for a
+   * failed call.
+   */
+  fetch: (ref: Ref, updatedAt: string) => Promise<Answer<T> | "dropped">;
   /** What `of` holds before the first answer. A first answer equal to it is no change. */
   empty: T;
   onChange: () => void;
@@ -46,7 +49,7 @@ export function prStore<T>(opts: {
       if (!entry) continue;
       const started = entry.updatedAt;
       inFlight.add(key);
-      opts.fetch(entry.ref).then(
+      opts.fetch(entry.ref, started).then(
         (res) => done(key, started, retry, res),
         () => done(key, started, retry, null),
       );
