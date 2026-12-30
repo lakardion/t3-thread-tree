@@ -18,11 +18,12 @@ type Body = {
   errors?: { extensions?: { code?: string } }[];
 } | null;
 
+/** An answer that is not `ok` can still carry the data of some keys. */
 export type LinearResult =
   | { status: "ok"; data: Map<string, LinearIssue> }
-  | { status: "rejected" }
-  | { status: "limited"; ms: number }
-  | { status: "failed" };
+  | (({ status: "rejected" } | { status: "limited"; ms: number } | { status: "failed" }) & {
+      data?: Map<string, LinearIssue>;
+    });
 
 type Reply = { status: "body"; body: Body } | { status: "missing" } | Exclude<LinearResult, { status: "ok" }>;
 

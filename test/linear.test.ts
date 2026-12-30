@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { LinearResult } from "../src/server/linear-api.ts";
 import { linearStore } from "../src/server/linear.ts";
-import type { LinearIssue } from "../src/shared/tree.ts";
+import type { LinearIssue, LinearKeyState } from "../src/shared/tree.ts";
 
 const ISSUE: LinearIssue = {
   project: { id: "p1", name: "Checkout", url: "https://linear.app/w/project/checkout" },
@@ -93,6 +93,20 @@ describe("linearStore", () => {
     s.store.sync(["A-1"], true);
     expect(s.calls).toHaveLength(1);
     expect(s.store.state()).toBe("ok");
+  });
+
+  test.each<[LinearResult, LinearKeyState]>([
+    [{ status: "failed" }, "ok"],
+    [{ status: "limited", ms: 7000 }, "ok"],
+    [{ status: "rejected" }, "rejected"],
+  ])("keeps the data that comes with the answer %j", async (answer, state) => {
+    const s = setup();
+    s.store.sync(["A-1", "B-2"], true);
+    s.calls[0].resolve({ ...answer, data: new Map([["A-1", ISSUE]]) });
+    await s.flush();
+    expect(s.store.of("A-1")).toEqual(ISSUE);
+    expect(s.changes()).toBe(1);
+    expect(s.store.state()).toBe(state);
   });
 
   test("refetches every key each 10 min while a page wants data", async () => {

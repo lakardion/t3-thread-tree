@@ -21,6 +21,7 @@ import {
 import { catchUpService } from "./server/catch-up.ts";
 import { t3Cli } from "./server/cli.ts";
 import { findRoutes } from "./server/find.ts";
+import { hitomeLinear } from "./server/hitome.ts";
 import { install, installRoutes, readInstall, startRefresh, workflowsDir } from "./server/install.ts";
 import { lastMessageRoutes } from "./server/last-message.ts";
 import { mayBeLaunched, needsScan, openLineage } from "./server/lineage.ts";
@@ -335,7 +336,7 @@ const commentStore = prStore<OpenComments | null>({
 
 const icons = projectIcons({ fetch: (cwd) => shell.projectFavicon(cwd), onChange: () => changed() });
 
-const linearSource = linearStore({ fetch: fetchLinear, every: 600_000, onChange: () => changed() });
+const linearSource = linearStore({ fetch: hitomeLinear(fetchLinear), every: 600_000, onChange: () => changed() });
 
 /** Tells the Linear source every issue key of the visible threads. It learns them even when no page wants Linear data. */
 function syncLinear() {

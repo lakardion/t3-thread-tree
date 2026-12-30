@@ -47,13 +47,12 @@ export function linearStore(opts: {
     if (g === generation) {
       const before = state();
       let changed = false;
-      if (res.status === "ok") {
-        for (const [k, issue] of res.data)
-          if (JSON.stringify(issue) !== JSON.stringify(data.get(k))) {
-            data.set(k, issue);
-            changed = true;
-          }
-      } else if (res.status === "rejected") rejected = true;
+      for (const [k, issue] of res.data ?? [])
+        if (JSON.stringify(issue) !== JSON.stringify(data.get(k))) {
+          data.set(k, issue);
+          changed = true;
+        }
+      if (res.status === "rejected") rejected = true;
       else if (res.status === "limited") {
         waiting = true;
         later(() => {
