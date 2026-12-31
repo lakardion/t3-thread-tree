@@ -1,4 +1,4 @@
-import { NEEDS_YOU } from "../shared/status.ts";
+import { BUSY, isIn, NEEDS_YOU } from "../shared/status.ts";
 import {
   allRuns,
   allThreads,
@@ -174,7 +174,7 @@ export type FlatUnit =
 
 export type FlatItem =
   | FlatUnit
-  | {
+  | ({
       kind: "section";
       id: string;
       key: string;
@@ -183,7 +183,7 @@ export type FlatItem =
       open: boolean;
       /** A header with two parts is a subsection. */
       of: SectionPath;
-    };
+    } & Activity);
 
 /** The pin id of a flat unit: a thread pins as in the tree, a stack by its unit id. */
 export const flatPinId = (u: FlatUnit): string => (u.kind === "thread" ? pinIdOf(u.t) : u.unit);
@@ -270,6 +270,19 @@ export const closedCounts = (ts: ThreadNode[]): { status: Status; label: string;
         label: label.toLowerCase(),
         n: ts.filter((t) => statuses.includes(t.status)).length,
       })).filter((g) => g.n > 0);
+
+/** The hidden work of a fold: threads that ask, threads that work, and whether one of them turns the loader. */
+export type Activity = { asks: number; busy: number; turns: boolean };
+
+/** The marks of a closed fold for `ts`, settled threads left out. Callers pass `flat` results: held rows and run nodes are not in them. */
+export const activity = (ts: ThreadNode[]): Activity => {
+  const live = ts.filter((t) => !t.settled);
+  return {
+    asks: live.filter((t) => t.status === "needs-input").length,
+    busy: live.filter((t) => isIn(BUSY, t.status)).length,
+    turns: live.some((t) => t.status === "working"),
+  };
+};
 
 /** The sections that sort by Wait, oldest first, and have no drag. */
 export const WAIT_SECTIONS = new Set<string>(NEEDS_YOU.map((s) => `status:${s}`));
@@ -359,8 +372,15 @@ export const isContext = (t: ThreadNode, path: SectionPath): boolean => t.settle
 export const folds = (t: ThreadNode, path: SectionPath): boolean => flat(t).every((x) => isContext(x, path));
 
 /** The threads of `units` that are no context row of `path` and match the view. */
-const countIn = (units: FlatUnit[], path: SectionPath, matched?: Matched): number =>
-  units.flatMap(everyThread).filter((t) => !isContext(t, path) && (!matched || matched.has(t.id))).length;
+const threadsIn = (units: FlatUnit[], path: SectionPath, matched?: Matched): ThreadNode[] =>
+  units.flatMap(everyThread).filter((t) => !isContext(t, path) && (!matched || matched.has(t.id)));
+
+/** The count and the marks of a section header. A path with the `status` facet has no marks: its label names the status. */
+const headFacts = (units: FlatUnit[], path: SectionPath, matched?: Matched): { count: number } & Activity => {
+  const ts = threadsIn(units, path, matched);
+  const quiet = path.some((s) => s.facet === "status");
+  return { count: ts.length, ...(quiet ? { asks: 0, busy: 0, turns: false } : activity(ts)) };
+};
 
 /**
  * The flat sequence: the units, or section headers each followed by its units. A header counts the nodes that have
@@ -389,7 +409,7 @@ export const sequence = (
       id: `sec:${key}`,
       key,
       label: s.label,
-      count: countIn(s.units, path, matched),
+      ...headFacts(s.units, path, matched),
       open,
       of: path,
     };
@@ -543,7 +563,15 @@ export const sectionHolding = (
 };
 
 /** One subsection of a tree node: `b` is the node with only the units that show in it. */
-export type Sub = { key: string; label: string; of: SectionPath; count: number; open: boolean; at: string; b: Group };
+export type Sub = {
+  key: string;
+  label: string;
+  of: SectionPath;
+  count: number;
+  open: boolean;
+  at: string;
+  b: Group;
+} & Activity;
 
 /** `root` with only the units in `keep` (flat unit ids of `flatten([root])`). A nested group with no unit left drops. */
 const keepUnits = (root: Group, keep: ReadonlySet<string>): Group => {
@@ -600,7 +628,7 @@ export function subsections(
           key: s.key,
           label: s.label,
           of: [s.of],
-          count: countIn(s.units, [s.of], matched),
+          ...headFacts(s.units, [s.of], matched),
           open: !shut.has(s.key),
           at: `@${encodeURIComponent(s.key)}`,
           b: rank.size ? byRank(copy) : copy,

@@ -86,6 +86,7 @@ import type { CliStatus, Delivery } from "../shared/send.ts";
 import { CATCH_UP, isIn } from "../shared/status.ts";
 import {
   allThreads,
+  flat as flatThreads,
   parseLabels,
   parseLinear,
   type Group,
@@ -107,6 +108,7 @@ import { useDesktopSync } from "./desktop-sync.ts";
 import { ChipRow, FilterMenu, type FilterModel } from "./filter-menu.tsx";
 import { linearParams, setCondition } from "./filter.ts";
 import { FindDialog, FIND_KEY, SAVE_AS_KEY, SAVE_KEY } from "./find.tsx";
+import { FoldMarks } from "./fold-marks.tsx";
 import {
   ago,
   agoAt,
@@ -227,6 +229,7 @@ import { treeStore, useTree, flatFacts, indexIn, listOf, sameProps, type Cfg } f
 import { TriageButton, TriageCard } from "./triage.tsx";
 import { FILTER_ITEM, NameDialog, ViewBar, ViewToast } from "./view-bar.tsx";
 import {
+  activity,
   closedCounts,
   ageTip,
   blockTime,
@@ -1696,6 +1699,7 @@ const ThreadRow = memo(function ThreadRow({
   handle,
   pin,
   graph,
+  summary,
   stackNumber,
   stackPrs,
 }: {
@@ -1717,6 +1721,8 @@ const ThreadRow = memo(function ThreadRow({
   pin?: { id: string; group?: boolean } | false;
   /** The PR graph scope of a group head. */
   graph?: string | null;
+  /** The closed-group summary, shown first in the row end. */
+  summary?: ReactNode;
   inStack?: boolean;
   /** The row sits on a run rail: no drag handle, but the stack badge stays. */
   nested?: boolean;
@@ -1840,6 +1846,7 @@ const ThreadRow = memo(function ThreadRow({
             </CatchUpTitle>
           </span>
           <span className="ml-auto flex flex-none items-center gap-1.5">
+            {summary}
             {t.input && (
               <Badge variant="quiet" size="chip">
                 Input
@@ -2135,6 +2142,7 @@ function Subsections({ b, closed, toggle, fold }: { b: Group } & Fold) {
             <Chevron open={sub.open} />
             {sub.label}
             <span className="font-normal tabular-nums">{sub.count}</span>
+            {!sub.open && <FoldMarks asks={sub.asks} busy={sub.busy} turns={sub.turns} />}
           </CollapsibleTrigger>
           <CollapsibleContent asChild>
             <ul className="m-0 list-none pl-2.5 max-narrow:pl-1">
@@ -2698,7 +2706,7 @@ const StackRail = memo(function StackRail({
                   const indented = l.depth > 0;
                   return (
                     <RailLi
-                      className={cn("relative flex min-h-9 items-center", !indented && "pl-6 max-narrow:pl-5")}
+                      className={cn("relative flex min-h-9 items-center gap-1.5", !indented && "pl-6 max-narrow:pl-5")}
                       style={indented ? { paddingLeft: 24 + l.depth * 20 } : undefined}
                     >
                       {indented ? (
@@ -2722,6 +2730,7 @@ const StackRail = memo(function StackRail({
                         }
                         onClick={item.what === "branch" ? () => toggle(chainKey) : showAll}
                       />
+                      <FoldMarks {...activity(item.rows.flatMap((r) => flatThreads(r.t)))} />
                     </RailLi>
                   );
                 }
@@ -2851,6 +2860,7 @@ const FlatRow = memo(function FlatRow({
             <Chevron open={i.open} />
             {i.label}
             <span className="font-normal tabular-nums">{i.count}</span>
+            {!i.open && <FoldMarks asks={i.asks} busy={i.busy} turns={i.turns} />}
           </button>
         </li>
       )}

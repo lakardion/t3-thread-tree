@@ -24,7 +24,8 @@ import {
   stopLabel,
   stripKey,
 } from "../src/page/format.ts";
-import { parseLinear, type Group, type PrNode, type ThreadNode } from "../src/shared/tree.ts";
+import { activity } from "../src/page/view.ts";
+import { flat, parseLinear, type Group, type PrNode, type ThreadNode } from "../src/shared/tree.ts";
 
 const NOW = Date.parse("2026-11-12T12:00:00.000Z");
 const before = (sec: number) => new Date(NOW - sec * 1000).toISOString();
@@ -785,5 +786,49 @@ describe("branch rail", () => {
     test("numberRows: a closed rail has none", () => {
       expect(numbered(ts, { open: false, mergedOpen: true })).toEqual([]);
     });
+  });
+});
+
+describe("pile activity", () => {
+  const live = (id: string, status: string, merged = false, held?: true) =>
+    ({
+      t: { id, held, status, settled: false, children: [], prs: [{ state: merged ? "merged" : "open" }] },
+      stop: { id },
+      n: merged ? undefined : 1,
+    }) as unknown as RailRow;
+  const rows = [
+    live("m1", "done", true),
+    live("a", "idle"),
+    live("b", "idle"),
+    live("c", "working"),
+    live("d", "needs-input"),
+    live("e", "working", false, true),
+  ];
+  const marks = (rs: RailRow[], open: boolean, mergedOpen: boolean) =>
+    railView(rs, { open, mergedOpen }).flatMap((i) =>
+      i.kind === "pile" ? [[i.what, activity(i.rows.flatMap((r) => flat(r.t)))]] : [],
+    );
+
+  test("the more pile counts its hidden rows and leaves a held row out", () => {
+    expect(marks(rows, false, true)).toEqual([
+      ["merged", { asks: 0, busy: 0, turns: false }],
+      ["more", { asks: 1, busy: 1, turns: true }],
+    ]);
+  });
+  test("the branch pile of an open rail counts the rows of its chain", () => {
+    const onBranch = (id: string, status: string) => {
+      const r = live(id, status);
+      (r.t as unknown as { branch: unknown }).branch = { chain: 1 };
+      return r;
+    };
+    const chain = [live("a", "idle"), onBranch("b", "working"), onBranch("c", "needs-input")];
+    const piles = railView(chain, { open: true, mergedOpen: true, closedChains: new Set([1]) }).flatMap((i) =>
+      i.kind === "pile" ? [[i.what, activity(i.rows.flatMap((r) => flat(r.t)))]] : [],
+    );
+    expect(piles).toEqual([["branch", { asks: 1, busy: 1, turns: true }]]);
+  });
+  test("the merged pile of an open rail counts its merged rows", () => {
+    const merged = [live("m1", "working", true), live("a", "idle")];
+    expect(marks(merged, true, false)).toEqual([["merged", { asks: 0, busy: 1, turns: true }]]);
   });
 });

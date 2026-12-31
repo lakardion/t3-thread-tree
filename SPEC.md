@@ -94,7 +94,7 @@ All three take JSON only (415 for another content type, 400 for a bad body) and 
 
 ## Runs in the tree
 
-A **Run** with a **Step thread** shows in the tree as a **run row**. The step threads and the child runs of the run sit under it.
+A **Run** with a **Step thread** shows in the tree as a **run row**. The step threads and the child runs of the run sit under it. A folded run row shows fold marks for its step threads, before its phrase (see "Row actions" › Fold marks).
 
 ### Data
 
@@ -204,12 +204,14 @@ Every group uses one **group rail**. The color and the icon tell a plain lineage
 - **Map header.** As the Lineage header, with the map look, the map name and, only when a map thread exists, "Open map thread in T3".
 - **PR stack inside.** The stack mates sit together in a small stack rail inside the group: the PR stack rail of today, a dashed box with a line of PR stops and numbered PR nodes on the rows. Main rail rows show no `1/2` badges. Branch rail rows show their `⑂` or `⧉` chip (see "Virtual stacks" › Look). The rail folds the same way as the stack rail: see "PR stack rail folds".
 - **Count.** See "Row actions" › Member count: it shows only while the group or label is folded, and counts all its member threads, settled ones included.
+- **Fold marks.** See "Row actions" › Fold marks: "N needs input" and "N working" beside the count while the group or label is folded.
 - **Fold.** The group fold hides the rail and the members. The head stays. The closed state is saved in `thread-tree:closed` under the root id, also while the Lineage header shows. A nested map label folds under its map thread id. A Map header under a root of several maps uses `map:<key>`.
 - **Keys.** The group fold and each header fold are stops. On a root row and a map thread row, `o`, `l` and `h` act on the fold. On a header, Enter folds and unfolds, and `s` does nothing. `g` works on a head that has a graph scope (see "Row actions" › Keys).
 
 ### Flat list
 
 - **One unit.** The head and all members, nested by spawner chain, never split over sections, in every Group by choice. A header shows at the head of the unit, as a run row does. It does not count as a thread in a section header. Rails and nested map labels show as in the tree.
+- **Closed section.** A closed header shows fold marks after its count (see "Row actions" › Fold marks), not under Group by status.
 - **Sections.** The unit shows in each section that one of its members fits, the root included (see "Views and grouping"). The other members are context rows. As in a PR stack, a row folds when it and all its subthreads are context rows, and a "+N other threads" button shows them. In the waiting sections, the unit sorts by the oldest Wait of its members.
 - **Group by None.** The unit sits at its place in the flat order.
 
@@ -669,7 +671,7 @@ The server places every thread with one ordered chain of **Placement rules**. Th
 | PR stack      | `stack`   | The threads of a PR stack (Tree rule 8), with its virtual and joined stacks. A stack outranks the spawner.        | The user can reorder it.                                          | On      |
 
 - **PR stack, project layout.** The stack threads go to `Project › PR stack #<n>`, where `<n>` is the bottom open PR of the stack, or the first PR in the T3 stack layers when no PR is open. All threads of one stack share this group, and it gets the stack rail. For virtual and joined stacks, see "Virtual stacks" › Placement.
-- **PR stack rail folds.** Merged rows show by default. The merged fold (`merged:<stack id>` in `thread-tree:closed`) hides them: they become one pile at the place of the first merged row, shown as up to 4 purple dots and the caption "N merged". The same count shows in the header as one button. A closed rail keeps the threads of its two bottom open PRs. Its other rows become one pile with the caption "N more". A click on a pile opens the rail and the merged fold. On the main rail, a click on the dot of a merged row sets the merged fold; a click on the dot of another row closes an open rail. A dot of a Branch rail with two or more rows folds its own chain. A rail in a Lineage group or in the flat list has no chevron. It folds through its dots and piles. "Collapse all" sets the merged fold with the rail fold, and "Expand all" opens them; both also set the branch folds of a rail in a tree, except for a rail in a Lineage group. "Show in tree" sets the merged fold with the rail fold and also opens the branch folds of the unit. A stack unit adds branch rows and branch folds, and piles skip held rows (see "Virtual stacks" › Folds).
+- **PR stack rail folds.** Merged rows show by default. The merged fold (`merged:<stack id>` in `thread-tree:closed`) hides them: they become one pile at the place of the first merged row, shown as up to 4 purple dots and the caption "N merged". The same count shows in the header as one button. A closed rail keeps the threads of its two bottom open PRs. Its other rows become one pile with the caption "N more". A click on a pile opens the rail and the merged fold. On the main rail, a click on the dot of a merged row sets the merged fold; a click on the dot of another row closes an open rail. A dot of a Branch rail with two or more rows folds its own chain. A rail in a Lineage group or in the flat list has no chevron. It folds through its dots and piles. "Collapse all" sets the merged fold with the rail fold, and "Expand all" opens them; both also set the branch folds of a rail in a tree, except for a rail in a Lineage group. "Show in tree" sets the merged fold with the rail fold and also opens the branch folds of the unit. A stack unit adds branch rows and branch folds, and piles skip held rows (see "Virtual stacks" › Folds). Each pile shows fold marks (see "Row actions" › Fold marks).
 - **PR stack, Linear layout.** The lowest free stack thread that has an issue key and is not a review places the full stack. Each other stack thread uses the key of that thread in the Linear layout. The candidates are the parent gh stack threads in stack order, then the threads of virtual and joined stacks in unit order (see "Virtual stacks"). A stack with no such thread is a set of loose threads.
 - **Runs.** A run enters the pool. Lineage group and PR stack skip it, so only Reviews places it.
 - **Not rules.** Visibility (Tree rules 1 to 3), runs, loose threads, the Linear project and milestone levels, drag order, sort, sections and pins.
@@ -763,7 +765,7 @@ GitHub changes the base of a nested PR when the branch of its parent PR is delet
 - **Rail fold.** A closed rail keeps the threads of the two bottom open PRs of the parent gh stack. All branch rail rows go into the "N more" pile, also when they fork from a kept stop.
 - **Branch fold.** A click on any dot of a branch chain folds the rows of that chain only. The dot has the tooltip "Collapse <Issue key>", or "Collapse branch" when the rows share no key. A `⑂ N more` pile then shows at the fork, with the Issue key when all its rows share one: `⑂ TIB-4727 · 2 more`. Nested chains stay and hang from the pile. A chain with one row does not fold, because its pile would take the same space: its dot is not a button. Branches start open. The fold key is `branch:<stack id>:<first PR of the chain>` in `thread-tree:closed`.
 - **Motion.** Every pile (branch, "N more", merged) grows from the first row that it replaces. The leaving rows keep their indent and lines while they collapse. The "N more" pile sits at its first row after the kept rows.
-- **Piles.** A pile does not count held rows. A merged or more pile that holds only held rows does not show. A branch pile always shows.
+- **Piles.** Each pile shows fold marks beside it (see "Row actions" › Fold marks). A pile does not count held rows. A merged or more pile that holds only held rows does not show. A branch pile always shows.
 
 ### Stack hold
 
@@ -1120,10 +1122,10 @@ The page has one menu for right-clicks (`PointerMenus` in `src/page/chip-menu.ts
 ### Row layout
 
 - **Thread row.** Drag handle · status icon (with phrase and Wait) · issue key chip (the Linear link) · project badge · pinned mark · title (the Open link) · chips · PR chips · age · `⋯` · Details fold.
-- **Lineage root row** (and a map thread row inside a group, with no drag handle). Drag handle · fold · group node · status · chip · project badge · pinned mark · title · chips · PR chips · age · `⋯` · member count.
-- **Header rows** (Lineage and Map header, Reviews, milestone, project header). Drag handle · fold · group icon (not on a Lineage or Map header: its node shows the icon) · name · Open link · pinned mark · closed summary · then, at the row end, `⋯` and the member count (Lineage and Map header only).
+- **Lineage root row** (and a map thread row inside a group, with no drag handle). Drag handle · fold · group node · status · chip · project badge · pinned mark · title · fold marks (folded group) · chips · PR chips · age · `⋯` · member count.
+- **Header rows** (Lineage and Map header, Reviews, milestone, project header). Drag handle · fold · group icon (not on a Lineage or Map header: its node shows the icon) · name · Open link · pinned mark · closed summary (the fold marks on a Lineage and Map header) · then, at the row end, `⋯` and the member count (Lineage and Map header only).
 - **Stack rail header.** Drag handle · fold (tree only) · `Layers` · pinned mark · base · PR stops, up to 2 / 4 / 6 / 8 by header width (a shown stop with branches adds its `⑂n ⧉m` tally) · `+M` for the rest · "+N other threads" · `#N` · `⋯` at the row end.
-- **Run row.** Drag handle · fold · run icon · pinned mark · title (the Open link) · step strip · phrase · workflow name · age · `⋯`.
+- **Run row.** Drag handle · fold · run icon · pinned mark · title (the Open link) · step strip · fold marks (folded run only) · phrase · workflow name · age · `⋯`.
 - **End slot.** The last 20px of a row is one slot: the Details fold on a thread row, the member count on the Lineage root row, a map thread row and the Lineage and Map header, empty on other rows. The slot keeps its width when it is empty, so each `⋯` sits at the same distance from the row end.
 - **Gone from the row.** The PR graph button, the `Workflow` button of the stack rail, the hover `FoldAll` button of group rows and project headers, the hover Pin button, and "Open run in T3".
 
@@ -1155,6 +1157,21 @@ The page has one menu for right-clicks (`PointerMenus` in `src/page/chip-menu.ts
 - A `MessageSquare` 14px icon in the end slot, with the count as a small round badge on its top-right corner.
 - It counts all member threads at any depth, settled ones included.
 - `role="img"`, and `aria-label` and title "N threads" ("1 thread").
+
+### Fold marks
+
+- A closed fold that hides threads shows up to two quiet chips: "N needs input" (a filled `Diamond` in the needs-input color) and "N working" (a `LoaderCircle` in the working color). A chip with a count of 0 does not show. An open fold shows none.
+- "N needs input" counts threads with the status `needs-input`. "N working" counts threads with the status `working`, `starting` or `blocked`. Settled threads and held rows do not count. A run node does not count, but the threads of its steps do.
+- The word of each chip is hidden below the `narrow` breakpoint, and the icon and number stay. The text has a real space, so a screen reader reads "2 working".
+- The loader turns only while a counted thread has the status `working`. With reduced motion or a lost T3 connection it is still.
+- The chips are not positioned, so the click on a fold trigger that covers its row still folds the fold.
+- A folded header adds "N needs input, N working" to its screen reader name.
+- Where the marks show:
+  - **Lineage group and Map label.** On the root row, first in the row end. On a header, after the pinned mark. They count the members at any depth, also those the view leaves out, as the member count does. The head is not counted: a root row shows its own status.
+  - **PR stack rail.** Beside each pile in the rail body (merged, more, branch), counting the threads of its rows at any depth. The "N merged" button in the rail header has none.
+  - **Flat section and tree subsection.** In the closed header, after the count. They count what the header counts. A section or subsection under a Group by or Subgroup by `status` shows none: its label names the status.
+  - **Run row.** When the run is folded, before the phrase, counting the threads of its steps.
+- **Not marked.** A Reviews, milestone or project header and a group row already show each hidden thread or a count for each status. "+N other threads" hides context rows, not a group.
 
 ### Keys
 

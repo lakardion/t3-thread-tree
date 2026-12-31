@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { foldIds } from "../src/page/format.ts";
 import { applyOrder, arrange, pinFirst, pinnedList } from "../src/page/order.ts";
 import {
+  activity,
   ageTip,
   blockTime,
   clearNames,
@@ -1427,5 +1428,39 @@ describe("tree subsections", () => {
     const subs = split([q]);
     const first = [...subs.values()].flat().find((x) => allThreads(x.b).some((t) => t.id === "s"));
     expect(subHolding(subs, "s")).toBe(first!.key);
+  });
+});
+
+describe("activity", () => {
+  const st = (id: string, status: Status, over: Partial<ThreadNode> = {}) => ({
+    ...thread(id, 1, [], status),
+    ...over,
+  });
+
+  test("counts questions and busy threads, and leaves settled ones out", () => {
+    const ts = [st("a", "needs-input"), st("b", "working"), st("c", "starting"), st("d", "working", { settled: true })];
+    expect(activity(ts)).toEqual({ asks: 1, busy: 2, turns: true });
+  });
+  test("a blocked thread is busy and does not turn the loader", () => {
+    expect(activity([st("a", "blocked")])).toEqual({ asks: 0, busy: 1, turns: false });
+  });
+  test("a plan or a finished thread is no mark", () => {
+    expect(activity([st("a", "plan-ready"), st("b", "your-turn"), st("c", "done")])).toEqual({
+      asks: 0,
+      busy: 0,
+      turns: false,
+    });
+  });
+  test("a section header and a subsection carry the marks only for a facet other than status", () => {
+    const q = project("p", [loose(st("a", "needs-input")), loose(st("b", "working")), loose(st("c", "done"))]);
+    const units = flatten([q]);
+    const byStatus = sequence(units, "status", new Set(["status:working"])).find((i) => i.id === "sec:status:working");
+    expect(byStatus).toMatchObject({ asks: 0, busy: 0, turns: false });
+    const byProject = sequence(units, "checks", new Set(["checks:none"]))[0];
+    expect(byProject).toMatchObject({ kind: "section", asks: 1, busy: 1, turns: true });
+    const [sub] = subsections([q], "checks", undefined, [], new Set(), new Set()).get("p")!;
+    expect(sub).toMatchObject({ asks: 1, busy: 1, turns: true });
+    const [top] = subsections([q], "status", undefined, [], new Set(), new Set()).get("p")!;
+    expect(top).toMatchObject({ asks: 0, busy: 0 });
   });
 });
