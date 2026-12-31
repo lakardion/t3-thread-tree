@@ -82,7 +82,7 @@ A settled thread that stays on a stack rail while one or more threads of its **S
 _Avoid_: kept row, ghost row, settled row
 
 **Pile**:
-Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, for example "3 merged", "2 more" or "⑂ TIB-4727 · 2 more" for a folded **Branch rail**.
+Stacked dots in a **PR stack** rail. They stand for rows that the user folded. A caption gives the count, and quiet fold marks beside it give the threads that need input or work, for example "3 merged", "2 more" or "⑂ TIB-4727 · 2 more" for a folded **Branch rail**.
 
 **Group**:
 A named set of rows in the tree: a **Project**, a **PR stack**, a **Lineage group**, the Reviews group, No project, or a Linear project or milestone.

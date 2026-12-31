@@ -176,7 +176,8 @@
     background: var(--card);
     border-radius: var(--radius);
   }
-  .thread-row[data-status="working"] .status-icon {
+  .thread-row[data-status="working"] .status-icon,
+  .ongoing svg {
     animation: work-turn 1.4s linear infinite;
   }
   @keyframes work-turn {
@@ -237,6 +238,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .thread-row[data-status="working"] .status-icon,
+    .ongoing svg,
     .thread-row[data-status="needs-input"]::before,
     [data-waiting]::before,
     .swap-in,
@@ -247,6 +249,7 @@
     }
   }
   [data-conn="down"] .thread-row[data-status="working"] .status-icon,
+  [data-conn="down"] .ongoing svg,
   [data-conn="down"] .thread-row[data-status="needs-input"]::before,
   [data-conn="down"] [data-waiting]::before {
     animation: none;

@@ -8,18 +8,18 @@ The design merges two proposals: [A, "Harbor"](https://github.com/lakardion/t3-t
 
 Each row gives the choice and its one reason.
 
-| Part            | Choice                                                                                                                                                                                                              | Reason                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Palette         | Harbor (A), with the stronger borders of B and no lowered text opacity (B)                                                                                                                                          | Only Harbor has a dot token and a text token for each status.              |
-| Row             | One line of 36 px with a status column: icon, phrase and elapsed time (merge)                                                                                                                                       | The tree stays dense and the phrase is in view.                            |
-| Details         | An inline details block below the row, opened by a button (B)                                                                                                                                                       | It works with keyboard and touch, and it stays open during stream updates. |
-| Details content | The curated set of A: no ids, no housekeeping fields                                                                                                                                                                | Each line helps a decision, and the decoder stays small.                   |
-| Motion          | Working: the ring turns (B). Needs input: the left edge breathes (A). All other states are still. A live change fades in and flashes the row once.                                                                  | Motion then means "alive" or "waiting for you".                            |
-| Projects        | One shared card. Each project is a block with a one-line header (project icon and name) and a left edge in the project color                                                                                        | All projects show in less height, and the user finds a project by color.   |
-| Gradients       | Color gradients for state and for the stack only (A, reduced)                                                                                                                                                       | Calm rows stay flat, so a gradient keeps its meaning.                      |
-| Layout          | Fold single-thread loose groups (A), stack rail (A), centered column of 1200 px maximum (B), one status shape per thread on closed rows, status counts on a closed project or tree group with 5 or more threads (A) | Fewer rows, a visible stack, and no wide gap between title and chips.      |
-| Header          | Header counts (A), View pills (A), theme choice (B), first-load skeleton (A)                                                                                                                                        | They answer "what needs me?" before the user reads the tree.               |
-| Inventory       | Row: status phrase, elapsed time, age, PR marks. All other useful fields: details.                                                                                                                                  | The row holds only what the user scans.                                    |
+| Part            | Choice                                                                                                                                                                                                                     | Reason                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Palette         | Harbor (A), with the stronger borders of B and no lowered text opacity (B)                                                                                                                                                 | Only Harbor has a dot token and a text token for each status.              |
+| Row             | One line of 36 px with a status column: icon, phrase and elapsed time (merge)                                                                                                                                              | The tree stays dense and the phrase is in view.                            |
+| Details         | An inline details block below the row, opened by a button (B)                                                                                                                                                              | It works with keyboard and touch, and it stays open during stream updates. |
+| Details content | The curated set of A: no ids, no housekeeping fields                                                                                                                                                                       | Each line helps a decision, and the decoder stays small.                   |
+| Motion          | Working: the ring turns (B), also on the "working" mark of a closed fold when a hidden thread works. Needs input: the left edge breathes (A). All other states are still. A live change fades in and flashes the row once. | Motion then means "alive" or "waiting for you".                            |
+| Projects        | One shared card. Each project is a block with a one-line header (project icon and name) and a left edge in the project color                                                                                               | All projects show in less height, and the user finds a project by color.   |
+| Gradients       | Color gradients for state and for the stack only (A, reduced)                                                                                                                                                              | Calm rows stay flat, so a gradient keeps its meaning.                      |
+| Layout          | Fold single-thread loose groups (A), stack rail (A), centered column of 1200 px maximum (B), one status shape per thread on closed rows, status counts on a closed project or tree group with 5 or more threads (A)        | Fewer rows, a visible stack, and no wide gap between title and chips.      |
+| Header          | Header counts (A), View pills (A), theme choice (B), first-load skeleton (A)                                                                                                                                               | They answer "what needs me?" before the user reads the tree.               |
+| Inventory       | Row: status phrase, elapsed time, age, PR marks. All other useful fields: details.                                                                                                                                         | The row holds only what the user scans.                                    |
 
 Rejected from both proposals: subagent and background task counts, in any place; a model chip, tags, pin, limit and stop flags on the row (they are in details); exhaustive details with ids (B); a hover card (A); a popover for extra PR links (B).
 
@@ -211,7 +211,8 @@ Icons are 12 px. If an icon name is not in the installed `lucide-react`, use the
 ### Motion CSS
 
 ```css
-.thread-row[data-status="working"] .status-icon {
+.thread-row[data-status="working"] .status-icon,
+.ongoing svg {
   animation: work-turn 1.4s linear infinite;
 }
 @keyframes work-turn {
@@ -231,11 +232,13 @@ Icons are 12 px. If an icon name is not in the installed `lucide-react`, use the
 
 @media (prefers-reduced-motion: reduce) {
   .thread-row .status-icon,
+  .ongoing svg,
   .thread-row::before {
     animation: none;
   }
 }
 [data-conn="down"] .thread-row .status-icon,
+[data-conn="down"] .ongoing svg,
 [data-conn="down"] .thread-row::before {
   animation: none;
 }
@@ -418,6 +421,7 @@ The threads of one PR stack in one project sit together (tree rule 8). The page 
 - **Held row.** A settled thread that stays on the rail (SPEC.md › "Virtual stacks" › Stack hold). The title is muted and the row has no Settled chip. On the main rail the node is at 50 % opacity over an opaque `bg-card` disc, so the line does not show through it; the line segments stay as they are. On a branch rail the node is a dashed hollow ring (12 px, `border-2 border-dashed border-muted-foreground bg-card`) with no number. The click of the node stays. A pile does not count held rows: its caption leaves out a count of 0 ("merged", "⑂ more", "⑂ TIB-4727"). A merged or more pile that holds only held rows does not show. "+N other threads" does not count held rows.
 - **Pile motion.** A pile takes the place of its first row: that row turns into the pile, and the other rows of the pile collapse in place. A row or pile that leaves collapses, and its dots and lines are clipped while it moves. With reduced motion, nothing animates.
 - **Color.** Stops, nodes and line segments take the color of their PR: `--status-failed-fg` when checks fail, the PR conflicts or a review asks for changes; `--status-done-fg` when approved; `--muted-foreground` for a draft; `--status-working-fg` otherwise. These tokens keep 4.5:1 contrast with the `--background` number text in both themes.
+- **Fold marks.** Beside each pile in the rail body: "N needs input" and "N working" quiet chips (see `SPEC.md` › Row actions › Fold marks). The merged button in the header has none.
 - **Fold.** The open or closed state is saved with the other folds.
 - **Other threads.** In a section of the flat list, a row folds when it and all its subthreads are context rows. The header then has a dashed pill button, "+N other threads" (11 px, muted, `relative z-10`, 44 px high on a touch screen). It shows the folded rows, muted, and then reads "Hide N other threads". Its state is not saved. The rail numbers follow the shown rows.
 
@@ -533,7 +537,7 @@ Group by None or a facet shows the flat list. Fold all sits before the Display b
 - **Thread row.** The status icon comes first. The Project column follows: the project icon and name (`w-32`, truncated). Under 720 px, only the icon shows. Then the issue key chip (a Linear link when set), then the teal `Eye` for a review thread (`text-review`), then the title. The Label pill, the PR chips, the Row menu and the details chevron stay as in the tree. The handle sits first, as in the tree. The row has a 3 px left edge in the project color. "Show project color on rows" hides it.
 - **Subthreads.** They sit under the parent, indented, always open, in base order, with no Project column.
 - **Stack block.** One block with the rail header and numbered rows. The header has the `Layers` icon with no chevron, then the Project column, then the stops. It is always open. Its left edge is solid, in the project color. "Show project color on rows" makes it dashed, as the rest of the border.
-- **Section headers.** With Group by a facet, a fold button of 28 px with a chevron, as in a tree fold header: the label of the value (12 px, semibold, muted) and the count of matched rows, subthreads included, settled threads left out. The order is the order of the facet values (Watched label: the Settings order, then None). Empty sections are hidden. Idle, Snoozed and Done start closed.
+- **Section headers.** With Group by a facet, a fold button of 28 px with a chevron, as in a tree fold header: the label of the value (12 px, semibold, muted) and the count of matched rows, subthreads included, settled threads left out. A closed header adds the fold marks after the count, except under Group by status. The order is the order of the facet values (Watched label: the Settings order, then None). Empty sections are hidden. Idle, Snoozed and Done start closed.
 - **Subsection headers.** With Subgroup by a facet, an open section holds one subsection header for each value of the subgroup facet. It has the same look as a section header, with one more indent step (`pl-6`). The units show under the subsections only. A section path key joins the keys of its parts with `/`, for example `status:working/checks:failing`. A section and a subsection fold by their own key in `thread-tree:sections`. A shut section shows no subsection headers. The flat Status subsections (`<section>/status:idle`) start open, because the default shut set names only the top-level Status keys. A unit shows in section S, subsection T only when one counted member has value S and value T. Its other members are context rows. A row drags only inside its subsection. A subsection of Needs input, Plan ready or Your turn sorts by Wait and has no drag.
 - **A unit in several sections.** A unit shows in the section of each value that one of its counted members has. Its other members are context rows. The page pins and drags it by its unit id, so a pin shows in every section that shows the unit.
 - **Motion.** One `Presence` holds headers and rows, so a row that changes section slides. Each header has a `view-transition-name`. A unit that shows twice is named once. A switch between a tree and the flat list cross-fades the headers, chevrons and fold buttons, and the Project column and key chips. The old and new snapshots keep their own size (`height: 100%; width: auto`), so a row does not stretch.
@@ -543,7 +547,7 @@ Group by None or a facet shows the flat list. Fold all sits before the Display b
 With Group by T3 project or Linear project and a Subgroup by, each innermost node holds subsections: a T3 project, a Linear milestone, or a top-level Linear group with no milestones (Reviews, No project). Loose top-level rows of the Linear tree stay outside. The header sits inside the node, below its own header. It has the look of a flat subsection header. Its fold key is the value key, for example `status:idle`, so one fold closes that value in every node. The same key also folds the flat top-level section of that value. The default shut set (`status:idle`, `status:snoozed`, `status:done`) closes the Status subsections of the tree.
 
 - **Content.** A subsection holds a copy of its node with only the units that show there. The placement groups (a Reviews group, a stack key group) repeat in each subsection that holds one of their units, and drop when empty.
-- **Count.** The count of a subsection is the matched rows of its units that are not context rows, settled threads left out. A shut subsection keeps its count.
+- **Count.** The count of a subsection is the matched rows of its units that are not context rows, settled threads left out. A shut subsection keeps its count and shows the fold marks of those rows, except under Subgroup by status.
 - **Drag.** A row drags only inside its subsection list. The stored order of the node does not change. A waiting subsection (Needs input, Plan ready, Your turn) sorts the top-level items of its copy by Wait, pins first, and has no drag.
 - **Find.** "Show in tree" opens the first subsection that shows the row.
 

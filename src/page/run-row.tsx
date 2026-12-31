@@ -6,11 +6,13 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
-import type { RunInfo, RunStep, ThreadNode } from "../shared/tree.ts";
+import { flat, type RunInfo, type RunStep, type ThreadNode } from "../shared/tree.ts";
 import { useNow } from "./clock.ts";
+import { FoldMarks } from "./fold-marks.tsx";
 import { agoAt, phraseWith } from "./format.ts";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { Chevron, END_SLOT, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
+import { activity } from "./view.ts";
 
 const LOOK: Record<RunInfo["state"], { icon: LucideIcon; color: string }> = {
   running: { icon: LoaderCircle, color: "text-status-working" },
@@ -111,6 +113,7 @@ export function RunRow({
             {t.title}
           </a>
           <Strip steps={run.steps} />
+          {!open && <FoldMarks {...activity(t.children.flatMap(flat))} />}
           <span className={cn("flex-none text-xs", color)} title={run.detail ?? undefined}>
             {phraseWith(t, now)}
           </span>

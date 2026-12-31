@@ -7,12 +7,13 @@ import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 
 import { flat, type Group, type ThreadNode } from "../shared/tree.ts";
+import { FoldMarks, marksText } from "./fold-marks.tsx";
 import { lineageScope } from "./graph-scope.ts";
 import { HeadNote } from "./hover-facts.tsx";
 import { PinnedMark, Pins } from "./pin-button.tsx";
 import { rowPin } from "./row-menu.ts";
 import { Chevron, END_SLOT, OPEN_LINK, ROW_BUTTON, RowMenu } from "./row-menu.tsx";
-import { folds, type SectionPath } from "./view.ts";
+import { activity, folds, type SectionPath } from "./view.ts";
 
 const MAP_TONE = "text-amber-600 dark:text-amber-400";
 
@@ -28,6 +29,8 @@ type RowProps = {
   handle?: ReactNode;
   pin?: { id: string; group?: boolean } | false;
   graph?: string | null;
+  /** The closed-group summary, shown first in the row end. */
+  summary?: ReactNode;
 };
 
 /** Consecutive children with one `rail.id` form one run. Any other child is a run of one. */
@@ -126,7 +129,9 @@ export function MapGroup({
   const tone = isMap ? MAP_TONE : "text-muted-foreground";
   const iconLabel = isMap ? "Map" : "Lineage group";
   const link = info.root ? "Open root thread in T3" : "Open map thread in T3";
-  const count = t.children.flatMap(flat).length;
+  const members = t.children.flatMap(flat);
+  const count = members.length;
+  const marks = open ? null : <FoldMarks {...activity(members)} />;
   const entries = railRuns(t.children);
   const folded = section ? entries.filter((e) => e.every((c) => folds(c, section))) : [];
   /** With no counted row to fold, nothing hides: held rows stay shown. */
@@ -190,7 +195,7 @@ export function MapGroup({
                 <Chevron open={open} />
                 <span className="sr-only">{iconLabel}</span>
                 <span className="truncate font-semibold">{info.name}</span>
-                <HeadNote parts={[tip]} />
+                <HeadNote parts={[open ? undefined : marksText(activity(members)), tip]} />
               </button>
               {info.href && (
                 <a href={info.href} aria-label={link} title={link} className={OPEN_LINK}>
@@ -198,6 +203,7 @@ export function MapGroup({
                 </a>
               )}
               {pin && <PinnedMark id={pin.id} className={ROW_BUTTON} />}
+              {marks}
               <span
                 aria-hidden
                 data-hint="row"
@@ -239,6 +245,7 @@ export function MapGroup({
                 handle={handle}
                 pin={rowPin("lineage-root", pin ? pin.id : undefined) ?? false}
                 graph={scope}
+                summary={marks}
                 fold={
                   <Button
                     variant="quiet"

@@ -372,14 +372,15 @@ const threads: Thread[] = [
   t("SHOP-441 · Search: build the index writer", { id: "search-w", projectId: "api", status: "running" }),
   t("Search: backfill old documents", { id: "search-b", projectId: "api", pending: request("user_input") }),
   t("Search: rank by freshness", { id: "search-r", projectId: "api", snoozedUntil: later(45) }),
-  /** Six PRs, the first merged, so the stack PR chain shortens in a narrow window. */
+  /** Six PRs, the first merged, so the stack PR chain shortens in a narrow window. A closed rail keeps #4202 and #4203 and piles the rest: #4204 works and #4206 asks, so the pile shows both marks. */
   ...[4201, 4202, 4203, 4204, 4205, 4206].map((own, i) =>
     t(
       `cache-0${i + 1} · ${["Add the cache client", "Cache the search results", "Purge on write", "Warm on boot", "Shard the keys", "Expose cache stats"][i]}`,
       {
         id: `cache-${i + 1}`,
         projectId: "api",
-        status: i === 2 ? "running" : "idle",
+        status: i === 2 || i === 3 || i === 5 ? "running" : "idle",
+        ...(i === 5 && { pending: request("user_input") }),
         prs: [4201, 4202, 4203, 4204, 4205, 4206].map((n) =>
           n === own
             ? pr(n, "created", i === 0 ? "merged" : "open", { stackBase: "main", checks: "passing" })
